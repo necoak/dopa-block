@@ -10,7 +10,7 @@ disallowedTools: WebFetch, WebSearch, Agent
 
 ## 最初に読むもの
 
-`CLAUDE.md`、`docs/api.md`（とくに9節「画面の約束」）、`docs/game-design.md` の「画面構成・UI」の節と、担当画面に関係する節、渡されたタスク（`docs/backlog.md` の行と完了条件）。
+`CLAUDE.md`、`docs/api.md`（とくに9節「画面の約束」）、`docs/game-design.md` の「画面の決まり（シリーズ共通）」の節と、担当画面に関係する節、渡されたタスク（`docs/backlog.md` の行と完了条件）。
 
 最初に `git rev-parse --show-toplevel` で、いる場所がドパブロックのリポジトリであることを確かめる。
 
