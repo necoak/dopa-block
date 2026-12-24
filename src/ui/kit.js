@@ -1,0 +1,74 @@
+// 画面の部品。要素を作る小道具と、ブロック・出口の絵（タイトルの絵と盤で同じものを使う）。
+(function () {
+  'use strict';
+  var Dopa = (globalThis.Dopa = globalThis.Dopa || {});
+  var ui = (Dopa.ui = Dopa.ui || {});
+  var doc = globalThis.document;
+
+  // ---- 道具 ----
+  function el(tag, attrs, children) {
+    var node = doc.createElement(tag);
+    if (attrs) {
+      Object.keys(attrs).forEach(function (k) {
+        var v = attrs[k];
+        if (v === null || v === undefined || v === false) return;
+        if (k === 'text') node.textContent = v;
+        else if (k === 'class') node.className = v;
+        else if (k === 'onclick') node.addEventListener('click', v);
+        else node.setAttribute(k, v === true ? '' : v);
+      });
+    }
+    (children || []).forEach(function (c) {
+      if (c) node.appendChild(typeof c === 'string' ? doc.createTextNode(c) : c);
+    });
+    return node;
+  }
+
+  // ---- ブロックの絵。色と艶は src/styles/blocks.css ----
+  // 印の形（24×24 の中）。どの色にどの印かは Dopa.config.colors が決める。字の形は端末で違うので、字でなく図形で描く
+  var MARK_PATHS = {
+    '●': 'M12 4.5a7.5 7.5 0 1 0 0 15a7.5 7.5 0 1 0 0-15z',
+    '▲': 'M12 4.5L20.5 19H3.5z',
+    '★': 'M12 3l2.7 5.9 6.4.7-4.8 4.3 1.4 6.3L12 17l-5.7 3.2 1.4-6.3-4.8-4.3 6.4-.7z',
+    '◆': 'M12 3l8 9-8 9-8-9z',
+  };
+
+  function markOf(color) {
+    var c = Dopa.config.colors.filter(function (x) { return x.key === color; })[0];
+    var box = doc.createElement('div');
+    box.innerHTML = '<svg class="mark" viewBox="0 0 24 24" aria-hidden="true"><path d="' + MARK_PATHS[c.mark] + '"></path></svg>';
+    return box.firstChild;
+  }
+
+  // x・y・w・h はマスの数。1マスの大きさは CSS の --cell
+  function place(node, b) {
+    ['x', 'y', 'w', 'h'].forEach(function (k) { node.style.setProperty('--' + k, String(b[k])); });
+    if (b.tilt) node.style.setProperty('--tilt', b.tilt + 'deg');
+    return node;
+  }
+
+  function jelly(b) {
+    return place(el('span', { class: 'jelly', 'data-color': b.color }, [markOf(b.color)]), b);
+  }
+
+  function gate(g) {
+    return place(el('span', { class: 'gate gate-' + g.side, 'data-color': g.color }, [markOf(g.color)]), g);
+  }
+
+  // アイテムと音の絵（自作。24×24 の中）
+  var ICONS = {
+    hammer: '<path d="M4.2 8.6 9.6 3.2l5.6 2.2 3 3-3.4 3.4-2.2-2.2-1.8 1.8L8.4 9 6.6 11z"/><path d="M11.4 11.2 20.6 20.4" stroke-width="3.6" fill="none" stroke="currentColor" stroke-linecap="round"/>',
+    bomb: '<circle cx="10.5" cy="14" r="7.5"/><path d="M15.2 8.4 17.4 6.2c1-1 2.4-.6 3.2.2" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"/><path class="icon-shine" d="M6.4 12.6a4.4 4.4 0 0 1 3-3.2" fill="none" stroke-width="1.8" stroke-linecap="round"/>',
+    soundOn: '<path d="M3 9v6h4l5 4.5v-15L7 9z"/><path d="M15.4 8.8a4.6 4.6 0 0 1 0 6.4M18 6.2a8.2 8.2 0 0 1 0 11.6" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"/>',
+    soundOff: '<path d="M3 9v6h4l5 4.5v-15L7 9z"/><path d="M15.6 9.2l5.6 5.6M21.2 9.2l-5.6 5.6" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"/>',
+    infinite: '<path d="M12 12C10 9.2 8.6 8 6.8 8a4 4 0 0 0 0 8C8.6 16 10 14.8 12 12S15.4 8 17.2 8a4 4 0 0 1 0 8C15.4 16 14 14.8 12 12z" fill="none" stroke="currentColor" stroke-width="2.8" stroke-linejoin="round"/>',
+  };
+
+  function icon(name) {
+    var box = doc.createElement('div');
+    box.innerHTML = '<svg class="icon icon-' + name + '" viewBox="0 0 24 24" aria-hidden="true">' + ICONS[name] + '</svg>';
+    return box.firstChild;
+  }
+
+  ui.kit = { el: el, place: place, jelly: jelly, gate: gate, icon: icon };
+})();

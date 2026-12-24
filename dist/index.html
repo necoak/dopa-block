@@ -15,7 +15,10 @@
 [data-color="red"]{--c:var(--block-red);--c-hi:var(--block-red-hi);--c-lo:var(--block-red-lo)}[data-color="blue"]{--c:var(--block-blue);--c-hi:var(--block-blue-hi);--c-lo:var(--block-blue-lo)}[data-color="yellow"]{--c:var(--block-yellow);--c-hi:var(--block-yellow-hi);--c-lo:var(--block-yellow-lo)}[data-color="green"]{--c:var(--block-green);--c-hi:var(--block-green-hi);--c-lo:var(--block-green-lo)}.jelly,.gate,.trail,.bit{position:absolute;left:calc(var(--cell) * var(--x));top:calc(var(--cell) * var(--y));width:calc(var(--cell) * var(--w));height:calc(var(--cell) * var(--h));transform:rotate(var(--tilt,0deg))}.jelly{display:flex;align-items:center;justify-content:center}.jelly::before{content:"";position:absolute;inset:calc(var(--cell) * 0.035);border-radius:calc(var(--cell) * 0.27);background:linear-gradient(170deg,var(--c-hi) 0%,var(--c) 42%,var(--c) 70%,var(--c-hi) 118%);box-shadow:inset 0 calc(var(--cell) * -0.09) calc(var(--cell) * 0.1) calc(var(--cell) * -0.03) var(--c-lo),inset 0 0 0 calc(var(--cell) * 0.03) var(--c),0 calc(var(--cell) * 0.05) calc(var(--cell) * 0.09) rgba(60,25,100,0.28)}.jelly::after{content:"";position:absolute;left:calc(var(--cell) * 0.17);right:calc(var(--cell) * 0.17);top:calc(var(--cell) * 0.1);height:calc(var(--cell) * 0.2);border-radius:calc(var(--cell) * 0.12);background:linear-gradient(180deg,rgba(255,255,255,0.85),rgba(255,255,255,0.12))}.mark{position:relative;width:calc(var(--cell) * 0.56);height:calc(var(--cell) * 0.56);overflow:visible}.mark path{fill:#ffffff;stroke:var(--c-lo);stroke-width:2.6;stroke-linejoin:round;paint-order:stroke}.jelly .mark{margin-top:calc(var(--cell) * 0.1)}.gate{display:flex;align-items:center;justify-content:center;background:var(--c);border-radius:calc(var(--cell) * 0.12);box-shadow:inset 0 0 0 calc(var(--cell) * 0.045) var(--c-lo)}.gate-left,.gate-right{width:var(--wall)}.gate-top,.gate-bottom{height:var(--wall)}.gate-left{margin-left:calc(var(--wall) * -1)}.gate-top{margin-top:calc(var(--wall) * -1)}.gate .mark{width:calc(var(--wall) * 0.72);height:calc(var(--wall) * 0.72)}.gate .mark path{stroke-width:3.4}.trail{border-radius:calc(var(--cell) * 0.32);background:linear-gradient(90deg,transparent,var(--c-hi));opacity:0.8}.bit{border-radius:30%;background:linear-gradient(150deg,var(--c-hi),var(--c) 60%,var(--c-lo))}
 
 /* ---- src/styles/screens.css ---- */
-.screen{display:flex;flex-direction:column;flex:1;padding:16px;gap:12px}@media (max-height:600px){.screen{padding:12px 16px;gap:8px}}.actions{margin-top:auto;display:flex;flex-direction:column;gap:8px}.screen button{display:flex;align-items:center;justify-content:center;gap:10px;min-height:var(--tap-min);min-width:var(--tap-min);padding:8px 16px;border:2px solid var(--line);border-radius:16px;background:var(--surface);color:var(--ink);font:inherit;font-size:17px;font-weight:700}.screen button.primary{background:var(--accent);border-color:var(--accent-deep);color:#ffffff}.screen button:disabled{background:transparent;border-style:dashed;color:var(--ink-weak)}.screen button.primary:disabled{background:var(--accent-soft);border-color:var(--line);color:var(--accent-deep)}.screen button .soon{padding:1px 10px;border-radius:999px;background:var(--surface);color:var(--ink);font-size:var(--fs-label)}.title{--cell:min(12.5vw,7.4vh,56px);--wall:calc(var(--cell) * 0.45)}.title-head{margin-top:auto;text-align:center}.title-head h1{margin:0;font-size:min(12.4vw,52px);font-weight:900;line-height:1.2;letter-spacing:-0.02em}.title-head .sub{margin:2px 0 0;font-size:var(--fs-body);font-weight:700}.title .ver{margin:0;color:var(--ink-weak);font-size:var(--fs-label);text-align:center}.art{position:relative;flex:none;align-self:center;width:calc(var(--cell) * 7.2);height:calc(var(--cell) * 5.9)}.tray{position:absolute;left:0;top:0;width:calc(var(--cell) * 5.9);height:calc(var(--cell) * 5.9);border:var(--wall) solid var(--board-wall);border-radius:calc(var(--cell) * 0.6);background:var(--board-floor);box-shadow:0 0 0 2px var(--board-wall-edge),0 calc(var(--cell) * 0.14) 0 2px var(--board-wall-edge)}.tray-in{position:absolute;left:var(--wall);top:var(--wall);right:0;bottom:0}.title .series{margin:auto 0 0;color:var(--ink-weak);font-size:var(--fs-label);font-weight:400;text-align:center;overflow-wrap:anywhere}.title .series .host{white-space:nowrap}.title .series + .actions{margin-top:0}.title .series a{display:inline-flex;align-items:center;justify-content:center;min-height:var(--tap-min);min-width:var(--tap-min);padding:0 8px;color:var(--ink-weak);white-space:nowrap}
+.screen{display:flex;flex-direction:column;flex:1;padding:16px;gap:12px}@media (max-height:600px){.screen{padding:12px 16px;gap:8px}}.actions{margin-top:auto;display:flex;flex-direction:column;gap:8px}.screen button{display:flex;align-items:center;justify-content:center;gap:10px;min-height:var(--tap-min);min-width:var(--tap-min);padding:8px 16px;border:2px solid var(--line);border-radius:16px;background:var(--surface);color:var(--ink);font:inherit;font-size:17px;font-weight:700}.screen button.primary{background:var(--accent);border-color:var(--accent-deep);color:#ffffff}.screen button:disabled{background:transparent;border-style:dashed;color:var(--ink-weak)}.screen button.mode{flex-direction:column;gap:0;padding:6px 12px;font-size:20px;line-height:1.3}.mode-note{font-size:var(--fs-label)}.title-row{display:flex;align-items:center;justify-content:center;gap:14px}.screen button.sound{gap:4px;padding:4px 12px;border-radius:999px;font-size:var(--fs-label)}.sound .icon{width:20px;height:20px}.title{--cell:min(12.5vw,6.9vh,56px);--wall:calc(var(--cell) * 0.45)}@media (max-height:600px){.title{--cell:min(12.5vw,5.7vh,56px)}}.title-head{margin-top:auto;text-align:center}.title-head h1{margin:0;font-size:min(12.4vw,52px);font-weight:900;line-height:1.2;letter-spacing:-0.02em}.title-head .sub{margin:2px 0 0;font-size:var(--fs-body);font-weight:700}.title .ver{margin:0;color:var(--ink-weak);font-size:var(--fs-label);text-align:center}.art{position:relative;flex:none;align-self:center;width:calc(var(--cell) * 7.2);height:calc(var(--cell) * 5.9)}.tray{position:absolute;left:0;top:0;width:calc(var(--cell) * 5.9);height:calc(var(--cell) * 5.9);border:var(--wall) solid var(--board-wall);border-radius:calc(var(--cell) * 0.6);background:var(--board-floor);box-shadow:0 0 0 2px var(--board-wall-edge),0 calc(var(--cell) * 0.14) 0 2px var(--board-wall-edge)}.tray-in{position:absolute;left:var(--wall);top:var(--wall);right:0;bottom:0}.title .series{margin:auto 0 0;color:var(--ink-weak);font-size:var(--fs-label);font-weight:400;text-align:center;overflow-wrap:anywhere}.title .series .host{white-space:nowrap}.title .series + .actions{margin-top:0}.title .series a{display:inline-flex;align-items:center;justify-content:center;min-height:var(--tap-min);min-width:var(--tap-min);padding:0 8px;color:var(--ink-weak);white-space:nowrap}
+
+/* ---- src/styles/play.css ---- */
+#app[data-screen="play"]{height:100vh;height:100dvh;min-height:0;overflow:hidden;touch-action:manipulation;-webkit-user-select:none;user-select:none;-webkit-touch-callout:none;-webkit-tap-highlight-color:transparent}html:has(#app[data-screen="play"]){overscroll-behavior:none}.screen.play{position:relative;padding:var(--pad);gap:var(--gap);min-height:0;overflow:hidden}.play .head{flex:none;height:var(--head);display:flex;align-items:stretch;justify-content:space-between;gap:8px}.stat{flex:1;display:flex;flex-direction:column;align-items:center;justify-content:center;border-radius:14px;background:var(--surface);box-shadow:inset 0 0 0 2px var(--line)}.stat-label{color:var(--ink-weak);font-size:var(--fs-label);font-weight:700;line-height:1.2}.stat-value{font-size:22px;font-weight:900;line-height:1.15;font-variant-numeric:tabular-nums}.stat-left{flex:1.2}.play .stage{position:relative;flex:1;min-height:0;display:flex;align-items:center;justify-content:center;touch-action:none}.board{position:relative;flex:none}.board .tray{width:100%;height:100%;border-radius:calc(var(--cell) * 0.42)}.cell,.landing,.aim,.tool,.ring{position:absolute;left:calc(var(--cell) * var(--x));top:calc(var(--cell) * var(--y));width:calc(var(--cell) * var(--w));height:calc(var(--cell) * var(--h))}.cell::before{content:"";position:absolute;inset:7%;border-radius:24%;background:var(--board-cell)}.board .gate{transition:box-shadow 80ms}.board .gate.lit{z-index:3;box-shadow:0 0 0 4px var(--surface),0 0 0 7px var(--c),0 0 18px 8px var(--c-hi)}.board .jelly{z-index:1;border-radius:calc(var(--cell) * 0.27)}.board .jelly.held{z-index:4;will-change:transform}.board .jelly.held::before{box-shadow:inset 0 calc(var(--cell) * -0.09) calc(var(--cell) * 0.1) calc(var(--cell) * -0.03) var(--c-lo),inset 0 0 0 calc(var(--cell) * 0.03) var(--c),0 calc(var(--cell) * 0.13) calc(var(--cell) * 0.22) rgba(60,25,100,0.45)}.board .jelly[data-ghost]{pointer-events:none}.board .jelly.leaving{z-index:5;will-change:transform}.landing{visibility:hidden;border:3px dashed var(--accent);border-radius:calc(var(--cell) * 0.27);opacity:0.55}.landing.on{visibility:visible}.board .jelly.pressed{z-index:2;outline:4px solid var(--surface);outline-offset:-5px;box-shadow:0 0 0 3px var(--accent)}.board .jelly[data-blocker]{z-index:3;outline:5px solid var(--ink);outline-offset:-4px;box-shadow:0 0 0 4px var(--surface),0 0 16px 9px var(--surface)}.play[data-held] .board .tray{border-color:var(--accent-soft)}.aim{z-index:6;visibility:hidden;border:4px solid var(--accent);border-radius:calc(var(--cell) * 0.3);background:rgba(116,52,196,0.1);pointer-events:none}.aim.on{visibility:visible}.board .jelly.target{z-index:2;outline:4px solid var(--ink);outline-offset:-5px}.fx{position:absolute;inset:0;z-index:7;pointer-events:none}.icon{width:28px;height:28px;fill:currentColor;flex:none}.icon-shine{stroke:var(--surface)}.tool{color:var(--ink)}.tool .icon{width:100%;height:100%}.tool .icon{stroke:var(--surface);stroke-width:0.6;paint-order:stroke}.ring{border:5px solid var(--surface);border-radius:50%;box-shadow:0 0 0 4px var(--block-yellow)}.combo{position:absolute;z-index:8;top:0;left:0;right:0;display:flex;align-items:baseline;justify-content:center;gap:2px;color:var(--accent);font-weight:900;line-height:1;white-space:nowrap;pointer-events:none;-webkit-text-stroke:8px var(--surface);paint-order:stroke fill;filter:drop-shadow(0 3px 4px rgba(60,25,100,0.45))}.combo b{font-size:60px}.combo span{font-size:28px}.combo.done b{font-size:76px}.combo.done span{font-size:34px}.banner{position:absolute;z-index:9;display:flex;flex-direction:column;align-items:center;gap:4px;padding:16px 28px;border-radius:24px;background:var(--accent);color:#ffffff;box-shadow:0 0 0 5px var(--surface),0 8px 0 5px var(--accent-deep)}.banner strong{font-size:40px;font-weight:900;line-height:1.2}.banner span{font-size:var(--fs-body);font-weight:700}.play .items{flex:none;height:var(--items);display:flex;gap:8px}.play .items button{flex:1;min-width:0;gap:6px;padding:4px 8px;font-size:16px;touch-action:manipulation}.play .items button[aria-pressed="true"]{background:var(--accent);border-color:var(--accent-deep);color:#ffffff;box-shadow:inset 0 4px 0 var(--accent-deep)}.play .items button[aria-pressed="true"] .icon-shine{stroke:var(--accent)}.play .items .count{display:inline-flex;align-items:center;min-width:30px;justify-content:center;padding:0 6px;border-radius:999px;background:var(--accent-soft);color:var(--accent-deep);font-size:15px;font-weight:900}.play .items .count .icon{width:22px;height:22px}@media (max-width:340px){.play .items button{gap:4px;padding:4px;font-size:15px}.play .items button > .icon{width:24px;height:24px}}.items.hop button{border-color:var(--accent);animation:hop 0.45s ease-in-out 2}.items.hop button + button{animation-delay:0.1s}@keyframes hop{0%,100%{transform:translateY(0)}35%{transform:translateY(-9px) scale(1.03)}70%{transform:translateY(0) scale(1.03,0.96)}}.result{--cell:min(13vw,56px);text-align:center}.result h1{margin:auto 0 0;font-size:min(10.5vw,42px);font-weight:900;line-height:1.2}.medal{display:flex;flex-direction:column;align-items:center;padding:20px 12px 14px;border-radius:28px;background:var(--surface);box-shadow:inset 0 0 0 2px var(--line)}.medal-row{display:flex;gap:6px}.medal-row .jelly{position:relative;left:0;top:0}.medal p{margin:0}.medal-label{margin-top:12px !important;font-weight:700}.medal-number{color:var(--accent);font-size:min(24vw,96px);font-weight:900;line-height:1.1}.medal-number b{line-height:1}.medal-number span{margin-left:4px;font-size:26px}.result-moves{margin:0;font-weight:700}.result-moves b{font-size:22px}.result button.primary{min-height:60px;font-size:20px}
 </style>
 </head>
 <body>
@@ -1393,54 +1396,116 @@ ui.store = store;
 //# sourceURL=src/ui/storage.js
 </script>
 <script>
-/* ---- src/ui/app.js ---- */
-
+/* ---- src/ui/timing.js ---- */
 
 
 (function () {
 'use strict';
 var Dopa = (globalThis.Dopa = globalThis.Dopa || {});
 var ui = (Dopa.ui = Dopa.ui || {});
+
+var NORMAL = {
+
+
+gap: 165,
+ratio: 0.88,
+minGap: 62,
+waveGap: 45,
+chainMax: 1900,
+out: 180,
+lastOut: 460,
+hurryGap: 28,
+runCell: 26,
+runMax: 170,
+settle: 130,
+wiggle: 320,
+blocked: 900,
+fuse: { hammer: 130, bomb: 230 },
+afterBlast: 170,
+burst: 480,
+bits: 7,
+combo: 1000,
+shake: 300,
+shakePx: 5,
+clearWait: 160,
+clearHold: 1150,
+enter: 260,
+hop: 900,
+guard: 350,
+};
+
+
+var REDUCED = Object.assign({}, NORMAL, {
+gap: 60,
+ratio: 0.9,
+minGap: 35,
+waveGap: 0,
+chainMax: 700,
+out: 90,
+lastOut: 90,
+runCell: 8,
+runMax: 50,
+settle: 60,
+wiggle: 0,
+fuse: { hammer: 40, bomb: 60 },
+afterBlast: 60,
+burst: 160,
+bits: 3,
+shake: 0,
+shakePx: 0,
+clearHold: 900,
+enter: 0,
+});
+
+
+ui.dragFeel = Object.freeze({
+speed: 34,
+snap: 0.36,
+corner: 0.65,
+turn: 0.7,
+overhang: 0.42,
+grab: 0.3,
+});
+
+ui.motionOverride = null;
+ui.isReduced = function () {
+if (ui.motionOverride) return ui.motionOverride === 'reduce';
+try {
+return globalThis.matchMedia('(prefers-reduced-motion: reduce)').matches;
+} catch (e) {
+return false;
+}
+};
+ui.timing = function () {
+return ui.isReduced() ? REDUCED : NORMAL;
+};
+
+
+ui.chainTimes = function (outs, T) {
+var times = [];
+var at = 0;
+outs.forEach(function (o, i) {
+if (i) {
+at += Math.max(T.minGap, T.gap * Math.pow(T.ratio, i - 1));
+if (o.wave !== outs[i - 1].wave) at += T.waveGap;
+}
+times.push(at);
+});
+var room = T.chainMax - T.out;
+var scale = at > room ? room / at : 1;
+return times.map(function (t) { return Math.round(t * scale); });
+};
+})();
+//# sourceURL=src/ui/timing.js
+</script>
+<script>
+/* ---- src/ui/kit.js ---- */
+
+(function () {
+'use strict';
+var Dopa = (globalThis.Dopa = globalThis.Dopa || {});
+var ui = (Dopa.ui = Dopa.ui || {});
 var doc = globalThis.document;
-
-
-
-var SERIES = Object.freeze({
-linkSuffix: '.pages.dev',
-movedSuffix: '.github.io',
-linkHref: '../',
-linkText: 'ドパシリーズのほかのゲーム',
-movedText: '新しい場所で遊べます：dopa-games.pages.dev（ここで作った模型は引き継がれません）',
-});
-ui.series = SERIES;
-
-
-ui.seriesLinkKind = function (hostname) {
-var h = typeof hostname === 'string' ? hostname.toLowerCase() : '';
-if (h.length > SERIES.linkSuffix.length && h.slice(-SERIES.linkSuffix.length) === SERIES.linkSuffix) return 'link';
-if (h.length > SERIES.movedSuffix.length && h.slice(-SERIES.movedSuffix.length) === SERIES.movedSuffix) return 'moved';
-return null;
-};
-
-
-var SCREENS = ['title'];
-
-
-var PRESETS = [
-{ screen: 'title', preset: 'series-link', series: 'link' },
-{ screen: 'title', preset: 'moved', series: 'moved' },
-];
-ui.listScreens = function () {
-return SCREENS.slice();
-};
-ui.listPresets = function () {
-return PRESETS.map(function (p) {
-return { screen: p.screen, preset: p.preset };
-});
-};
-
-
-var app = { screen: 'title', seriesKind: undefined };
 
 
 function el(tag, attrs, children) {
@@ -1459,24 +1524,6 @@ else node.setAttribute(k, v === true ? '' : v);
 if (c) node.appendChild(typeof c === 'string' ? doc.createTextNode(c) : c);
 });
 return node;
-}
-
-function params() {
-try {
-return new globalThis.URLSearchParams(globalThis.location ? globalThis.location.search : '');
-} catch (e) {
-return new globalThis.URLSearchParams('');
-}
-}
-
-
-function loadPreset(screen, preset) {
-for (var i = 0; i < PRESETS.length; i++) {
-if (PRESETS[i].screen !== screen || PRESETS[i].preset !== preset) continue;
-if (PRESETS[i].series) app.seriesKind = PRESETS[i].series;
-return true;
-}
-return false;
 }
 
 
@@ -1508,6 +1555,1289 @@ return place(el('span', { class: 'jelly', 'data-color': b.color }, [markOf(b.col
 
 function gate(g) {
 return place(el('span', { class: 'gate gate-' + g.side, 'data-color': g.color }, [markOf(g.color)]), g);
+}
+
+
+var ICONS = {
+hammer: '<path d="M4.2 8.6 9.6 3.2l5.6 2.2 3 3-3.4 3.4-2.2-2.2-1.8 1.8L8.4 9 6.6 11z"/><path d="M11.4 11.2 20.6 20.4" stroke-width="3.6" fill="none" stroke="currentColor" stroke-linecap="round"/>',
+bomb: '<circle cx="10.5" cy="14" r="7.5"/><path d="M15.2 8.4 17.4 6.2c1-1 2.4-.6 3.2.2" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"/><path class="icon-shine" d="M6.4 12.6a4.4 4.4 0 0 1 3-3.2" fill="none" stroke-width="1.8" stroke-linecap="round"/>',
+soundOn: '<path d="M3 9v6h4l5 4.5v-15L7 9z"/><path d="M15.4 8.8a4.6 4.6 0 0 1 0 6.4M18 6.2a8.2 8.2 0 0 1 0 11.6" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"/>',
+soundOff: '<path d="M3 9v6h4l5 4.5v-15L7 9z"/><path d="M15.6 9.2l5.6 5.6M21.2 9.2l-5.6 5.6" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"/>',
+infinite: '<path d="M12 12C10 9.2 8.6 8 6.8 8a4 4 0 0 0 0 8C8.6 16 10 14.8 12 12S15.4 8 17.2 8a4 4 0 0 1 0 8C15.4 16 14 14.8 12 12z" fill="none" stroke="currentColor" stroke-width="2.8" stroke-linejoin="round"/>',
+};
+
+function icon(name) {
+var box = doc.createElement('div');
+box.innerHTML = '<svg class="icon icon-' + name + '" viewBox="0 0 24 24" aria-hidden="true">' + ICONS[name] + '</svg>';
+return box.firstChild;
+}
+
+ui.kit = { el: el, place: place, jelly: jelly, gate: gate, icon: icon };
+})();
+//# sourceURL=src/ui/kit.js
+</script>
+<script>
+/* ---- src/ui/sound.js ---- */
+
+
+(function () {
+'use strict';
+var Dopa = (globalThis.Dopa = globalThis.Dopa || {});
+var ui = (Dopa.ui = Dopa.ui || {});
+var doc = globalThis.document;
+
+var ctx = null;
+var out = null;
+var noise = null;
+
+
+var SCALE = [0, 2, 4, 7, 9];
+var BASE_HZ = 392;
+function chainHz(n) {
+var i = Math.min(n - 1, 17);
+return BASE_HZ * Math.pow(2, (Math.floor(i / 5) * 12 + SCALE[i % 5]) / 12);
+}
+
+
+function unlock(e) {
+if (e && e.isTrusted === false) return;
+if (!sound.on) return;
+try {
+if (!ctx) {
+var Ctx = globalThis.AudioContext || globalThis.webkitAudioContext;
+if (!Ctx) return;
+ctx = new Ctx();
+var limiter = ctx.createDynamicsCompressor();
+out = ctx.createGain();
+out.gain.value = 0.5;
+out.connect(limiter);
+limiter.connect(ctx.destination);
+noise = ctx.createBuffer(1, Math.floor(ctx.sampleRate * 0.6), ctx.sampleRate);
+var data = noise.getChannelData(0);
+for (var i = 0; i < data.length; i++) data[i] = Math.random() * 2 - 1;
+}
+if (ctx.state !== 'running') {
+var p = ctx.resume();
+if (p && p.catch) p.catch(function () {});
+}
+} catch (err) {
+ctx = null;
+}
+}
+
+
+function tone(o) {
+var t = ctx.currentTime + (o.at || 0);
+var osc = ctx.createOscillator();
+var g = ctx.createGain();
+osc.type = o.type || 'sine';
+osc.frequency.setValueAtTime(o.from, t);
+osc.frequency.exponentialRampToValueAtTime(o.to || o.from, t + (o.bend || o.len));
+g.gain.setValueAtTime(0.0001, t);
+g.gain.exponentialRampToValueAtTime(o.vol, t + (o.attack || 0.005));
+g.gain.exponentialRampToValueAtTime(0.0001, t + o.len);
+osc.connect(g);
+g.connect(out);
+osc.start(t);
+osc.stop(t + o.len + 0.02);
+}
+
+
+function hiss(o) {
+var t = ctx.currentTime + (o.at || 0);
+var src = ctx.createBufferSource();
+var f = ctx.createBiquadFilter();
+var g = ctx.createGain();
+src.buffer = noise;
+f.type = o.type || 'lowpass';
+f.frequency.setValueAtTime(o.from, t);
+f.frequency.exponentialRampToValueAtTime(o.to, t + o.len);
+g.gain.setValueAtTime(o.vol, t);
+g.gain.exponentialRampToValueAtTime(0.0001, t + o.len);
+src.connect(f);
+f.connect(g);
+g.connect(out);
+src.start(t);
+src.stop(t + o.len);
+}
+
+var VOICES = {
+
+pop: function (o) {
+var hz = chainHz(o.n);
+tone({ from: hz * 0.55, to: hz, bend: 0.045, len: 0.24, vol: 0.5 });
+tone({ from: hz * 2, len: 0.12, vol: 0.12, type: 'triangle' });
+hiss({ type: 'highpass', from: 3000, to: 6000, len: 0.05, vol: 0.09 });
+if (o.last) {
+[1, 1.25, 1.5, 2].forEach(function (k, i) { tone({ from: hz * k, len: 0.5, vol: 0.16, at: 0.03 * i, type: 'triangle' }); });
+}
+},
+big: function () {
+[523, 659, 784, 1047, 1319].forEach(function (hz, i) { tone({ from: hz, len: 0.32, vol: 0.2, at: i * 0.045, type: 'triangle' }); });
+},
+grab: function () { tone({ from: 300, to: 380, len: 0.05, vol: 0.1 }); },
+slide: function () { tone({ from: 620, to: 520, len: 0.03, vol: 0.06 }); },
+land: function () { tone({ from: 240, to: 150, len: 0.09, vol: 0.32 }); },
+no: function () {
+tone({ from: 190, to: 165, len: 0.09, vol: 0.22, type: 'triangle' });
+tone({ from: 165, to: 140, len: 0.12, vol: 0.22, at: 0.1, type: 'triangle' });
+},
+pick: function () { tone({ from: 520, to: 780, len: 0.08, vol: 0.18 }); },
+charge: function (o) { tone({ from: 180, to: 900, len: o.ms / 1000, vol: 0.2, attack: (o.ms / 1000) * 0.8, type: 'triangle' }); },
+hammer: function () {
+tone({ from: 260, to: 70, len: 0.16, vol: 0.7 });
+hiss({ from: 5000, to: 700, len: 0.16, vol: 0.4 });
+},
+bomb: function () {
+tone({ from: 150, to: 38, len: 0.42, vol: 0.9 });
+hiss({ from: 4200, to: 160, len: 0.5, vol: 0.7 });
+},
+clear: function () {
+[523, 659, 784, 1047].forEach(function (hz, i) { tone({ from: hz, len: 0.36, vol: 0.24, at: i * 0.09, type: 'triangle' }); });
+},
+};
+
+var sound = {
+on: true,
+spy: null,
+chainHz: chainHz,
+toggle: function (e) {
+sound.on = !sound.on;
+if (sound.on) unlock(e);
+if (!sound.on && ctx && ctx.state === 'running') {
+try { ctx.suspend().catch(function () {}); } catch (e) {   }
+}
+return sound.on;
+},
+play: function (name, o) {
+if (!sound.on) return;
+if (sound.spy) sound.spy(name, o || {});
+if (!ctx || ctx.state !== 'running') return;
+try {
+VOICES[name](o || {});
+} catch (e) {   }
+},
+};
+ui.sound = sound;
+
+if (doc) {
+['pointerdown', 'pointerup', 'touchend', 'click', 'keydown'].forEach(function (type) {
+doc.addEventListener(type, unlock, { capture: true, passive: true });
+});
+}
+})();
+//# sourceURL=src/ui/sound.js
+</script>
+<script>
+/* ---- src/ui/play.js ---- */
+
+
+
+
+
+
+(function () {
+'use strict';
+var Dopa = (globalThis.Dopa = globalThis.Dopa || {});
+var ui = (Dopa.ui = Dopa.ui || {});
+var doc = globalThis.document;
+var kit = ui.kit;
+var el = kit.el;
+var place = kit.place;
+var FEEL = ui.dragFeel;
+
+
+
+var LAYOUT = { pad: 8, gap: 8, head: 52, items: 60, wall: 0.42, maxCell: 66, minCell: 24 };
+
+
+ui.fitBoard = function (board, room) {
+var w = room.width - LAYOUT.pad * 2;
+var h = room.height - LAYOUT.pad * 2 - LAYOUT.gap * 2 - LAYOUT.head - LAYOUT.items;
+var cell = Math.floor(Math.min(w / (board.w + LAYOUT.wall * 2), h / (board.h + LAYOUT.wall * 2), LAYOUT.maxCell));
+cell = Math.max(cell, LAYOUT.minCell);
+return { cell: cell, wall: Math.floor(cell * LAYOUT.wall) };
+};
+
+
+var state = null;
+var view = null;
+var still = false;
+var held = null;
+var dom = {};
+var nodes = {};
+var ghosts = 0;
+var fit = { cell: 48, wall: 20 };
+var pointers = {};
+var drag = null;
+var banner = null;
+var hintTimer = 0;
+var blockedOff = null;
+
+
+var jobs = [];
+function at(ms, run, calm) {
+var job = { due: performance.now() + ms, run: run, calm: calm };
+job.timer = setTimeout(function () { fire(job); }, ms);
+jobs.push(job);
+return job;
+}
+function fire(job) {
+var i = jobs.indexOf(job);
+if (i < 0) return;
+jobs.splice(i, 1);
+job.run();
+}
+
+function hurry() {
+var now = performance.now();
+jobs
+.filter(function (j) { return !j.calm; })
+.sort(function (a, b) { return a.due - b.due; })
+.forEach(function (j, i) {
+var due = Math.min(j.due, now + i * ui.timing().hurryGap);
+clearTimeout(j.timer);
+j.due = due;
+j.timer = setTimeout(function () { fire(j); }, Math.max(0, due - now));
+});
+}
+function cancelJob(job) {
+if (job) clearTimeout(job.timer);
+jobs = jobs.filter(function (j) { return j !== job; });
+}
+function clearJobs() {
+jobs.forEach(function (j) { clearTimeout(j.timer); });
+jobs = [];
+}
+
+
+function animate(node, frames, opts) {
+if (still || !node.animate || !opts.duration) return null;
+if (node.dopaAnim) node.dopaAnim.cancel();
+node.dopaAnim = node.animate(frames, opts);
+return node.dopaAnim;
+}
+function stopAnim(node) {
+if (node.dopaAnim) node.dopaAnim.cancel();
+node.dopaAnim = null;
+}
+function shift(dx, dy, more) {
+return { transform: 'translate3d(' + dx * fit.cell + 'px,' + dy * fit.cell + 'px,0)' + (more ? ' ' + more : '') };
+}
+
+
+function exitCells(e, b) {
+if (e.side === 'top') return { x: e.at, y: 0, w: e.len, h: 0 };
+if (e.side === 'bottom') return { x: e.at, y: b.h, w: e.len, h: 0 };
+if (e.side === 'left') return { x: 0, y: e.at, w: 0, h: e.len };
+return { x: b.w, y: e.at, w: 0, h: e.len };
+}
+
+function drawGate(e, b) {
+var node = kit.gate(Object.assign({ color: e.color, side: e.side }, exitCells(e, b)));
+node.setAttribute('data-exit', e.color);
+node.setAttribute('data-side', e.side);
+node.setAttribute('data-at', e.at);
+node.setAttribute('data-len', e.len);
+return node;
+}
+
+function markPlace(node, b) {
+place(node, b);
+['x', 'y', 'w', 'h'].forEach(function (k) { node.setAttribute('data-' + k, b[k]); });
+}
+
+function drawBlock(b) {
+var node = kit.jelly(b);
+node.setAttribute('data-block', b.id);
+node.setAttribute('data-tap', '');
+markPlace(node, b);
+return node;
+}
+
+function drawBoard() {
+var b = view.board;
+var i;
+nodes = {};
+ghosts = 0;
+var cells = el('div', { class: 'cells' });
+for (i = 0; i < b.w * b.h; i++) cells.appendChild(place(el('span', { class: 'cell' }), { x: i % b.w, y: Math.floor(i / b.w), w: 1, h: 1 }));
+dom.landing = el('span', { class: 'landing' });
+dom.aim = el('span', { class: 'aim' });
+dom.fx = el('div', { class: 'fx', 'aria-hidden': 'true' });
+dom.inner = el('div', { class: 'tray-in' }, [cells].concat(b.exits.map(function (e) { return drawGate(e, b); }), [dom.landing]));
+b.blocks.forEach(function (k) {
+nodes[k.id] = drawBlock(k);
+dom.inner.appendChild(nodes[k.id]);
+});
+dom.inner.appendChild(dom.aim);
+dom.inner.appendChild(dom.fx);
+dom.board = el('div', { class: 'board', 'data-board': '', 'data-w': b.w, 'data-h': b.h }, [el('div', { class: 'tray' }), dom.inner]);
+dom.stage.textContent = '';
+dom.stage.appendChild(dom.board);
+banner = null;
+layout();
+}
+
+function layout() {
+if (!dom.root) return;
+var box = dom.app.getBoundingClientRect();
+var cs = getComputedStyle(dom.app);
+var px = function (k) { return parseFloat(cs[k]) || 0; };
+fit = ui.fitBoard(view.board, {
+width: box.width - px('paddingLeft') - px('paddingRight'),
+height: box.height - px('paddingTop') - px('paddingBottom'),
+});
+['pad', 'gap', 'head', 'items'].forEach(function (k) { dom.root.style.setProperty('--' + k, LAYOUT[k] + 'px'); });
+dom.root.style.setProperty('--cell', fit.cell + 'px');
+dom.root.style.setProperty('--wall', fit.wall + 'px');
+dom.board.style.width = view.board.w * fit.cell + fit.wall * 2 + 'px';
+dom.board.style.height = view.board.h * fit.cell + fit.wall * 2 + 'px';
+}
+
+function stat(label, value, cls) {
+return el('div', { class: 'stat ' + cls }, [
+label ? el('span', { class: 'stat-label', 'data-nowrap': true, text: label }) : null,
+el('span', { class: 'stat-value', 'data-nowrap': true, text: value }),
+]);
+}
+
+
+var WORDS = {
+normal: { stage: '面', left: 'のこり', moves: 'つかった手数', clear: 'クリア！', next: 'タップで次へ', combo: 'れんさ' },
+dopa: { stage: 'めん', left: 'のこり', clear: 'クリア！', next: 'タップで つぎへ', combo: 'れんさ' },
+};
+function words() { return WORDS[view.mode]; }
+
+function drawHead() {
+var w = words();
+dom.head.textContent = '';
+dom.head.appendChild(stat(null, view.stage + '/' + view.stages + w.stage, 'stat-stage'));
+dom.head.appendChild(stat(w.left, String(view.blocksLeft + ghosts), 'stat-left'));
+if (w.moves) dom.head.appendChild(stat(w.moves, String(view.moves.used), 'stat-moves'));
+dom.left = dom.head.querySelector('.stat-left .stat-value');
+dom.moves = dom.head.querySelector('.stat-moves .stat-value');
+}
+
+function drawItems() {
+dom.items.textContent = '';
+view.items.forEach(function (item) {
+var count = item.infinite
+? el('span', { class: 'count', 'aria-label': 'いくつでも' }, [kit.icon('infinite')])
+: el('span', { class: 'count', 'data-nowrap': true, text: '×' + item.left });
+dom.items.appendChild(
+el('button', {
+type: 'button',
+'data-item': item.key,
+'aria-pressed': held === item.key ? 'true' : 'false',
+disabled: !item.infinite && item.left === 0,
+onclick: function () { pressItem(item.key); },
+}, [kit.icon(item.key), el('span', { class: 'item-label', 'data-nowrap': true, text: item.label }), count]),
+);
+});
+}
+
+function syncNumbers() {
+dom.left.textContent = String(view.blocksLeft + ghosts);
+if (dom.moves) dom.moves.textContent = String(view.moves.used);
+}
+
+function syncItems() {
+view.items.forEach(function (item) {
+var node = dom.items.querySelector('[data-item="' + item.key + '"]');
+node.setAttribute('aria-pressed', held === item.key ? 'true' : 'false');
+node.disabled = !item.infinite && item.left === 0;
+if (!item.infinite) node.querySelector('.count').textContent = '×' + item.left;
+});
+if (held) dom.root.setAttribute('data-held', held);
+else dom.root.removeAttribute('data-held');
+}
+
+function setState(next) {
+state = next;
+view = Dopa.engine.view(state);
+ui.app.state = state;
+dom.app.setAttribute('data-phase', view.phase);
+}
+
+
+
+function commit(action, from) {
+var r = Dopa.engine.apply(state, action);
+var first = r.events[0];
+if (first.type === 'rejected') return false;
+if (first.type === 'tapBlocked') {
+showBlocked(first);
+return true;
+}
+hurry();
+clearBlocked();
+setState(r.state);
+perform(r.events, from);
+syncNumbers();
+syncItems();
+regrab();
+return true;
+}
+
+
+function sendOff(id) {
+var node = nodes[id];
+delete nodes[id];
+node.removeAttribute('data-block');
+node.removeAttribute('data-tap');
+node.setAttribute('data-ghost', id);
+ghosts++;
+return node;
+}
+
+function gone(node) {
+if (node.parentNode) node.parentNode.removeChild(node);
+ghosts--;
+dom.left.textContent = String(view.blocksLeft + ghosts);
+}
+
+
+function perform(events, from) {
+var T = ui.timing();
+var time = 0;
+var outs = events.filter(function (e) { return e.type === 'blockOut'; });
+var broken = events.filter(function (e) { return e.type === 'blockBroken'; });
+var used = events.filter(function (e) { return e.type === 'itemUsed'; })[0];
+var chain = events.filter(function (e) { return e.type === 'chainEnded'; })[0];
+var moved = events.filter(function (e) { return e.type === 'blockMoved'; })[0];
+var leaving = {};
+outs.concat(broken).forEach(function (e) { leaving[e.id] = sendOff(e.id); });
+
+if (moved) {
+var node = leaving[moved.id] || nodes[moved.id];
+var end = moved.path[moved.path.length - 1];
+if (moved.by === 'tap') time = run(node, moved.path, from, T);
+else if (leaving[moved.id]) node.dopaFrom = from ? { x: from.x - end.x, y: from.y - end.y } : null;
+else land(node, from, view.board.blocks.filter(function (b) { return b.id === moved.id; })[0]);
+}
+
+if (used) {
+time += T.fuse[used.item];
+charge(used, broken.map(function (e) { return leaving[e.id]; }), T);
+at(time, function () { blast(used, broken, leaving); });
+time += T.afterBlast;
+}
+
+if (outs.length) {
+var times = ui.chainTimes(outs, T);
+outs.forEach(function (e, i) {
+at(time + times[i], function () { launch(e, leaving[e.id], chain); });
+});
+
+outs.forEach(function (e) {
+if (e.cause === 'carried' && e.wave === 1) animate(leaving[e.id], [{ transform: 'scale(1)' }, { transform: 'scale(1.08)' }, { transform: 'scale(1)' }], { duration: T.wiggle / 2 });
+});
+time += times[times.length - 1] + (outs[outs.length - 1].last ? T.lastOut : T.out);
+}
+if (outs.length || broken.length) armHint();
+if (view.phase === 'clear') at(time + T.clearWait, showClear);
+}
+
+
+function run(node, path, from, T) {
+var start = path[0];
+var frames = path.map(function (p) { return shift(p.x - start.x, p.y - start.y); });
+if (from) frames[0] = shift(from.x - start.x, from.y - start.y);
+var ms = Math.min(T.runMax, (path.length - 1) * T.runCell);
+if (ms) animate(node, frames, { duration: ms, easing: 'ease-in', fill: 'forwards' });
+else if (from) node.dopaFrom = { x: from.x - start.x, y: from.y - start.y };
+return ms;
+}
+
+
+function land(node, from, block) {
+markPlace(node, block);
+node.style.transform = '';
+var T = ui.timing();
+var off = from ? shift(from.x - block.x, from.y - block.y) : shift(0, 0);
+animate(node, [Object.assign({ easing: 'cubic-bezier(.2,.8,.4,1)' }, off), Object.assign({ offset: 0.55 }, shift(0, 0, 'scale(1.05,.95)')), shift(0, 0)], { duration: T.settle });
+ui.sound.play('land');
+}
+
+
+function launch(e, node, chain) {
+var T = ui.timing();
+var from = node.dopaFrom || { x: 0, y: 0 };
+var exit = view.board.exits.filter(function (k) { return k.color === e.color; })[0];
+var g = exitCells(exit, view.board);
+var c = { x: e.x + e.w / 2, y: e.y + e.h / 2 };
+var goal = { x: g.x + g.w / 2, y: g.y + g.h / 2 };
+
+if (e.out) {
+if (g.h) goal.y = c.y;
+else goal.x = c.x;
+}
+stopAnim(node);
+markPlace(node, e);
+node.style.transform = '';
+node.classList.add('leaving');
+var ms = e.last ? T.lastOut : T.out;
+var wide = g.h ? 'scale(.5,.3)' : 'scale(.3,.5)';
+animate(node, [
+Object.assign({ easing: e.last ? 'cubic-bezier(.7,0,.8,.4)' : 'cubic-bezier(.5,0,.9,.6)' }, shift(from.x, from.y, e.last ? 'scale(1.12)' : '')),
+shift(goal.x - c.x, goal.y - c.y, wide),
+], { duration: ms, fill: 'forwards' });
+at(ms, function () {
+gone(node);
+ui.sound.play('pop', { n: e.n, last: e.last });
+burst(goal, e.color, e.last ? 3 : 1, e.side);
+bump(e.color);
+if (chain.big && e.n === chain.chain) celebrate(e.n);
+else if (chain.big && e.n >= Dopa.config.rules.bigChain) showCombo(e.n);
+});
+}
+
+function bump(color) {
+var node = dom.inner.querySelector('[data-exit="' + color + '"]');
+animate(node, [{ transform: 'scale(1)' }, { transform: 'scale(1.16)' }, { transform: 'scale(1)' }], { duration: 140 });
+}
+
+
+var OUTWARD = { top: [0, -1], bottom: [0, 1], left: [-1, 0], right: [1, 0] };
+function burst(c, color, power, side) {
+var T = ui.timing();
+if (still || dom.fx.childNodes.length > 90) return;
+var way = OUTWARD[side] || [0, 0];
+for (var i = 0; i < T.bits * power; i++) {
+var size = 0.14 + Math.random() * 0.2;
+var turn = Math.random() * Math.PI * 2;
+var far = (0.5 + Math.random() * 1.1) * (power > 1 ? 1.7 : 1);
+var dx = Math.cos(turn) * far + way[0] * 0.5;
+var dy = Math.sin(turn) * far + way[1] * 0.5;
+var bit = place(el('span', { class: 'bit', 'data-color': color }), { x: c.x - size / 2, y: c.y - size / 2, w: size, h: size });
+dom.fx.appendChild(bit);
+animate(bit, [
+Object.assign({ opacity: 1, easing: 'cubic-bezier(.1,.7,.4,1)' }, shift(0, 0, 'rotate(0deg)')),
+Object.assign({ opacity: 1, offset: 0.6, easing: 'ease-in' }, shift(dx, dy, 'rotate(160deg)')),
+Object.assign({ opacity: 0 }, shift(dx * 1.1, dy + 0.7, 'rotate(260deg) scale(.4)')),
+], { duration: T.burst * (0.8 + Math.random() * 0.4), fill: 'forwards' });
+dropLater(bit, T.burst * 1.2);
+}
+}
+function dropLater(node, ms) {
+at(ms, function () { if (node.parentNode) node.parentNode.removeChild(node); }, true);
+}
+
+
+function charge(used, targets, T) {
+var ms = T.fuse[used.item];
+var node = place(el('span', { class: 'tool tool-' + used.item }, [kit.icon(used.item)]), { x: used.x, y: used.y, w: 1, h: 1 });
+dom.fx.appendChild(node);
+if (used.item === 'hammer') {
+animate(node, [{ transform: 'translate(40%,-40%) rotate(20deg)' }, { transform: 'translate(50%,-60%) rotate(50deg)', offset: 0.55 }, { transform: 'translate(10%,-10%) rotate(-25deg)' }], { duration: ms, fill: 'forwards' });
+} else {
+animate(node, [{ transform: 'scale(.6)' }, { transform: 'scale(1.5)', offset: 0.7 }, { transform: 'scale(1.2)' }], { duration: ms, fill: 'forwards' });
+}
+dropLater(node, ms);
+targets.forEach(function (t) {
+animate(t, [{ transform: 'scale(1)' }, { transform: 'scale(.86)' }], { duration: ms, easing: 'ease-out', fill: 'forwards' });
+});
+ui.sound.play('charge', { ms: ms });
+}
+
+function blast(used, broken, leaving) {
+ui.sound.play(used.item);
+if (used.item === 'bomb') {
+var ring = place(el('span', { class: 'ring' }), { x: used.x, y: used.y, w: 1, h: 1 });
+dom.fx.appendChild(ring);
+animate(ring, [{ transform: 'scale(.6)', opacity: 0.9 }, { transform: 'scale(4.2)', opacity: 0 }], { duration: 320, easing: 'ease-out', fill: 'forwards' });
+dropLater(ring, 320);
+shake();
+}
+broken.forEach(function (e) {
+gone(leaving[e.id]);
+burst({ x: e.x + e.w / 2, y: e.y + e.h / 2 }, e.color, e.w * e.h > 1 || e.last ? 2 : 1, null);
+});
+}
+
+function shake() {
+var T = ui.timing();
+var p = T.shakePx;
+if (!p) return;
+animate(dom.board, [0, p, -p, p * 0.6, -p * 0.4, 0].map(function (x, i) { return { transform: 'translate(' + x + 'px,' + (i % 2 ? -x / 2 : x / 2) + 'px)' }; }), { duration: T.shake });
+}
+
+
+function showCombo(n) {
+if (!dom.combo || !dom.combo.parentNode) {
+dom.combo = el('div', { class: 'combo', 'aria-hidden': 'true' }, [el('b', {}), el('span', { text: words().combo })]);
+dom.stage.appendChild(dom.combo);
+}
+dom.combo.firstChild.textContent = String(n);
+dom.combo.classList.remove('done');
+cancelJob(dom.comboOff);
+var box = dom.combo;
+dom.comboOff = at(ui.timing().combo, function () { if (box.parentNode) box.parentNode.removeChild(box); }, true);
+animate(box, [{ transform: 'scale(1.25)' }, { transform: 'scale(1)' }], { duration: 110, easing: 'ease-out' });
+}
+
+function celebrate(n) {
+showCombo(n);
+dom.combo.classList.add('done');
+animate(dom.combo, [{ transform: 'scale(.9)' }, { transform: 'scale(1.35)', offset: 0.35 }, { transform: 'scale(1)' }], { duration: 280, easing: 'ease-out' });
+shake();
+ui.sound.play('big');
+}
+
+
+
+
+function clumpOf(id) {
+var b = view.board;
+var color = b.blocks.filter(function (k) { return k.id === id; })[0].color;
+var r = Dopa.board.tap({ w: b.w, h: b.h, exits: b.exits, blocks: b.blocks.filter(function (k) { return k.color === color; }) }, id);
+if (!r.steps) return [id];
+return r.steps.filter(function (s) { return s.type === 'blockOut' && s.wave === 1; }).map(function (s) { return s.id; });
+}
+
+function wiggle(node) {
+animate(node, [0, 7, -7, 5, -3, 0].map(function (p) { return { transform: 'translateX(' + p + '%)' }; }), { duration: ui.timing().wiggle });
+}
+
+function clearBlocked() {
+if (!blockedOff) return;
+clearTimeout(blockedOff);
+blockedOff = null;
+dom.inner.querySelectorAll('.pressed, [data-blocker]').forEach(function (n) {
+n.classList.remove('pressed');
+n.removeAttribute('data-blocker');
+});
+}
+
+function showBlocked(e) {
+clearBlocked();
+clumpOf(e.id).forEach(function (id) {
+nodes[id].classList.add('pressed');
+wiggle(nodes[id]);
+});
+e.blockers.forEach(function (id) { nodes[id].setAttribute('data-blocker', ''); });
+ui.sound.play('no');
+blockedOff = setTimeout(still ? function () {} : clearBlocked, ui.timing().blocked);
+}
+
+
+function showClear() {
+var w = words();
+ui.sound.play('clear');
+banner = el('div', { class: 'banner' }, [
+el('strong', { 'data-nowrap': true, text: w.clear }),
+el('span', { 'data-nowrap': true, text: w.next }),
+]);
+dom.stage.appendChild(banner);
+animate(banner, [{ transform: 'scale(.6)', opacity: 0 }, { transform: 'scale(1.08)', opacity: 1, offset: 0.7 }, { transform: 'scale(1)', opacity: 1 }], { duration: 220 });
+at(ui.timing().clearHold, goNext, true);
+}
+
+function goNext() {
+if (view.phase !== 'clear') return;
+clearJobs();
+dropPointers();
+held = null;
+setState(Dopa.engine.apply(state, { type: 'next' }).state);
+if (view.phase === 'result') {
+ui.show('result');
+return;
+}
+drawBoard();
+drawHead();
+drawItems();
+syncItems();
+enterBlocks();
+armHint();
+}
+
+function enterBlocks() {
+var ms = ui.timing().enter;
+view.board.blocks.forEach(function (b) {
+animate(nodes[b.id], [{ transform: 'scale(0)' }, { transform: 'scale(1.1)', offset: 0.75 }, { transform: 'scale(1)' }], { duration: ms, delay: (b.x + b.y) * (ms / 14), fill: 'backwards', easing: 'ease-out' });
+});
+}
+
+
+function armHint() {
+clearTimeout(hintTimer);
+if (still || view.mode !== 'dopa' || view.phase !== 'play') return;
+hintTimer = setTimeout(function () {
+dom.items.classList.add('hop');
+hintTimer = setTimeout(function () {
+dom.items.classList.remove('hop');
+armHint();
+}, ui.timing().hop);
+}, Dopa.config.hint.idleMs);
+dom.items.classList.remove('hop');
+}
+
+
+function pressItem(key) {
+var item = view.items.filter(function (i) { return i.key === key; })[0];
+if (!item.usable) return;
+dropPointers();
+held = held === key ? null : key;
+hideAim();
+syncItems();
+if (held) ui.sound.play('pick');
+}
+
+
+function showAim(c) {
+var size = Dopa.config.items.filter(function (i) { return i.key === held; })[0].size || 1;
+var side = (size - 1) / 2;
+hideAim();
+place(dom.aim, { x: c.x - side, y: c.y - side, w: size, h: size });
+dom.aim.classList.add('on');
+Dopa.board.targets(view.board, held, c).forEach(function (id) { nodes[id].classList.add('target'); });
+}
+function hideAim() {
+dom.aim.classList.remove('on');
+dom.inner.querySelectorAll('.target').forEach(function (n) { n.classList.remove('target'); });
+}
+
+function useItem(c) {
+var key = held;
+if (!key || !commit({ type: 'item', item: key, x: c.x, y: c.y })) {
+if (key) ui.sound.play('no');
+return;
+}
+
+var item = view.items.filter(function (i) { return i.key === key; })[0];
+if (!item.infinite) held = null;
+syncItems();
+}
+
+
+
+
+
+function openAt(d, x, y) {
+var xs = [Math.floor(x), Math.ceil(x)];
+var ys = [Math.floor(y), Math.ceil(y)];
+return xs.every(function (cx) { return ys.every(function (cy) { return d.cells[cx + ',' + cy]; }); });
+}
+
+
+function slide(d, tx, ty) {
+var p = d.pos;
+var put = function (x, y) { p.x = x; p.y = y; d.trail.push({ x: x, y: y }); };
+for (var i = 0; i < 60; i++) {
+var rx = tx - p.x;
+var ry = ty - p.y;
+var order = Math.abs(rx) >= Math.abs(ry) ? ['x', 'y'] : ['y', 'x'];
+var ok = false;
+for (var k = 0; k < 2 && !ok; k++) ok = glide(order[k], rx, ry);
+if (!ok) return;
+}
+function glide(axis, rx, ry) {
+var rem = axis === 'x' ? rx : ry;
+if (Math.abs(rem) < 1e-6) return false;
+var a = axis === 'x' ? p.x : p.y;
+var b = axis === 'x' ? p.y : p.x;
+var want = axis === 'x' ? ty : tx;
+var edge = rem > 0 ? Math.floor(a) + 1 : Math.ceil(a) - 1;
+var to = rem > 0 ? Math.min(a + rem, edge) : Math.max(a + rem, edge);
+var mid = (a + edge) / 2;
+var open = function (v) { return axis === 'x' ? openAt(d, mid, v) : openAt(d, v, mid); };
+if (open(b)) {
+if (axis === 'x') put(to, b);
+else put(b, to);
+return true;
+}
+
+if (Math.abs(rem) > 0.12 && b !== Math.floor(b)) {
+var lanes = [Math.round(b), Math.round(b) === Math.floor(b) ? Math.ceil(b) : Math.floor(b)];
+for (var j = 0; j < 2; j++) {
+if (Math.abs(want - lanes[j]) <= FEEL.corner && open(lanes[j])) {
+if (axis === 'x') put(a, lanes[j]);
+else put(lanes[j], a);
+return true;
+}
+}
+}
+return false;
+}
+}
+
+function far(a, b) { return Math.sqrt((a.x - b.x) * (a.x - b.x) + (a.y - b.y) * (a.y - b.y)); }
+
+
+function follow(d, e) {
+var raw = { x: d.block.x + (e.clientX - d.sx) / fit.cell, y: d.block.y + (e.clientY - d.sy) / fit.cell };
+var goal = {
+x: Math.max(0, Math.min(view.board.w - d.block.w, raw.x)),
+y: Math.max(0, Math.min(view.board.h - d.block.h, raw.y)),
+};
+d.raw = raw;
+slide(d, goal.x, goal.y);
+
+if (far(d.pos, goal) > FEEL.turn) {
+var best = null;
+d.reach.forEach(function (r) { if (!best || far(r, goal) < far(best, goal)) best = r; });
+if (far(best, goal) < 0.6 && far(best, goal) < far(d.pos, goal) - 0.4) {
+var here = { x: Math.round(d.pos.x), y: Math.round(d.pos.y) };
+(Dopa.board.path(view.board, d.id, best, here) || []).forEach(function (p) { d.trail.push({ x: p.x, y: p.y }); });
+d.pos = { x: best.x, y: best.y };
+slide(d, goal.x, goal.y);
+}
+}
+var cell = snap(d);
+if (cell.x !== d.cell.x || cell.y !== d.cell.y) {
+d.cell = cell;
+ui.sound.play('slide');
+if (cell.x !== d.block.x || cell.y !== d.block.y) d.left = true;
+showLanding(d);
+}
+chase(d);
+}
+
+
+function snap(d) {
+var pick = function (v, start) {
+var low = Math.floor(v);
+if (v === low) return v;
+return v - low > (v > start ? FEEL.snap : 1 - FEEL.snap) ? low + 1 : low;
+};
+return { x: pick(d.pos.x, d.block.x), y: pick(d.pos.y, d.block.y) };
+}
+
+function showLanding(d) {
+var home = d.cell.x === d.block.x && d.cell.y === d.block.y;
+place(dom.landing, { x: d.cell.x, y: d.cell.y, w: d.block.w, h: d.block.h });
+dom.landing.classList.toggle('on', !home);
+var exit = !home && d.cells[d.cell.x + ',' + d.cell.y].exit;
+dom.inner.querySelectorAll('[data-exit]').forEach(function (g) {
+g.classList.toggle('lit', Boolean(exit) && g.getAttribute('data-exit') === d.block.color);
+});
+}
+
+
+function chase(d) {
+var now = performance.now();
+var length = 0;
+var prev = d.shown;
+d.trail.forEach(function (p) { length += far(prev, p); prev = p; });
+var budget = Math.max(FEEL.speed, length * 14) * Math.min(0.034, Math.max(0.012, (now - d.time) / 1000));
+d.time = now;
+while (d.trail.length && budget > 0) {
+var next = d.trail[0];
+var gap = far(d.shown, next);
+if (gap <= budget) {
+d.shown = { x: next.x, y: next.y };
+d.trail.shift();
+budget -= gap;
+} else {
+d.shown = { x: d.shown.x + ((next.x - d.shown.x) * budget) / gap, y: d.shown.y + ((next.y - d.shown.y) * budget) / gap };
+budget = 0;
+}
+}
+draw(d);
+if (d.trail.length && !d.frame) {
+d.frame = requestAnimationFrame(function () {
+d.frame = 0;
+if (drag === d) chase(d);
+});
+}
+}
+
+function draw(d) {
+var x = d.shown.x;
+var y = d.shown.y;
+
+var way = !d.trail.length && Dopa.board.exitFrom(view.board, d.id, d.cell);
+if (way) {
+var over = function (v) { return Math.min(FEEL.overhang, Math.max(0, v) * 0.7); };
+if (way.side === 'left' && x === 0) x -= over(-d.raw.x);
+if (way.side === 'top' && y === 0) y -= over(-d.raw.y);
+if (way.side === 'right' && x === view.board.w - d.block.w) x += over(d.raw.x - x);
+if (way.side === 'bottom' && y === view.board.h - d.block.h) y += over(d.raw.y - y);
+}
+d.seen = { x: x, y: y };
+d.node.style.transform = shift(x - d.block.x, y - d.block.y, 'scale(1.03)').transform;
+}
+
+function grab(pid, block, e) {
+var node = nodes[block.id];
+stopAnim(node);
+drag = {
+pid: pid, id: block.id, block: block, node: node, sx: e.clientX, sy: e.clientY,
+pos: { x: block.x, y: block.y }, shown: { x: block.x, y: block.y }, seen: { x: block.x, y: block.y }, cell: { x: block.x, y: block.y },
+raw: { x: block.x, y: block.y }, trail: [], left: false, time: performance.now(), frame: 0,
+};
+learn(drag);
+node.classList.add('held');
+draw(drag);
+ui.sound.play('grab');
+}
+
+function learn(d) {
+d.reach = Dopa.board.reach(view.board, d.id);
+d.cells = {};
+d.reach.forEach(function (r) { d.cells[r.x + ',' + r.y] = r; });
+}
+
+
+function regrab() {
+if (!drag) return;
+if (nodes[drag.id]) learn(drag);
+else {
+delete pointers[drag.pid];
+release();
+}
+}
+
+function release() {
+var d = drag;
+drag = null;
+if (!d) return null;
+if (d.frame) cancelAnimationFrame(d.frame);
+d.node.classList.remove('held');
+d.node.style.transform = '';
+dom.landing.classList.remove('on');
+dom.inner.querySelectorAll('.lit').forEach(function (g) { g.classList.remove('lit'); });
+return d;
+}
+
+
+function putBack(d) {
+var T = ui.timing();
+if (far(d.seen, d.block) > 0.01) animate(d.node, [shift(d.seen.x - d.block.x, d.seen.y - d.block.y), shift(0, 0)], { duration: T.settle, easing: 'cubic-bezier(.2,.8,.4,1)' });
+}
+
+function dropPointers() {
+var d = release();
+if (d) putBack(d);
+pointers = {};
+if (dom.aim) hideAim();
+}
+
+
+function toCell(e) {
+var r = dom.inner.getBoundingClientRect();
+return { x: (e.clientX - r.left) / fit.cell, y: (e.clientY - r.top) / fit.cell };
+}
+
+
+function blockAt(p) {
+var best = null;
+var gap = FEEL.grab;
+view.board.blocks.forEach(function (b) {
+var dx = Math.max(b.x - p.x, 0, p.x - b.x - b.w);
+var dy = Math.max(b.y - p.y, 0, p.y - b.y - b.h);
+var g = Math.sqrt(dx * dx + dy * dy);
+if (g < gap) { best = b; gap = g; }
+});
+return best;
+}
+
+function aimAt(p) {
+var b = view.board;
+if (p.x < -0.5 || p.y < -0.5 || p.x > b.w + 0.5 || p.y > b.h + 0.5) return null;
+return { x: Math.max(0, Math.min(b.w - 1, Math.floor(p.x))), y: Math.max(0, Math.min(b.h - 1, Math.floor(p.y))) };
+}
+
+function onDown(e) {
+if (still && e.isTrusted) wake();
+if (e.pointerType === 'mouse' && e.button !== 0) return;
+if (banner) {
+goNext();
+return;
+}
+if (view.phase !== 'play') {
+hurry();
+return;
+}
+try { dom.stage.setPointerCapture(e.pointerId); } catch (err) {   }
+if (held) {
+var c = aimAt(toCell(e));
+if (c) showAim(c);
+pointers[e.pointerId] = { kind: 'item' };
+return;
+}
+var block = blockAt(toCell(e));
+if (!block || (drag && (drag.left || drag.id === block.id))) return;
+if (drag && view.mode !== 'dopa') return;
+pointers[e.pointerId] = { kind: 'block', id: block.id };
+if (!drag) grab(e.pointerId, block, e);
+}
+
+function onMove(e) {
+var p = pointers[e.pointerId];
+if (!p) return;
+if (p.kind === 'item') {
+var c = held && aimAt(toCell(e));
+if (c) showAim(c);
+else hideAim();
+} else if (drag && drag.pid === e.pointerId) follow(drag, e);
+}
+
+function onUp(e) {
+var p = pointers[e.pointerId];
+if (!p) return;
+delete pointers[e.pointerId];
+if (p.kind === 'item') {
+hideAim();
+var c = held && aimAt(toCell(e));
+if (c) useItem(c);
+return;
+}
+if (!drag || drag.pid !== e.pointerId) {
+if (!drag || !drag.left) tap(p.id, null);
+return;
+}
+follow(drag, e);
+var d = release();
+if (d.cell.x !== d.block.x || d.cell.y !== d.block.y) {
+if (!commit({ type: 'move', id: d.id, to: d.cell }, d.seen)) putBack(d);
+} else {
+putBack(d);
+if (!d.left) tap(d.id, d.seen);
+}
+}
+
+function onCancel(e) {
+if (!pointers[e.pointerId]) return;
+delete pointers[e.pointerId];
+hideAim();
+if (drag && drag.pid === e.pointerId) putBack(release());
+}
+
+
+function tap(id, from) {
+if (!nodes[id]) return;
+if (view.mode === 'dopa') commit({ type: 'tap', id: id }, from);
+else {
+wiggle(nodes[id]);
+ui.sound.play('no');
+}
+}
+
+
+function wake() {
+still = false;
+clearBlocked();
+armHint();
+}
+
+
+
+function enter(root, first, opts) {
+leave();
+still = Boolean(opts.still);
+held = null;
+dom = { app: root };
+dom.head = el('div', { class: 'head' });
+dom.stage = el('div', { class: 'stage' });
+dom.items = el('div', { class: 'items' });
+dom.root = el('div', { class: 'screen play', 'aria-live': 'off' }, [dom.head, dom.stage, dom.items]);
+root.appendChild(dom.root);
+setState(first);
+dom.root.setAttribute('data-mode', view.mode);
+drawBoard();
+drawHead();
+drawItems();
+syncItems();
+dom.stage.addEventListener('pointerdown', onDown);
+dom.stage.addEventListener('contextmenu', function (e) { e.preventDefault(); });
+
+['touchstart', 'touchmove'].forEach(function (type) {
+dom.stage.addEventListener(type, function (e) { if (e.cancelable) e.preventDefault(); }, { passive: false });
+});
+if (still) freeze(opts.preset || {});
+else {
+enterBlocks();
+armHint();
+}
+}
+
+function freeze(p) {
+if (p.held) {
+held = p.held;
+syncItems();
+showAim(p.aim);
+}
+if (p.blocked !== undefined) showBlocked(Dopa.engine.apply(state, { type: 'tap', id: p.blocked }).events[0]);
+if (p.combo) {
+dom.combo = el('div', { class: 'combo done', 'aria-hidden': 'true' }, [el('b', { text: String(p.combo) }), el('span', { text: words().combo })]);
+dom.stage.appendChild(dom.combo);
+(p.bits || []).forEach(function (b) {
+dom.fx.appendChild(place(el('span', { class: 'bit', 'data-color': b.color }), b));
+});
+}
+}
+
+function leave() {
+clearJobs();
+clearTimeout(hintTimer);
+clearTimeout(blockedOff);
+blockedOff = null;
+if (drag && drag.frame) cancelAnimationFrame(drag.frame);
+drag = null;
+pointers = {};
+banner = null;
+ghosts = 0;
+nodes = {};
+dom = {};
+}
+
+if (doc) {
+doc.addEventListener('pointermove', onMove);
+doc.addEventListener('pointerup', onUp);
+doc.addEventListener('pointercancel', onCancel);
+doc.addEventListener('visibilitychange', function () { if (doc.hidden && dom.root) dropPointers(); });
+globalThis.addEventListener('blur', function () { if (dom.root) dropPointers(); });
+globalThis.addEventListener('resize', function () {
+if (!dom.root) return;
+dropPointers();
+layout();
+});
+doc.addEventListener('gesturestart', function (e) { if (dom.root) e.preventDefault(); });
+}
+
+ui.play = {
+enter: enter,
+leave: leave,
+
+view: function () { return view; },
+busy: function () { return jobs.length > 0 || Boolean(drag); },
+ghosts: function () { return ghosts; },
+held: function () { return held; },
+};
+})();
+//# sourceURL=src/ui/play.js
+</script>
+<script>
+/* ---- src/ui/app.js ---- */
+
+
+
+(function () {
+'use strict';
+var Dopa = (globalThis.Dopa = globalThis.Dopa || {});
+var ui = (Dopa.ui = Dopa.ui || {});
+var doc = globalThis.document;
+var kit = ui.kit;
+var el = kit.el;
+var place = kit.place;
+
+
+
+var SERIES = Object.freeze({
+linkSuffix: '.pages.dev',
+movedSuffix: '.github.io',
+linkHref: '../',
+linkText: 'ドパシリーズのほかのゲーム',
+movedText: '新しい場所で遊べます：dopa-games.pages.dev（ここで作った模型は引き継がれません）',
+});
+ui.series = SERIES;
+
+
+ui.seriesLinkKind = function (hostname) {
+var h = typeof hostname === 'string' ? hostname.toLowerCase() : '';
+if (h.length > SERIES.linkSuffix.length && h.slice(-SERIES.linkSuffix.length) === SERIES.linkSuffix) return 'link';
+if (h.length > SERIES.movedSuffix.length && h.slice(-SERIES.movedSuffix.length) === SERIES.movedSuffix) return 'moved';
+return null;
+};
+
+
+var SCREENS = ['title', 'play', 'result'];
+
+
+var PRESETS = [
+{ screen: 'title', preset: 'series-link', series: 'link' },
+{ screen: 'title', preset: 'moved', series: 'moved' },
+{ screen: 'play', preset: 'normal', run: { mode: 'normal', from: { stage: 3, items: { hammer: 1, bomb: 1 } } } },
+{ screen: 'play', preset: 'item', run: { mode: 'normal', from: { stage: 3, items: { hammer: 1, bomb: 1 } } }, look: { held: 'bomb', aim: { x: 3, y: 4 } } },
+{ screen: 'play', preset: 'dopa', run: { mode: 'dopa' } },
+{ screen: 'play', preset: 'blocked', run: { mode: 'dopa' }, look: { blocked: 5 } },
+{
+screen: 'play',
+preset: 'chain',
+run: { mode: 'normal', from: { stage: 3, items: { hammer: 1, bomb: 1 } }, moves: [[10, 3, 4], [1, 4, 5]] },
+look: {
+combo: 6,
+bits: [
+{ color: 'yellow', x: 5.6, y: 4.3, w: 0.3, h: 0.3, tilt: 20 },
+{ color: 'yellow', x: 5.2, y: 5.9, w: 0.24, h: 0.24, tilt: 50 },
+{ color: 'yellow', x: 4.7, y: 4.8, w: 0.2, h: 0.2, tilt: 35 },
+{ color: 'yellow', x: 5.75, y: 5.3, w: 0.2, h: 0.2, tilt: 10 },
+],
+},
+},
+{ screen: 'result', preset: 'clear', run: { mode: 'normal', moves: 'all' } },
+{ screen: 'result', preset: 'dopa', run: { mode: 'dopa', moves: 'all' } },
+];
+
+var SOLUTION = [
+[[0, 2, 0], [1, 0, 4], [11, 1, 0]],
+[[5, 2, 5], [7, 0, 1], [5, 1, 3], [4, 2, 1]],
+[[10, 3, 4], [1, 4, 5], [3, 2, 3], [9, 2, 3], [13, 1, 4]],
+];
+ui.listScreens = function () {
+return SCREENS.slice();
+};
+ui.listPresets = function () {
+return PRESETS.map(function (p) {
+return { screen: p.screen, preset: p.preset };
+});
+};
+
+
+
+var app = { screen: 'title', seriesKind: undefined, state: null, look: null, still: false, solution: SOLUTION };
+
+function params() {
+try {
+return new globalThis.URLSearchParams(globalThis.location ? globalThis.location.search : '');
+} catch (e) {
+return new globalThis.URLSearchParams('');
+}
+}
+
+function act(state, action) {
+var r = Dopa.engine.apply(state, action);
+if (r.events[0].type === 'rejected') throw new Error('見本の操作が通らない: ' + JSON.stringify(action) + ' ' + r.events[0].reason);
+return r.state;
+}
+
+
+function playOut(run) {
+var state = Dopa.engine.create({ seed: 1, mode: run.mode, from: run.from });
+var move = function (m) { state = act(state, { type: 'move', id: m[0], to: { x: m[1], y: m[2] } }); };
+if (run.moves !== 'all') {
+(run.moves || []).forEach(move);
+return state;
+}
+while (state.phase !== 'result') {
+if (run.mode === 'normal') SOLUTION[Dopa.engine.view(state).stage - 1].forEach(move);
+else {
+
+while (state.phase === 'play') {
+Dopa.engine.view(state).board.blocks.some(function (b) {
+var r = Dopa.engine.apply(state, { type: 'tap', id: b.id });
+state = r.state;
+return r.events[0].type === 'blockMoved';
+});
+}
+}
+state = act(state, { type: 'next' });
+}
+return state;
+}
+
+
+function loadPreset(screen, preset) {
+for (var i = 0; i < PRESETS.length; i++) {
+if (PRESETS[i].screen !== screen || PRESETS[i].preset !== preset) continue;
+if (PRESETS[i].series) app.seriesKind = PRESETS[i].series;
+if (PRESETS[i].run) app.state = playOut(PRESETS[i].run);
+app.look = PRESETS[i].look || null;
+return true;
+}
+return false;
 }
 
 
@@ -1577,16 +2907,36 @@ return function (b) { return place(el('span', { class: cls, 'data-color': b.colo
 };
 return el('div', { class: 'art', role: 'img', 'aria-label': '赤いブロックが、まとめて出口から飛び出す絵' }, [
 el('div', { class: 'tray' }),
-el('div', { class: 'tray-in' }, [].concat(ART.gates.map(gate), ART.trails.map(plain('trail')), ART.blocks.map(jelly), ART.bits.map(plain('bit')))),
+el('div', { class: 'tray-in' }, [].concat(ART.gates.map(kit.gate), ART.trails.map(plain('trail')), ART.blocks.map(kit.jelly), ART.bits.map(plain('bit')))),
 ]);
 }
 
 
+var MODE_NOTE = { normal: '指で引いて、同じ色の出口へ', dopa: 'タップで どんどん けす' };
+
 function modeButton(mode, primary) {
-return el('button', { type: 'button', 'data-mode': mode, 'data-primary': primary, class: primary ? 'primary' : null, disabled: true }, [
+return el('button', { type: 'button', 'data-mode': mode, 'data-primary': primary, class: primary ? 'mode primary' : 'mode', onclick: function () { start(mode); } }, [
 el('span', { 'data-nowrap': true, text: Dopa.config.runs[mode].label }),
-el('span', { class: 'soon', 'data-nowrap': true, text: '準備中' }),
+el('span', { class: 'mode-note', 'data-nowrap': true, text: MODE_NOTE[mode] }),
 ]);
+}
+
+
+function soundButton() {
+var node = el('button', { type: 'button', class: 'sound', 'data-sound': true });
+var draw = function () {
+node.textContent = '';
+node.setAttribute('aria-pressed', ui.sound.on ? 'true' : 'false');
+node.appendChild(kit.icon(ui.sound.on ? 'soundOn' : 'soundOff'));
+node.appendChild(el('span', { 'data-nowrap': true, text: ui.sound.on ? '音 あり' : '音 なし' }));
+};
+node.addEventListener('click', function (e) {
+ui.sound.toggle(e);
+draw();
+ui.sound.play('pick');
+});
+draw();
+return node;
 }
 
 function renderTitle(root) {
@@ -1597,21 +2947,72 @@ el('h1', { 'data-nowrap': true, text: 'ドパブロック' }),
 el('p', { class: 'sub', 'data-nowrap': true, text: '同じ色をくっつけて、まとめて出す' }),
 ]),
 titleArt(),
-el('p', { class: 'ver', text: 'ver ' + Dopa.config.version }),
+el('div', { class: 'title-row' }, [el('p', { class: 'ver', text: 'ver ' + Dopa.config.version }), soundButton()]),
 seriesNote(),
 el('div', { class: 'actions' }, [modeButton('dopa', false), modeButton('normal', true)]),
 ]),
 );
 }
 
-var RENDER = { title: renderTitle };
+
+
+function start(mode) {
+app.state = Dopa.engine.create({ seed: ui.params && ui.params.seed ? ui.params.seed : Date.now(), mode: mode });
+app.look = null;
+app.still = false;
+show('play');
+}
+
+function renderPlay(root) {
+if (!app.state) app.state = playOut({ mode: 'normal' });
+ui.play.enter(root, app.state, { still: app.still, preset: app.look });
+}
+
+
+
+var RESULT_WORDS = {
+normal: { done: '面クリア！', best: 'いちばん大きい連鎖', unit: 'れんさ', moves: 'つかった手数', movesUnit: '手', again: 'もう1回', title: 'タイトルへ' },
+dopa: { done: 'めん クリア！', best: 'いちばん おおきい れんさ', unit: 'れんさ', again: 'もう1かい', title: 'タイトルへ' },
+};
+
+function renderResult(root) {
+if (!app.state) app.state = playOut({ mode: 'normal', moves: 'all' });
+var v = Dopa.engine.view(app.state);
+var w = RESULT_WORDS[v.mode];
+var openAt = app.still ? 0 : performance.now() + ui.timing().guard;
+var on = function (fn) {
+return function () { if (performance.now() >= openAt) fn(); };
+};
+root.setAttribute('data-phase', v.phase);
+root.appendChild(
+el('div', { class: 'screen result', 'data-mode': v.mode }, [
+el('h1', { 'data-nowrap': true, text: v.result.stages + w.done }),
+el('div', { class: 'medal' }, [
+el('div', { class: 'medal-row' }, Dopa.config.colors.map(function (c) { return kit.jelly({ color: c.key, x: 0, y: 0, w: 1, h: 1 }); })),
+el('p', { class: 'medal-label', 'data-nowrap': true, text: w.best }),
+el('p', { class: 'medal-number', 'data-nowrap': true }, [el('b', { text: String(v.result.maxChain) }), el('span', { text: w.unit })]),
+]),
+w.moves
+? el('p', { class: 'result-moves', 'data-nowrap': true }, [w.moves + ' ', el('b', { text: String(v.result.movesUsed) }), ' ' + w.movesUnit])
+: null,
+el('div', { class: 'actions' }, [
+el('button', { type: 'button', 'data-go': 'title', onclick: on(function () { show('title'); }) }, [el('span', { 'data-nowrap': true, text: w.title })]),
+el('button', { type: 'button', class: 'primary', 'data-primary': true, 'data-go': 'again', onclick: on(function () { start(v.mode); }) }, [el('span', { 'data-nowrap': true, text: w.again })]),
+]),
+]),
+);
+}
+
+var RENDER = { title: renderTitle, play: renderPlay, result: renderResult };
 
 function show(screen) {
 app.screen = screen;
+ui.play.leave();
 var root = doc.getElementById('app');
 root.textContent = '';
 root.setAttribute('data-screen', screen);
 root.removeAttribute('data-screen-unknown');
+root.removeAttribute('data-phase');
 RENDER[screen](root);
 }
 
@@ -1629,13 +3030,19 @@ var want = ui.params.screen || 'title';
 var known = SCREENS.indexOf(want) >= 0;
 var screen = known ? want : 'title';
 
+
+ui.reopen = function () {
+app.state = null;
+app.look = null;
+app.still = true;
+if (ui.params.preset && !loadPreset(screen, ui.params.preset)) throw new Error('知らない見本: ' + screen + ':' + ui.params.preset);
+show(screen);
+};
+
 var failure = null;
 try {
-if (ui.params.preset) {
-if (!loadPreset(screen, ui.params.preset)) throw new Error('知らない見本: ' + screen + ':' + ui.params.preset);
-html.setAttribute('data-preset', ui.params.preset);
-}
-show(screen);
+ui.reopen();
+if (ui.params.preset) html.setAttribute('data-preset', ui.params.preset);
 if (!known) root.setAttribute('data-screen-unknown', want);
 html.setAttribute('data-ready', '1');
 } catch (e) {
@@ -1650,6 +3057,7 @@ if (failure) throw failure;
 
 ui.render = render;
 ui.show = show;
+ui.start = start;
 ui.app = app;
 
 if (doc) {

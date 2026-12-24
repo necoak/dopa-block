@@ -13,7 +13,7 @@
   --line: #cdbbe8;
   --accent: #7434c4;      /* 主ボタン（白い字に対して 6:1 以上） */
   --accent-deep: #4f1c93;
-  --accent-soft: #e3d3f8; /* まだ押せない主ボタン */
+  --accent-soft: #e3d3f8; /* 数の札、アイテムを持っているときの盤の枠 */
 
   /* ブロックの色（タイトルの絵と盤で同じものを使う。-hi 明るい面、-lo 影と印のふち）。
      名前は Dopa.config.colors の key に合わせる。使い方は src/styles/blocks.css */

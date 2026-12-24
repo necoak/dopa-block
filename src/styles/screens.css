@@ -45,30 +45,46 @@
   color: #ffffff;
 }
 
-/* まだ押せないボタン。薄くするが、字は読める濃さのまま */
+/* 押せないボタン（なくなったアイテム）。薄くするが、字は読める濃さのまま */
 .screen button:disabled {
   background: transparent;
   border-style: dashed;
   color: var(--ink-weak);
 }
-.screen button.primary:disabled {
-  background: var(--accent-soft);
-  border-color: var(--line);
-  color: var(--accent-deep);
+
+/* モードのボタン：名前と、遊び方のひとこと */
+.screen button.mode {
+  flex-direction: column;
+  gap: 0;
+  padding: 6px 12px;
+  font-size: 20px;
+  line-height: 1.3;
 }
-.screen button .soon {
-  padding: 1px 10px;
+.mode-note { font-size: var(--fs-label); }
+
+/* 版と、音の入切 */
+.title-row {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 14px;
+}
+.screen button.sound {
+  gap: 4px;
+  padding: 4px 12px;
   border-radius: 999px;
-  background: var(--surface);
-  color: var(--ink);
   font-size: var(--fs-label);
 }
+.sound .icon { width: 20px; height: 20px; }
 
 /* タイトル */
 .title {
   /* 絵は横7.2マス・縦5.9マス。幅320pxでも高さ568pxでも収まる大きさにする */
-  --cell: min(12.5vw, 7.4vh, 56px);
+  --cell: min(12.5vw, 6.9vh, 56px);
   --wall: calc(var(--cell) * 0.45);
+}
+@media (max-height: 600px) {
+  .title { --cell: min(12.5vw, 5.7vh, 56px); }
 }
 .title-head {
   margin-top: auto;

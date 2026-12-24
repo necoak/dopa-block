@@ -91,20 +91,6 @@
     return { ok: true, detail: '下端 ' + Math.round(nr.bottom) + ' < 主ボタン ' + Math.round(pr.top) + '、文字 ' + nf + 'px < ' + pf + 'px' };
   }, { screen: 'title' });
 
-  // まだ遊べないあいだの約束。プレイ画面ができたら（T-105）、押せることの確かめに置き換える
-  ui.registerSelfTest('タイトル：モードのボタンが準備中で押せない', function (ctx) {
-    var bad = [];
-    ['dopa', 'normal'].forEach(function (mode) {
-      var b = ctx.root.querySelector('button[data-mode="' + mode + '"]');
-      var label = Dopa.config.runs[mode].label;
-      if (!b) { bad.push(label + ' のボタンがない'); return; }
-      if (b.textContent.indexOf(label) !== 0) bad.push(label + ' の名前が違う: ' + b.textContent);
-      if (!b.disabled) bad.push(label + ' が押せる');
-      if (b.textContent.indexOf('準備中') < 0) bad.push(label + ' に「準備中」がない');
-    });
-    return bad.length ? bad.join(' / ') : true;
-  }, { screen: 'title' });
-
   ui.registerSelfTest('タイトル：版が config と同じ', function (ctx) {
     var v = ctx.root.querySelector('.ver');
     return (v && v.textContent === 'ver ' + Dopa.config.version) || '版の表示が違う: ' + (v ? v.textContent : 'なし');

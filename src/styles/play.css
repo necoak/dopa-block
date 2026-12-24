@@ -1,0 +1,289 @@
+/* プレイ画面と結果の画面。1マスの大きさ（--cell）と枠の太さ（--wall）は src/ui/play.js の ui.fitBoard が決める。 */
+
+/* 盤の上で指を動かしても、ページが動かない・字が選ばれない */
+#app[data-screen="play"] {
+  height: 100vh;
+  height: 100dvh;
+  min-height: 0;
+  overflow: hidden;
+  touch-action: manipulation;
+  -webkit-user-select: none;
+  user-select: none;
+  -webkit-touch-callout: none;
+  -webkit-tap-highlight-color: transparent;
+}
+html:has(#app[data-screen="play"]) { overscroll-behavior: none; }
+
+.screen.play {
+  position: relative;
+  padding: var(--pad);
+  gap: var(--gap);
+  min-height: 0;
+  overflow: hidden;
+}
+
+/* 上の帯：面、のこり、手数 */
+.play .head {
+  flex: none;
+  height: var(--head);
+  display: flex;
+  align-items: stretch;
+  justify-content: space-between;
+  gap: 8px;
+}
+.stat {
+  flex: 1;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  border-radius: 14px;
+  background: var(--surface);
+  box-shadow: inset 0 0 0 2px var(--line);
+}
+.stat-label {
+  color: var(--ink-weak);
+  font-size: var(--fs-label);
+  font-weight: 700;
+  line-height: 1.2;
+}
+.stat-value {
+  font-size: 22px;
+  font-weight: 900;
+  line-height: 1.15;
+  font-variant-numeric: tabular-nums;
+}
+.stat-left { flex: 1.2; }
+
+/* 盤 */
+.play .stage {
+  position: relative;
+  flex: 1;
+  min-height: 0;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  touch-action: none;
+}
+.board { position: relative; flex: none; }
+.board .tray { width: 100%; height: 100%; border-radius: calc(var(--cell) * 0.42); }
+.cell,
+.landing,
+.aim,
+.tool,
+.ring {
+  position: absolute;
+  left: calc(var(--cell) * var(--x));
+  top: calc(var(--cell) * var(--y));
+  width: calc(var(--cell) * var(--w));
+  height: calc(var(--cell) * var(--h));
+}
+.cell::before {
+  content: "";
+  position: absolute;
+  inset: 7%;
+  border-radius: 24%;
+  background: var(--board-cell);
+}
+.board .gate { transition: box-shadow 80ms; }
+.board .gate.lit {
+  z-index: 3;
+  box-shadow: 0 0 0 4px var(--surface), 0 0 0 7px var(--c), 0 0 18px 8px var(--c-hi);
+}
+.board .jelly {
+  z-index: 1;
+  border-radius: calc(var(--cell) * 0.27);
+}
+.board .jelly.held {
+  z-index: 4;
+  will-change: transform;
+}
+.board .jelly.held::before {
+  box-shadow:
+    inset 0 calc(var(--cell) * -0.09) calc(var(--cell) * 0.1) calc(var(--cell) * -0.03) var(--c-lo),
+    inset 0 0 0 calc(var(--cell) * 0.03) var(--c),
+    0 calc(var(--cell) * 0.13) calc(var(--cell) * 0.22) rgba(60, 25, 100, 0.45);
+}
+.board .jelly[data-ghost] { pointer-events: none; }
+.board .jelly.leaving { z-index: 5; will-change: transform; }
+
+/* 離したら入るマス */
+.landing {
+  visibility: hidden;
+  border: 3px dashed var(--accent);
+  border-radius: calc(var(--cell) * 0.27);
+  opacity: 0.55;
+}
+.landing.on { visibility: visible; }
+
+/* 出られないとき：押した塊は紫のふち、じゃまなブロックは濃い枠で光る */
+.board .jelly.pressed {
+  z-index: 2;
+  outline: 4px solid var(--surface);
+  outline-offset: -5px;
+  box-shadow: 0 0 0 3px var(--accent);
+}
+.board .jelly[data-blocker] {
+  z-index: 3;
+  outline: 5px solid var(--ink);
+  outline-offset: -4px;
+  box-shadow: 0 0 0 4px var(--surface), 0 0 16px 9px var(--surface);
+}
+
+/* アイテムのねらい */
+.play[data-held] .board .tray { border-color: var(--accent-soft); }
+.aim {
+  z-index: 6;
+  visibility: hidden;
+  border: 4px solid var(--accent);
+  border-radius: calc(var(--cell) * 0.3);
+  background: rgba(116, 52, 196, 0.1);
+  pointer-events: none;
+}
+.aim.on { visibility: visible; }
+.board .jelly.target {
+  z-index: 2;
+  outline: 4px solid var(--ink);
+  outline-offset: -5px;
+}
+
+/* かけら・アイテムの絵・破裂の輪 */
+.fx {
+  position: absolute;
+  inset: 0;
+  z-index: 7;
+  pointer-events: none;
+}
+.icon { width: 28px; height: 28px; fill: currentColor; flex: none; }
+.icon-shine { stroke: var(--surface); }
+.tool { color: var(--ink); }
+.tool .icon { width: 100%; height: 100%; }
+.tool .icon { stroke: var(--surface); stroke-width: 0.6; paint-order: stroke; }
+.ring {
+  border: 5px solid var(--surface);
+  border-radius: 50%;
+  box-shadow: 0 0 0 4px var(--block-yellow);
+}
+
+/* 「○れんさ」。盤の上のふちに重ね、指は通す */
+.combo {
+  position: absolute;
+  z-index: 8;
+  top: 0;
+  left: 0;
+  right: 0;
+  display: flex;
+  align-items: baseline;
+  justify-content: center;
+  gap: 2px;
+  color: var(--accent);
+  font-weight: 900;
+  line-height: 1;
+  white-space: nowrap;
+  pointer-events: none;
+  -webkit-text-stroke: 8px var(--surface);
+  paint-order: stroke fill;
+  filter: drop-shadow(0 3px 4px rgba(60, 25, 100, 0.45));
+}
+.combo b { font-size: 60px; }
+.combo span { font-size: 28px; }
+.combo.done b { font-size: 76px; }
+.combo.done span { font-size: 34px; }
+
+/* 面の終わり */
+.banner {
+  position: absolute;
+  z-index: 9;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 4px;
+  padding: 16px 28px;
+  border-radius: 24px;
+  background: var(--accent);
+  color: #ffffff;
+  box-shadow: 0 0 0 5px var(--surface), 0 8px 0 5px var(--accent-deep);
+}
+.banner strong { font-size: 40px; font-weight: 900; line-height: 1.2; }
+.banner span { font-size: var(--fs-body); font-weight: 700; }
+
+/* アイテム */
+.play .items {
+  flex: none;
+  height: var(--items);
+  display: flex;
+  gap: 8px;
+}
+.play .items button {
+  flex: 1;
+  min-width: 0;
+  gap: 6px;
+  padding: 4px 8px;
+  font-size: 16px;
+  touch-action: manipulation;
+}
+.play .items button[aria-pressed="true"] {
+  background: var(--accent);
+  border-color: var(--accent-deep);
+  color: #ffffff;
+  box-shadow: inset 0 4px 0 var(--accent-deep);
+}
+.play .items button[aria-pressed="true"] .icon-shine { stroke: var(--accent); }
+.play .items .count {
+  display: inline-flex;
+  align-items: center;
+  min-width: 30px;
+  justify-content: center;
+  padding: 0 6px;
+  border-radius: 999px;
+  background: var(--accent-soft);
+  color: var(--accent-deep);
+  font-size: 15px;
+  font-weight: 900;
+}
+.play .items .count .icon { width: 22px; height: 22px; }
+@media (max-width: 340px) {
+  .play .items button { gap: 4px; padding: 4px; font-size: 15px; }
+  .play .items button > .icon { width: 24px; height: 24px; }
+}
+.items.hop button {
+  border-color: var(--accent);
+  animation: hop 0.45s ease-in-out 2;
+}
+.items.hop button + button { animation-delay: 0.1s; }
+@keyframes hop {
+  0%, 100% { transform: translateY(0); }
+  35% { transform: translateY(-9px) scale(1.03); }
+  70% { transform: translateY(0) scale(1.03, 0.96); }
+}
+
+/* 結果 */
+.result {
+  --cell: min(13vw, 56px);
+  text-align: center;
+}
+.result h1 {
+  margin: auto 0 0;
+  font-size: min(10.5vw, 42px);
+  font-weight: 900;
+  line-height: 1.2;
+}
+.medal {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  padding: 20px 12px 14px;
+  border-radius: 28px;
+  background: var(--surface);
+  box-shadow: inset 0 0 0 2px var(--line);
+}
+.medal-row { display: flex; gap: 6px; }
+.medal-row .jelly { position: relative; left: 0; top: 0; }
+.medal p { margin: 0; }
+.medal-label { margin-top: 12px !important; font-weight: 700; }
+.medal-number { color: var(--accent); font-size: min(24vw, 96px); font-weight: 900; line-height: 1.1; }
+.medal-number b { line-height: 1; }
+.medal-number span { margin-left: 4px; font-size: 26px; }
+.result-moves { margin: 0; font-weight: 700; }
+.result-moves b { font-size: 22px; }
+.result button.primary { min-height: 60px; font-size: 20px; }
