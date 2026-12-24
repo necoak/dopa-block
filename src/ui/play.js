@@ -682,7 +682,8 @@
         var way = OUTWARD[side];
         var over = (d.raw.x - x) * way[0] + (d.raw.y - y) * way[1];
         var off = far(d.pos, cell);
-        if (over > 0 && off <= FEEL.corner && (!best || off < best.off)) best = { cell: { x: x, y: y }, side: side, over: over, off: off };
+        var stray = Math.abs(way[0] ? d.raw.y - y : d.raw.x - x);
+        if (over > 0 && stray <= FEEL.stray && off <= FEEL.corner && (!best || off < best.off)) best = { cell: { x: x, y: y }, side: side, over: over, off: off };
       });
     });
     return best;
@@ -835,10 +836,9 @@
     return { x: (e.clientX - r.left) / fit.cell, y: (e.clientY - r.top) / fit.cell };
   }
 
-  // 指の下のブロック。すき間や、ふちの少し外でも、いちばん近いものを選ぶ
-  function blockAt(p) {
+  // 指の下のブロック。ふちから gap マス未満なら外でもよく、いちばん近いものを選ぶ
+  function blockAt(p, gap) {
     var best = null;
-    var gap = FEEL.grab;
     view.board.blocks.forEach(function (b) {
       var dx = Math.max(b.x - p.x, 0, p.x - b.x - b.w);
       var dy = Math.max(b.y - p.y, 0, p.y - b.y - b.h);
@@ -872,10 +872,12 @@
       pointers[e.pointerId] = { kind: 'item' };
       return;
     }
-    var block = blockAt(toCell(e));
+    var at = toCell(e);
+    var block = blockAt(at, FEEL.grab);
     if (!block || (drag && (drag.left || drag.id === block.id))) return;
     if (drag && view.mode !== 'dopa') return; // 引いているあいだの、ほかの指は見ない
-    pointers[e.pointerId] = { kind: 'block', id: block.id };
+    // on：ブロックそのものを押したか。ふちの外からつかんで引けるが、タップでは出さない（隣が勝手に出たように見えるため）
+    pointers[e.pointerId] = { kind: 'block', id: block.id, on: blockAt(at, FEEL.touch) === block };
     if (!drag) grab(e.pointerId, block, e);
   }
 
@@ -904,7 +906,7 @@
       return;
     }
     if (!drag || drag.pid !== e.pointerId) {
-      if (!drag || !drag.left) tap(p.id, null);
+      if (p.on && (!drag || !drag.left)) tap(p.id, null);
       return;
     }
     var d = drag;
@@ -917,6 +919,7 @@
     putBack(d);
     if (d.left) return;
     // 始めのマスで離した。ほとんど動かしていなければタップ。動けないブロックを引いたときも、タップと同じ返事をする
+    if (!p.on) return;
     if (d.far <= FEEL.slop || (d.reach.length === 1 && !d.reach[0].exit)) tap(d.id, d.seen);
   }
 

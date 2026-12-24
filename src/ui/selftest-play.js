@@ -327,6 +327,43 @@
     }
   });
 
+  moving('押し出す：指が出口の列から横に離れていたら、引いている途中で急に出ない', 'play', null, async function () {
+    // 上の出口は x=1〜2。赤は右上の角へ引かれるが、x=3 がふさがっていて、出口の前（2,0）で止まる
+    var exits = [{ color: 'red', side: 'top', at: 1, len: 2 }, { color: 'blue', side: 'right', at: 0, len: 3 }];
+    var list = [['red', 2, 3, 1, 1], ['blue', 3, 0, 1, 3], ['blue', 3, 3, 1, 3]];
+    var drag = async function (x) {
+      startWith('normal', 5, 6, exits, list);
+      await sleep(ui.timing().enter * 3);
+      fire('pointerdown', point(2.5, 3.5));
+      for (var i = 1; i <= 10; i++) fire('pointermove', point(2.5 + ((x - 2.5) * i) / 10, 3.5 - (3.9 * i) / 10));
+      await sleep(60);
+    };
+    await drag(4.5);
+    need(blockOf(0) && $('.held'), '指が2マス右にあるのに出た');
+    fire('pointercancel', point(4.5, -0.4));
+    await drag(3.2);
+    need(!blockOf(0), '指が出口のほぼ正面にあるのに出ない');
+    fire('pointerup', point(3.2, -0.4));
+  });
+
+  moving('タップ：ブロックの外の空きマスを押しても、隣のブロックは出ない。外からつかんで引くことはできる', 'play', null, async function () {
+    var exits = [{ color: 'red', side: 'left', at: 0, len: 2 }];
+    startWith('dopa', 5, 6, exits, [['red', 1, 1, 1, 1], ['red', 4, 5, 1, 1]]);
+    await sleep(ui.timing().enter * 3);
+    tapCell(2.2, 1.5);
+    need(blockOf(0), '0.2マス外を押したら、隣が出た');
+    tapCell(1.95, 1.5);
+    need(!blockOf(0), 'ブロックの端を押したのに出ない');
+    tapCell(1.95, 1.5);
+    need(blockOf(1) && view().blocksLeft === 1, '同じところをもう一度押したら、ほかが出た');
+    startWith('dopa', 5, 6, exits, [['red', 1, 1, 1, 1], ['red', 4, 5, 1, 1]]);
+    await sleep(ui.timing().enter * 3);
+    fire('pointerdown', point(2.2, 1.5));
+    for (var i = 1; i <= 6; i++) fire('pointermove', point(2.2 + i / 6, 1.5 + i / 3));
+    fire('pointerup', point(3.2, 3.5));
+    need(blockOf(0).x === 2 && blockOf(0).y === 3, 'ふちの外からつかんで引けない');
+  });
+
   moving('押し出す：見えていた位置から、まっすぐ抜けて、盤の外で砕ける', 'play', null, async function () {
     ui.motionOverride = 'normal';
     ui.start('normal');
