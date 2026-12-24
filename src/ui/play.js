@@ -848,6 +848,10 @@
     return best;
   }
 
+  function inside(b, p) {
+    return p.x >= b.x && p.x <= b.x + b.w && p.y >= b.y && p.y <= b.y + b.h;
+  }
+
   function aimAt(p) {
     var b = view.board;
     if (p.x < -0.5 || p.y < -0.5 || p.x > b.w + 0.5 || p.y > b.h + 0.5) return null;
@@ -877,7 +881,7 @@
     if (!block || (drag && (drag.left || drag.id === block.id))) return;
     if (drag && view.mode !== 'dopa') return; // 引いているあいだの、ほかの指は見ない
     // on：ブロックそのものを押したか。ふちの外からつかんで引けるが、タップでは出さない（隣が勝手に出たように見えるため）
-    pointers[e.pointerId] = { kind: 'block', id: block.id, on: blockAt(at, FEEL.touch) === block };
+    pointers[e.pointerId] = { kind: 'block', id: block.id, on: inside(block, at) };
     if (!drag) grab(e.pointerId, block, e);
   }
 

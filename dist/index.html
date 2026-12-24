@@ -1306,7 +1306,6 @@ detour: 0.25,
 speed: 40,
 snap: 0.36,
 grab: 0.3,
-touch: 0.12,
 slop: 0.35,
 flyMin: 11,
 flyMax: 45,
@@ -2413,6 +2412,10 @@ if (g < gap) { best = b; gap = g; }
 return best;
 }
 
+function inside(b, p) {
+return p.x >= b.x && p.x <= b.x + b.w && p.y >= b.y && p.y <= b.y + b.h;
+}
+
 function aimAt(p) {
 var b = view.board;
 if (p.x < -0.5 || p.y < -0.5 || p.x > b.w + 0.5 || p.y > b.h + 0.5) return null;
@@ -2442,7 +2445,7 @@ var block = blockAt(at, FEEL.grab);
 if (!block || (drag && (drag.left || drag.id === block.id))) return;
 if (drag && view.mode !== 'dopa') return;
 
-pointers[e.pointerId] = { kind: 'block', id: block.id, on: blockAt(at, FEEL.touch) === block };
+pointers[e.pointerId] = { kind: 'block', id: block.id, on: inside(block, at) };
 if (!drag) grab(e.pointerId, block, e);
 }
 

@@ -356,6 +356,21 @@
     need(!blockOf(0), 'ブロックの端を押したのに出ない');
     tapCell(1.95, 1.5);
     need(blockOf(1) && view().blocksLeft === 1, '同じところをもう一度押したら、ほかが出た');
+    // となり合う2個の境目のすぐそばを2回押しても、出るのは押した1個だけ
+    startWith('dopa', 5, 6, exits, [['red', 1, 0, 1, 1], ['red', 1, 1, 1, 1]]);
+    await sleep(ui.timing().enter * 3);
+    tapCell(1.5, 0.95);
+    tapCell(1.5, 0.95);
+    need(!blockOf(0) && blockOf(1), '境目のそばを2回押したら、' + (blockOf(1) ? '押したほうが出ない' : '隣も出た'));
+    // 2本目の指でも同じ
+    startWith('dopa', 5, 6, exits, [['red', 1, 1, 1, 1], ['red', 4, 5, 1, 1]]);
+    await sleep(ui.timing().enter * 3);
+    fire('pointerdown', point(4.5, 5.5), 1);
+    tapCell(2.2, 1.5, 2);
+    need(blockOf(0), '2本目の指で0.2マス外を押したら、隣が出た');
+    tapCell(1.5, 1.5, 2);
+    need(!blockOf(0), '2本目の指でブロックを押しても出ない');
+    fire('pointercancel', point(4.5, 5.5), 1);
     startWith('dopa', 5, 6, exits, [['red', 1, 1, 1, 1], ['red', 4, 5, 1, 1]]);
     await sleep(ui.timing().enter * 3);
     fire('pointerdown', point(2.2, 1.5));
