@@ -2,40 +2,20 @@
 // ドパブロック バランス検証。
 //
 //   node tools/sim.mjs                 既定の人数で回し、不変条件（企画書「バランス設計」）の合否を出す
-//   node tools/sim.mjs --n 4000        モードごとの人数
-//   node tools/sim.mjs --quick         少ない人数で素早く見る（形の確認用）
+//   node tools/sim.mjs --n 4000        モードごとの人数（測るようになる M2 から効く）
+//   node tools/sim.mjs --quick         少ない人数で素早く見る（形の確認用。同じく M2 から）
 //   node tools/sim.mjs --only I1,I3    見たい不変条件だけ出す（測るのは全部）
 //
-// 終了コード: 0 全部合格 / 1 1つでも不合格 / 2 道具の失敗
+// 終了コード: 0 全部合格 / 1 1つでも不合格か未測定 / 2 道具の失敗
 // 最後の行は「結果: 合格数/全体 合格」（tools/gate.mjs が読む）。
 //
-// エンジンは src/engine/order.json の順に vm で読み込む（tests/helpers/engine.js と同じ作り）。
-// ブラウザの `?sim` と同じ src/engine/sim.js を使う（docs/dev-plan.md 8節）。
+// いまは5つとも「未測定」（docs/decisions.md D-006）。盤（src/engine/boards.js）も自動プレイ（Dopa.sim）も
+// まだないので、何も回さず、合格にも数えない。測る中身は M2 で足す（docs/api.md 9.5節）：
+// I1・I2 は tools/boards.mjs の関数、I3〜I5 は Dopa.sim。
 //
-// 新しいゲームでは、下の「不変条件」の節を企画書の表（I1〜In）に合わせて書き直す。
 // 不変条件の正は docs/game-design.md の「バランス設計」の節。ここに目標を独自に足さない。
 
-import { readFileSync } from 'node:fs';
-import { dirname, join, relative, resolve } from 'node:path';
-import { fileURLToPath } from 'node:url';
-import vm from 'node:vm';
-
-const ROOT = resolve(dirname(fileURLToPath(import.meta.url)), '..');
-const ENGINE_DIR = join(ROOT, 'src', 'engine');
 const RECOMMENDED_N = 4000;
-
-function loadEngine() {
-  const sandbox = { console };
-  sandbox.globalThis = sandbox;
-  const context = vm.createContext(sandbox);
-  const order = JSON.parse(readFileSync(join(ENGINE_DIR, 'order.json'), 'utf8'));
-  for (const name of order) {
-    const file = join(ENGINE_DIR, name);
-    vm.runInContext(readFileSync(file, 'utf8'), context, { filename: relative(ROOT, file) });
-  }
-  if (!sandbox.Dopa) throw new Error('エンジンを読み込んでも globalThis.Dopa がありません');
-  return sandbox.Dopa;
-}
 
 function parseArgs(argv) {
   const out = { n: RECOMMENDED_N, only: null, quick: false, help: false };
@@ -66,35 +46,20 @@ if (opts.help) {
   process.exit(0);
 }
 
-let Dopa;
-try {
-  Dopa = loadEngine();
-} catch (e) {
-  process.stderr.write('エンジンを読み込めません: ' + (e && e.message ? e.message : e) + '\n');
-  process.exit(2);
-}
-
-const started = Date.now();
-const N = opts.n;
-const stats = {};
-for (const mode of Dopa.config.modes) stats[mode.key] = Dopa.sim.stats(Dopa.sim.many({ n: N, mode: mode.key }));
-const elapsed = ((Date.now() - started) / 1000).toFixed(1);
-
 // ---------------------------------------------------------------------------
-// 不変条件（企画書「バランス設計」の表と同じ番号・同じ目標）
+// 不変条件（企画書「バランス設計」の表と同じ番号・同じ条件・同じ目標）
 // ---------------------------------------------------------------------------
-const results = [];
-const pct = (v) => (v * 100).toFixed(1) + '%';
-function check(id, label, ok, actual, target) {
-  results.push({ id, label, ok: !!ok, actual, target });
-}
-
-check('I1', '通常のクリア率', stats.normal.clearRate >= 0.2 && stats.normal.clearRate <= 0.4, pct(stats.normal.clearRate), '20〜40%');
-const gap = stats.easy.clearRate - stats.normal.clearRate;
-check('I2', '接待のクリア率は通常より20pt以上高い', gap >= 0.2, '接待 ' + pct(stats.easy.clearRate) + ' / 差 ' + (gap * 100).toFixed(1) + 'pt', '20pt以上');
-const turns = Dopa.config.game.turns;
-const spinsOk = Object.values(stats).every((s) => s.spinsMin === turns && s.spinsMax === turns && s.unfinished === 0);
-check('I3', '1プレイのスピン数が決めた回数', spinsOk, Object.entries(stats).map(([k, s]) => k + ' ' + s.spinsMin + '〜' + s.spinsMax).join(' / '), turns + '回ちょうど');
+// measured：測っていなければ null。測ったら { ok, actual }（ok は true / false、actual は実測の文字列）。
+// null を合格に数えないこと（D-006）。
+const results = [
+  { id: 'I1', label: '入っている盤が、つれだしを使わなくても解ける', target: '全部の盤', measured: null },
+  { id: 'I2', label: 'ドパモードの盤を、アイテムなし・でたらめのタップだけで消し切れる', target: '100%', measured: null },
+  { id: 'I3', label: '通常で8面を消し切る割合（2手先まで読む自動プレイ。アイテムは始めのハンマーだけ）', target: '40〜60%', measured: null },
+  { id: 'I4', label: '通常の1回で、5個以上の連鎖が起きる回数の平均（2手先まで読む自動プレイ）', target: '3回以上', measured: null },
+  { id: 'I5', label: '2手先まで読む自動プレイは、目先の1手だけで選ぶ自動プレイより少ない手数で解く', target: '3割以上少ない', measured: null },
+];
+const actualOf = (r) => (r.measured ? r.measured.actual : '—');
+const verdictOf = (r) => (!r.measured ? '未測定' : r.measured.ok === true ? '合格' : '不合格');
 
 // ---------------------------------------------------------------------------
 // 出力
@@ -114,19 +79,16 @@ function table(rows, headers) {
   return [line(headers), sep].concat(rows.map((r) => line(r))).join('\n');
 }
 
-process.stdout.write('ドパブロック バランス検証（モードごと ' + N + '人／' + elapsed + '秒）\n\n');
-if (N < RECOMMENDED_N) process.stdout.write('注意: 人数が ' + N + '人 なので、率は当てになりません（既定の ' + RECOMMENDED_N + '人 以上で測ってください）。\n\n');
+process.stdout.write('ドパブロック バランス検証\n\n');
+
+const unmeasured = results.filter((r) => !r.measured).length;
+if (unmeasured > 0) {
+  process.stdout.write('注意: ' + unmeasured + 'つの不変条件をまだ測っていません（未測定は合格に数えません。docs/decisions.md D-006）。\n\n');
+}
 
 const shown = opts.only ? results.filter((r) => opts.only.includes(r.id)) : results;
-process.stdout.write(table(shown.map((r) => [r.id, r.label, r.target, r.actual, r.ok ? '合格' : '不合格']), ['番号', '不変条件', '目標', '実測', '判定']) + '\n\n');
-process.stdout.write('## モードごと\n\n');
-process.stdout.write(
-  table(
-    Dopa.config.modes.map((m) => [m.label, stats[m.key].n, pct(stats[m.key].clearRate), stats[m.key].totalMean.toFixed(1)]),
-    ['モード', 'n', 'クリア率', '総合の平均'],
-  ) + '\n\n',
-);
+process.stdout.write(table(shown.map((r) => [r.id, r.label, r.target, actualOf(r), verdictOf(r)]), ['番号', '不変条件', '目標', '実測', '判定']) + '\n\n');
 
-const passed = results.filter((r) => r.ok).length;
+const passed = results.filter((r) => verdictOf(r) === '合格').length;
 process.stdout.write('結果: ' + passed + '/' + results.length + ' 合格\n');
 process.exit(passed === results.length ? 0 : 1);
