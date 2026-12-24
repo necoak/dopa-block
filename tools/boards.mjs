@@ -5,7 +5,7 @@
 //   node tools/boards.mjs --make --seed N    盤を作って選び、src/engine/boards.js に書き出す（--seed を省くと 1）
 //       --workers N                          並べて回す数（省くと CPU の数）。いくつでも結果は同じ
 //       --min-taps N                         ドパモードで、でたらめに押して消し切るまでのタップの平均が N 回以上の盤から選ぶ
-//                                            （省くと制限なし。1回のタップで全部消える盤も入る）
+//                                            （省くと config.boardGen.dopa.minMeanTaps。それより小さくはできない）
 //       --dry                                候補の表だけを出し、書き出さない
 //
 // 終了コード: 0 合格・書き出した / 1 条件に合わない盤がある・候補が足りない / 2 使い方の間違い
@@ -237,6 +237,7 @@ export function randomTaps(Dopa, board, { n, seed }) {
   let cleared = 0;
   let chains = 0;
   let taps = 0;
+  const tapChains = [];
   for (let k = 0; k < n; k += 1) {
     const rng = Dopa.rng.create(seed + k);
     let now = board;
@@ -253,12 +254,21 @@ export function randomTaps(Dopa, board, { n, seed }) {
       now = r.board;
       stuck = new Set();
       taps += 1;
+      tapChains.push(r.chain);
       max = Math.max(max, r.chain);
     }
     if (!now.blocks.length) cleared += 1;
     chains += max;
   }
-  return { cleared, meanMaxChain: chains / n, meanTaps: taps / n };
+  return { cleared, meanMaxChain: chains / n, meanTaps: taps / n, tapChains };
+}
+
+// 「ほとんどのタップで3個以上が出る」盤の物差し（D-016）。chain 個以上を「たくさん出た」とする。
+// tapShare：でたらめに押したとき（randomTaps の tapChains）、たくさん出たタップの割合。
+// openShare：始めの盤で、押すとたくさん出るブロックの割合（道がなくて出ないブロックは、出ないほうに数える）
+export function steadiness(Dopa, board, tapChains, chain) {
+  const many = (list) => list.filter((n) => n >= chain).length / list.length;
+  return { tapShare: many(tapChains), openShare: many(board.blocks.map((b) => Dopa.board.tap(board, b.id).chain || 0)) };
 }
 
 // ---------------------------------------------------------------------------
@@ -282,13 +292,19 @@ export function checkBoard(Dopa, kind, data) {
     if (sameSize.length && !sameSize.some((s) => data.par >= s.par[0] && data.par <= s.par[1])) out.push('最短手数 ' + data.par + ' の面がない');
     return out;
   }
-  const { minBlocks, minMeanChain, tapRuns, tapSeed } = Dopa.config.boardGen.dopa;
+  const { minBlocks, minMeanChain, minMeanTaps, tapRuns, tapSeed, steady } = Dopa.config.boardGen.dopa;
   if (data.par !== null) out.push('ドパモードの盤の par が null でない');
   if (data.blocks.length < minBlocks) out.push('ブロックが ' + data.blocks.length + '個（' + minBlocks + '個以上）');
   if (!tapsOut(Dopa, board)) out.push('つれだしなしのタップだけでは消し切れない');
   const taps = randomTaps(Dopa, board, { n: tapRuns, seed: tapSeed });
   if (taps.cleared < tapRuns) out.push('でたらめのタップで消し切れたのが ' + taps.cleared + '/' + tapRuns + '回');
   if (taps.meanMaxChain < minMeanChain) out.push('最大の連鎖の平均が ' + taps.meanMaxChain.toFixed(2) + '（' + minMeanChain + '以上）');
+  if (taps.meanTaps < minMeanTaps) out.push('消し切るまでのタップの平均が ' + taps.meanTaps.toFixed(2) + '回（' + minMeanTaps + '回以上）');
+  if (steady.boards.includes(data.id)) {
+    const { tapShare, openShare } = steadiness(Dopa, board, taps.tapChains, steady.chain);
+    if (tapShare < steady.minTapShare) out.push(steady.chain + '個以上出るタップの割合が ' + tapShare.toFixed(2) + '（' + steady.minTapShare + '以上）');
+    if (openShare < steady.minOpenShare) out.push('始めに押すと' + steady.chain + '個以上出るブロックの割合が ' + openShare.toFixed(2) + '（' + steady.minOpenShare + '以上）');
+  }
   return out;
 }
 
@@ -312,20 +328,36 @@ export function checkAll(Dopa, boards = Dopa.boards) {
 // 盤を作る（--make）
 // ---------------------------------------------------------------------------
 // M1 で作る面。fill はブロックの割合（企画書10節「企画のときの試算」の表：通常は70〜75%、ドパモードは85%）、
-// tries は作ってみる盤の数、chunk は1回にまとめて回す数（結果には関係しない）、take は選ぶ数
+// tries は作ってみる盤の数、chunk は1回にまとめて回す数（結果には関係しない）、ids は選んだ盤に付ける id（この数だけ選ぶ）。
+// steady の組は「ほとんどのタップで3個以上が出る」盤（D-016）で、id は config.boardGen.dopa.steady.boards。
+// でたらめに作るだけではほとんど見つからないので、くっつきやすく置き（cling はその確率）、よいほうから少しずつ直す（improve）
 const SETS = [
-  { name: '通常1', kind: 'normal', stage: 0, fill: [0.7, 0.75], tries: 6000, chunk: 60, take: 1 },
-  { name: '通常2', kind: 'normal', stage: 1, fill: [0.7, 0.75], tries: 6000, chunk: 60, take: 1 },
-  { name: '通常3', kind: 'normal', stage: 2, fill: [0.7, 0.75], tries: 3000, chunk: 20, take: 1 },
-  { name: 'ドパモード', kind: 'dopa', stage: 0, fill: [0.8, 0.9], tries: 600000, chunk: 5000, take: 3 },
+  { name: '通常1', kind: 'normal', stage: 0, fill: [0.7, 0.75], tries: 6000, chunk: 60, ids: ['n001'] },
+  { name: '通常2', kind: 'normal', stage: 1, fill: [0.7, 0.75], tries: 6000, chunk: 60, ids: ['n002'] },
+  { name: '通常3', kind: 'normal', stage: 2, fill: [0.7, 0.75], tries: 3000, chunk: 20, ids: ['n003'] },
+  { name: 'ドパモード', kind: 'dopa', stage: 0, fill: [0.8, 0.9], tries: 600000, chunk: 5000, ids: ['d001'] },
+  { name: 'ドパモード（ほとんど3個以上）', kind: 'dopa', stage: 0, fill: [0.8, 0.9], tries: 600000, chunk: 5000, steady: true, cling: 0.6 },
 ];
 const MIN_CANDIDATES = 30; // 面ごとに、条件に合う盤がこれだけ集まってから選ぶ（T-103 の完了条件5）
 const EXTRA_MOVES = 2; // 大連鎖の解き方は、最短手数＋この手数まで（同上）
 const FINALISTS = 24; // ふるいのあと、手間をかけて測り直す盤の数
+const IMPROVED = 120; // steady の組で、少しずつ直す盤の数
+const OPEN_WEIGHT = 0.5; // steady の組のよさ ＝ 3個以上出るタップの割合 ＋ 始めに押すと3個以上出るブロックの割合 × これ
+const FULL_BLOCKS = 15; // steady の組で、よさが同じならブロックが多いほうを選ぶ。この数より多くても差をつけない
 const MISSES = 40; // ブロックを置く場所が続けて見つからなければ、あきらめて作り直す
 
-// 盤のデータを1つ作る（置けなければ null）。出口は、色ごとに別の辺に置く
-function makeData(Dopa, rng, { w, h, colors }, fill) {
+// 辺でくっつく同じ色のブロックがあるか（blocks は盤のデータの形）
+function hasMate(blocks, [color, x, y, w, h]) {
+  return blocks.some(([c, bx, by, bw, bh]) => {
+    const gapX = Math.max(x, bx) - Math.min(x + w, bx + bw);
+    const gapY = Math.max(y, by) - Math.min(y + h, by + bh);
+    return c === color && ((gapX === 0 && gapY < 0) || (gapY === 0 && gapX < 0));
+  });
+}
+
+// 盤のデータを1つ作る（置けなければ null）。出口は、色ごとに別の辺に置く。
+// cling を付けると、その確率で、くっつく相手のいる色を選ぶ（付けなければ乱数を引かない）
+function makeData(Dopa, rng, { w, h, colors }, fill, cling = 0) {
   const { shapes, boardGen } = Dopa.config;
   const names = Dopa.config.colors.slice(0, colors).map((c) => c.key);
   const sides = rng.shuffle(['top', 'right', 'bottom', 'left']);
@@ -346,9 +378,13 @@ function makeData(Dopa, rng, { w, h, colors }, fill) {
     const y = rng.int(h - bh + 1);
     let free = area + bw * bh <= high;
     for (let cy = y; free && cy < y + bh; cy += 1) for (let cx = x; cx < x + bw; cx += 1) if (cells[cy * w + cx]) free = false;
-    const usable = free ? exits.filter((e) => fits(e, bw, bh)) : [];
+    let usable = free ? exits.filter((e) => fits(e, bw, bh)) : [];
     if (!usable.length) continue;
     for (let cy = y; cy < y + bh; cy += 1) for (let cx = x; cx < x + bw; cx += 1) cells[cy * w + cx] = true;
+    if (cling > 0 && rng.chance(cling)) {
+      const near = usable.filter((e) => hasMate(blocks, [e[0], x, y, bw, bh]));
+      if (near.length) usable = near;
+    }
     blocks.push([rng.pick(usable)[0], x, y, bw, bh]);
     area += bw * bh;
     miss = 0;
@@ -362,24 +398,59 @@ const stageOf = (Dopa, set) => Dopa.config.runs[set.kind].stages[set.stage];
 function tryOne(Dopa, set, seed, i) {
   const rng = Dopa.rng.create('boards:' + seed + ':' + set.name + ':' + i);
   const stage = stageOf(Dopa, set);
-  const data = makeData(Dopa, rng, stage, set.fill);
-  if (!data || (set.kind === 'dopa' && data.blocks.length < Dopa.config.boardGen.dopa.minBlocks)) return null;
+  const data = makeData(Dopa, rng, stage, set.fill, set.cling);
+  if (!data) return null;
+  if (set.kind === 'dopa') return measureDopa(Dopa, set, { i, data });
   if (Dopa.board.problems(data).length) return null;
   const board = Dopa.board.fromData(data);
   if (startsMoving(Dopa, board)) return null;
-  if (set.kind === 'dopa') {
-    if (!tapsOut(Dopa, board)) return null;
-    return measureDopa(Dopa, { i, data });
-  }
   if (!solveAlone(Dopa, board).ok) return null;
   return measureNormal(Dopa, set, { i, data }, EFFORT.rough);
 }
 
-function measureDopa(Dopa, { i, data }) {
-  const { tapRuns, tapSeed, minMeanChain } = Dopa.config.boardGen.dopa;
-  const taps = randomTaps(Dopa, Dopa.board.fromData(data), { n: tapRuns, seed: tapSeed });
-  if (taps.cleared < tapRuns || taps.meanMaxChain < minMeanChain) return null;
-  return { i, data, par: null, ...taps };
+// ドパモードの盤の条件（タップの平均は、あとで見る）に合えば、測った数を付けて返す
+function measureDopa(Dopa, set, { i, data }) {
+  const { minBlocks, tapRuns, tapSeed, minMeanChain, steady } = Dopa.config.boardGen.dopa;
+  if (data.blocks.length < minBlocks || Dopa.board.problems(data).length) return null;
+  const board = Dopa.board.fromData(data);
+  if (startsMoving(Dopa, board) || !tapsOut(Dopa, board)) return null;
+  const { cleared, meanMaxChain, meanTaps, tapChains } = randomTaps(Dopa, board, { n: tapRuns, seed: tapSeed });
+  if (cleared < tapRuns || meanMaxChain < minMeanChain) return null;
+  const found = { i, data, par: null, meanMaxChain, meanTaps };
+  return set.steady ? { ...found, ...steadiness(Dopa, board, tapChains, steady.chain) } : found;
+}
+
+const steadyScore = (c) => c.tapShare + c.openShare * OPEN_WEIGHT;
+const bySteady = (a, b) =>
+  steadyScore(b) - steadyScore(a) ||
+  Math.min(FULL_BLOCKS, b.data.blocks.length) - Math.min(FULL_BLOCKS, a.data.blocks.length) ||
+  a.i - b.i;
+
+// 1か所だけ変えた盤の全部：ブロックの色を変える・取る、空いたマスに 1×1 を足す
+function variants({ w, h, exits, blocks }) {
+  const out = [];
+  const colors = exits.map((e) => e[0]);
+  const free = new Set(Array.from({ length: w * h }, (_, i) => i));
+  blocks.forEach(([color, x, y, bw, bh], i) => {
+    for (const c of colors) if (c !== color) out.push(blocks.map((b, j) => (j === i ? [c, x, y, bw, bh] : b)));
+    out.push(blocks.filter((_, j) => j !== i));
+    for (let cy = y; cy < y + bh; cy += 1) for (let cx = x; cx < x + bw; cx += 1) free.delete(cy * w + cx);
+  });
+  for (const cell of free) for (const c of colors) out.push([...blocks, [c, cell % w, Math.floor(cell / w), 1, 1]]);
+  return out.map((list) => ({ w, h, exits, blocks: list }));
+}
+
+// 1か所ずつ、いちばんよくなるように変えていく。よくなるところがなくなったら終わり（乱数は使わない）
+function improve(Dopa, set, start, minTaps) {
+  for (let now = start; ; ) {
+    let best = now;
+    for (const data of variants(now.data)) {
+      const c = measureDopa(Dopa, set, { i: now.i, data });
+      if (c && c.meanTaps >= minTaps && bySteady(c, best) < 0) best = c;
+    }
+    if (best === now) return now;
+    now = best;
+  }
 }
 
 // 最短手数が面の幅に入る盤なら、最短手数＋EXTRA_MOVES 手以内の大連鎖を付けて返す
@@ -393,8 +464,9 @@ function measureNormal(Dopa, set, { i, data }, effort) {
 }
 
 // 並べ方：通常は、最大の連鎖が大きい → 最短に近い手数で起きる → ブロックが多い。
-// ドパモードは、最大の連鎖の平均が大きい → 押せる回数が多い → ブロックが多い。最後は作った順
+// ドパモードは、最大の連鎖の平均が大きい → 押せる回数が多い → ブロックが多い。steady の組は steadyScore の順。最後は作った順
 function rank(set) {
+  if (set.steady) return bySteady;
   const over = (c) => c.moves.length - c.par;
   const more = (a, b) => b.data.blocks.length - a.data.blocks.length || a.i - b.i;
   return set.kind === 'normal'
@@ -404,6 +476,7 @@ function rank(set) {
 
 function runJob(Dopa, job) {
   const set = SETS[job.set];
+  if (job.improve) return [improve(Dopa, set, job.improve, job.minTaps)];
   if (job.finalist) return [measureNormal(Dopa, set, job.finalist, EFFORT)].filter(Boolean);
   const out = [];
   for (let i = job.from; i < job.to; i += 1) {
@@ -455,9 +528,16 @@ async function make({ seed, workers, dry, minTaps }) {
     }
     let found = (await runJobs(jobs, workers)).flat().sort(rank(set));
     const count = found.length;
-    if (set.kind === 'dopa' && minTaps > 0) {
+    const ids = set.steady ? Dopa.config.boardGen.dopa.steady.boards : set.ids;
+    if (set.kind === 'dopa') {
       found = found.filter((c) => c.meanTaps >= minTaps);
       console.log('\n（ドパモードは、タップの平均が' + minTaps + '回以上の ' + found.length + '盤から選ぶ）');
+    }
+    if (set.steady) {
+      const { minTapShare, minOpenShare } = Dopa.config.boardGen.dopa.steady;
+      const starts = found.slice(0, IMPROVED).map((c) => ({ set: index, improve: c, minTaps }));
+      found = (await runJobs(starts, workers)).flat().sort(rank(set)).filter((c) => c.tapShare >= minTapShare && c.openShare >= minOpenShare);
+      console.log('（上から' + starts.length + '盤を少しずつ直し、3個以上出るタップの割合' + minTapShare + '以上・始めに押すと3個以上出るブロックの割合' + minOpenShare + '以上は ' + found.length + '盤）');
     }
     const big = found.filter((c) => c.maxChain >= Dopa.config.rules.bigChain).length;
     if (set.kind === 'normal') {
@@ -468,30 +548,34 @@ async function make({ seed, workers, dry, minTaps }) {
     console.log('\n' + set.name + '：' + set.tries + '盤を作り、条件に合う候補は ' + count + '盤' +
       (set.kind === 'normal' ? '（うち最大の連鎖が' + Dopa.config.rules.bigChain + '個以上は ' + big + '盤）' : ''));
     console.log(candidateTable(set, found.slice(0, 10)));
-    if (count < MIN_CANDIDATES || found.length < set.take) {
+    if (count < MIN_CANDIDATES || found.length < ids.length) {
       console.log('不合格：候補が ' + MIN_CANDIDATES + '盤に届かないか、選べる盤が足りない');
       short = true;
       continue;
     }
-    for (const c of found.slice(0, set.take)) {
-      const list = picked[set.kind];
-      const id = (set.kind === 'normal' ? 'n' : 'd') + String(list.length + 1).padStart(3, '0');
+    for (const [i, id] of ids.entries()) {
+      const c = found[i];
       const { w, h, exits, blocks } = c.data;
-      list.push({ id, w, h, par: c.par, exits, blocks });
+      picked[set.kind].push({ id, w, h, par: c.par, exits, blocks });
       console.log('選んだ盤 ' + id + (c.moves ? '：最大の連鎖 ' + c.maxChain + '個の解き方 ' + JSON.stringify(c.moves) : ''));
       console.log(drawBoard(Dopa.board.fromData(c.data)));
     }
   }
   if (short) return 1;
   if (dry) return 0;
-  writeFileSync(OUT_FILE, sourceOf(picked, '--make --seed ' + seed + (minTaps > 0 ? ' --min-taps ' + minTaps : '')));
+  const higher = minTaps > Dopa.config.boardGen.dopa.minMeanTaps;
+  writeFileSync(OUT_FILE, sourceOf(picked, '--make --seed ' + seed + (higher ? ' --min-taps ' + minTaps : '')));
   console.log('\n書き出した：src/engine/boards.js');
   return 0;
 }
 
 function candidateTable(set, list) {
-  const head = set.kind === 'normal' ? '| 順 | 番号 | ブロック | par | 最大の連鎖 | その手数 |' : '| 順 | 番号 | ブロック | 最大の連鎖の平均 | タップの平均 |';
-  const cells = (c) => (set.kind === 'normal' ? [c.par, c.maxChain, c.moves.length] : [c.meanMaxChain.toFixed(2), c.meanTaps.toFixed(2)]);
+  const own = set.steady ? ' 3個以上のタップ | 始めに3個以上 |' : '';
+  const head = set.kind === 'normal' ? '| 順 | 番号 | ブロック | par | 最大の連鎖 | その手数 |' : '| 順 | 番号 | ブロック | 最大の連鎖の平均 | タップの平均 |' + own;
+  const cells = (c) => {
+    if (set.kind === 'normal') return [c.par, c.maxChain, c.moves.length];
+    return [c.meanMaxChain, c.meanTaps, ...(set.steady ? [c.tapShare, c.openShare] : [])].map((v) => v.toFixed(2));
+  };
   const rows = list.map((c, i) => '| ' + [i + 1, c.i, c.data.blocks.length, ...cells(c)].join(' | ') + ' |');
   return [head, head.replace(/[^|]+/g, ' --- ')].concat(rows).join('\n');
 }
@@ -547,7 +631,7 @@ function check() {
 const USAGE = '使い方: node tools/boards.mjs --check ／ node tools/boards.mjs --make [--seed N] [--workers N] [--min-taps N] [--dry]';
 
 function parseArgs(argv) {
-  const out = { mode: null, seed: 1, workers: availableParallelism(), minTaps: 0, dry: false };
+  const out = { mode: null, seed: 1, workers: availableParallelism(), minTaps: null, dry: false };
   for (let i = 0; i < argv.length; i += 1) {
     const a = argv[i];
     if (a === '--check' || a === '--make') {
@@ -558,7 +642,7 @@ function parseArgs(argv) {
     else if (a === '--min-taps') out.minTaps = Number(argv[(i += 1)]);
     else return null;
   }
-  const ok = out.mode && Number.isInteger(out.seed) && out.seed >= 0 && Number.isInteger(out.workers) && out.workers >= 1 && out.minTaps >= 0;
+  const ok = out.mode && Number.isInteger(out.seed) && out.seed >= 0 && Number.isInteger(out.workers) && out.workers >= 1;
   return ok ? out : null;
 }
 
@@ -570,7 +654,9 @@ if (!isMainThread && workerData && workerData.boardsWorker) {
   });
 } else if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) {
   const opts = parseArgs(process.argv.slice(2));
-  if (!opts) {
+  const floor = loadEngine().config.boardGen.dopa.minMeanTaps;
+  if (opts && opts.minTaps === null) opts.minTaps = floor;
+  if (!opts || !(opts.minTaps >= floor)) {
     console.error(USAGE);
     process.exitCode = 2;
   } else {

@@ -1,17 +1,14 @@
 'use strict';
 // config.js のテスト。数値はすべて config に置く（CLAUDE.md）。
 //
-// 前半：ドパブロックの値が、企画書（docs/game-design.md）の表と同じか。期待値は企画書の表から写したもので、
+// 値が、企画書（docs/game-design.md）の表と同じか。期待値は企画書の表から写したもので、
 // config からは読まない。企画書の表を変えたら、config とここの両方を合わせる。
-// 後半：見本のゲームの値の形と整合。T-104 で、見本のゲームの値といっしょに消す（版のテストは残す）。
 
 const test = require('node:test');
 const assert = require('node:assert/strict');
-const { loadConfig } = require('../helpers/engine.js');
+const { loadConfig, loadEngine } = require('../helpers/engine.js');
 
 const config = loadConfig();
-
-// ---- ドパブロックの値（企画書の表） ----
 
 test('企画書3節「盤」：色は赤●・青▲・黄★・緑◆の順', () => {
   assert.deepEqual(config.colors, [
@@ -26,11 +23,19 @@ test('企画書3節「盤」：ブロックは 1×1、1×2、2×1、2×2、1×3�
   assert.deepEqual(config.shapes, [[1, 1], [1, 2], [2, 1], [2, 2], [1, 3], [3, 1]]);
 });
 
-test('企画書3・4節：出口の幅は2〜3、盤は通常200とドパモード100、ドパモードは9個以上・20回押して平均4個以上', () => {
+test('企画書3・4節：出口の幅は2〜3、盤は通常200とドパモード100、ドパモードは9個以上・20回押して平均4個以上・タップ5回以上（D-015）', () => {
   assert.deepEqual(config.boardGen, {
     exitLen: [2, 3],
     count: { normal: 200, dopa: 100 },
-    dopa: { minBlocks: 9, minMeanChain: 4, tapRuns: 20, tapSeed: 1 },
+    dopa: {
+      minBlocks: 9,
+      minMeanChain: 4,
+      tapRuns: 20,
+      tapSeed: 1,
+      minMeanTaps: 5,
+      // D-016「ほとんどのタップで3個以上」。割合の下限は、候補の分布を見て決めた
+      steady: { chain: 3, minTapShare: 0.75, minOpenShare: 0.6, boards: ['d004', 'd005'] },
+    },
   });
 });
 
@@ -121,36 +126,22 @@ test('企画書7節「保存」：キーは dopablock.v1', () => {
   assert.equal(config.storage.key, 'dopablock.v1');
 });
 
-// ---- 見本のゲームの値。T-104 で消す ----
-
-test('役の確率の合計は1', () => {
-  const sum = config.reel.tiers.reduce((a, t) => a + t.prob, 0);
-  assert.ok(Math.abs(sum - 1) < 1e-9, `合計 ${sum}`);
-});
-
-test('役は伸びの小さい順に並び、伸びの幅は min ≤ max', () => {
-  let last = -1;
-  for (const t of config.reel.tiers) {
-    assert.ok(t.growth[0] <= t.growth[1], t.key);
-    assert.ok(t.growth[0] >= last, `${t.key} が前の役より小さい`);
-    last = t.growth[0];
+test('試作の面（M1）：通常とドパモードに3面ずつ。入っている盤だけを使い、同じ盤を2度出さない。通常はハンマー1つとバクダン1つ', () => {
+  const { boards } = loadEngine();
+  for (const mode of ['normal', 'dopa']) {
+    const ids = config.trial[mode].boards;
+    assert.equal(ids.length, 3, mode);
+    assert.equal(new Set(ids).size, 3, mode);
+    for (const id of ids) assert.ok(boards[mode].some((b) => b.id === id), id);
   }
-  assert.ok(config.reel.tiers.some((t) => t.key === config.reel.hugeTierFrom));
+  assert.deepEqual(config.trial.normal.items, ['hammer', 'bomb']);
 });
 
-test('ランクは S から G まで、min の大きい順', () => {
-  assert.deepEqual(config.ranks.map((r) => r.rank), ['S', 'A', 'B', 'C', 'D', 'E', 'F', 'G']);
-  for (let i = 1; i < config.ranks.length; i += 1) assert.ok(config.ranks[i].min < config.ranks[i - 1].min);
-  assert.equal(config.ranks[config.ranks.length - 1].min, 0);
-});
-
-test('能力の key が重ならず、abilityKeys と同じ並び', () => {
-  assert.deepEqual(config.abilityKeys, config.abilities.map((a) => a.key));
-  assert.equal(new Set(config.abilityKeys).size, config.abilityKeys.length);
-});
-
-test('モードの最初は通常', () => {
-  assert.equal(config.modes[0].key, 'normal');
+test('見本のゲームの値が残っていない', () => {
+  assert.deepEqual(Object.keys(config).sort(), [
+    'boardGen', 'colors', 'dopaReel', 'hint', 'items', 'models', 'rules', 'runs', 'shapes', 'storage', 'trial', 'version',
+  ]);
+  assert.deepEqual(Object.keys(config.storage), ['key']);
 });
 
 // 版の形（docs/decisions.md S-08）：0.2 か 0.2.1。3つめは付けるなら 1 以上、先頭の 0 埋めはしない

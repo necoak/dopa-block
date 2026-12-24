@@ -5,8 +5,6 @@
 // 名前の分け方は docs/api.md 2節の表。数値はすべて仮で、動かすのは node tools/sim.mjs で
 // 不変条件（企画書「バランス設計」）を測りながら。規則の形（式そのもの）を変えるときはPOの判断が要る。
 //
-// 下の「見本のゲームの値」は、テンプレートの見本のゲームがまだ使っているもの。T-104 で消す。
-//
 // モジュールではなく普通のスクリプト。globalThis.Dopa に登録する（docs/dev-plan.md 8節）。
 
 (function (global) {
@@ -22,7 +20,6 @@
   // 保存（企画書7節「保存」）
   const storage = {
     key: 'dopablock.v1',
-    maxRecords: 20, // 見本のゲームの値（名鑑に残す数）。T-104 で消す
   };
 
   // =========================================================================
@@ -58,6 +55,14 @@
       minMeanChain: 4, // でたらめに押したときの、最大の連鎖の平均の下限
       tapRuns: 20, // でたらめに押す回数
       tapSeed: 1, // そのシード（k 回めは tapSeed + k）
+      minMeanTaps: 5, // でたらめに押して消し切るまでの、タップの平均の下限（企画書4節、D-015）
+      // 「ほとんどのタップで3個以上が出る」盤（D-016。M1 の試作の2・3面め）。boards の盤だけに、上の条件に加えて当てる
+      steady: {
+        chain: 3, // 1タップでこの数以上なら「たくさん出た」
+        minTapShare: 0.75, // でたらめに押したとき、たくさん出たタップの割合の下限
+        minOpenShare: 0.6, // 始めの盤で、押すとたくさん出るブロックの割合の下限
+        boards: ['d004', 'd005'], // この条件で選ぶ盤の id（d002・d003 は選び直しの前の盤の id なので使わない）
+      },
     },
   };
 
@@ -156,63 +161,16 @@
     { key: 'robot', label: 'ロボット', need: 800, unlock: { count: 2 } },
   ];
 
-  // #########################################################################
-  // ここから Dopa.config の手前まで：見本のゲームの値。T-104 で消す
-  // （テンプレートの見本のエンジンと画面だけが使う。ドパブロックの規則ではなく、企画書にもない）
-  // #########################################################################
-
-  // 能力。1能力＝リール1本
-  const abilities = [
-    { key: 'power', label: 'パワー' },
-    { key: 'speed', label: 'スピード' },
-    { key: 'stamina', label: 'スタミナ' },
-  ];
-  const abilityKeys = abilities.map((a) => a.key);
-
-  // 能力の見せ方（G〜Sの8段階）。上から見て最初に min 以上になったもの
-  const ranks = [
-    { rank: 'S', min: 80 },
-    { rank: 'A', min: 70 },
-    { rank: 'B', min: 60 },
-    { rank: 'C', min: 50 },
-    { rank: 'D', min: 40 },
-    { rank: 'E', min: 30 },
-    { rank: 'F', min: 20 },
-    { rank: 'G', min: 0 },
-  ];
-
-  // 選手の作成
-  const player = {
-    startAbility: [10, 25], // 初期能力の幅（両端を含む）
-    abilityCap: 100, // 能力の上限
-    nameMaxLength: 8,
-    defaultName: 'ドパ太郎', // 名前を入れなかったとき
+  // =========================================================================
+  // 手ざわりの試作（M1）だけの面。M2 で runs に置き換えて消す
+  // =========================================================================
+  // boards は面の順の盤の id（src/engine/boards.js）。通常のアイテムは、3面を通してハンマー1つとバクダン1つ
+  // （docs/backlog.md Q-4。企画書どおりのハンマー1つに戻すのは M2）。ドパモードのアイテムは無限（runs.dopa）。
+  // ドパモードの1・2面めはほとんどのタップで3個以上、3面めは大きい連鎖が1回（D-016・D-017）
+  const trial = {
+    normal: { boards: ['n001', 'n002', 'n003'], items: ['hammer', 'bomb'] },
+    dopa: { boards: ['d004', 'd005', 'd001'] },
   };
-
-  // スロットの役
-  const reel = {
-    tiers: [
-      { key: 'none', label: '伸びなし', growth: [0, 0], prob: 0.2 },
-      { key: 'small', label: '小', growth: [1, 2], prob: 0.42 },
-      { key: 'mid', label: '中', growth: [3, 4], prob: 0.24 },
-      { key: 'big', label: '大', growth: [5, 6], prob: 0.1 },
-      { key: 'huge', label: '特大', growth: [8, 10], prob: 0.035 },
-      { key: 'dopa', label: 'ドパ級', growth: [14, 16], prob: 0.005 },
-    ],
-    hugeTierFrom: 'huge', // 「特大以上」。モードの倍率が効く境目
-  };
-
-  // 1プレイの長さ
-  const game = {
-    turns: 10, // スピンの回数
-    goalTotal: 45, // 最後の総合（全能力の平均。切り捨て）がこれ以上ならクリア
-  };
-
-  // 難易度モード（ドパブロックのモードは runs）
-  const modes = [
-    { key: 'normal', label: '通常', hugeMultiplier: 1.0, note: '当たりは控えめ' },
-    { key: 'easy', label: '接待', hugeMultiplier: 3.0, note: '特大以上が3倍出る' },
-  ];
 
   Dopa.config = {
     version,
@@ -226,14 +184,6 @@
     hint,
     dopaReel,
     models,
-
-    // 見本のゲームの値。T-104 で消す
-    abilities,
-    abilityKeys,
-    ranks,
-    player,
-    reel,
-    game,
-    modes,
+    trial,
   };
 })(typeof globalThis !== 'undefined' ? globalThis : this);

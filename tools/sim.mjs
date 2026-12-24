@@ -9,7 +9,7 @@
 // 終了コード: 0 全部合格 / 1 1つでも不合格か未測定 / 2 道具の失敗
 // 最後の行は「結果: 合格数/全体 合格」（tools/gate.mjs が読む）。
 //
-// いまは5つとも「未測定」（docs/decisions.md D-006）。盤（src/engine/boards.js）も自動プレイ（Dopa.sim）も
+// いまは5つとも「未測定」（docs/decisions.md D-006）。盤は試作の6面だけで、自動プレイ（Dopa.sim）も
 // まだないので、何も回さず、合格にも数えない。測る中身は M2 で足す（docs/api.md 9.5節）：
 // I1・I2 は tools/boards.mjs の関数、I3〜I5 は Dopa.sim。
 //

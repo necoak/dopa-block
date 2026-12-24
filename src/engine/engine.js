@@ -1,130 +1,203 @@
 'use strict';
-// 状態と操作（docs/api.md 3節〜7節）。Dopa.engine。
-// 純粋な関数：DOM、localStorage、Date.now()、Math.random() に触らない。
-// apply は渡された state を書き換えず、新しい state とイベントを返す。
+// 進行の層。1回のプレイの状態と操作（docs/api.md 3.2節〜7節、企画書2・6・7節）。Dopa.engine。
 //
-// テンプレートの見本のゲーム：config.game.turns 回スピンして、最後の総合が config.game.goalTotal 以上ならクリア。
-// 新しいゲームでは、この形（create / apply / view / actions と phase・events）を残して中身を書き直す。
+// 知っているのは、モード・面・手数・アイテムの残り・局面。マスの上の規則は必ず Dopa.board を呼ぶ。
+// 純粋な関数：DOM、localStorage、Date.now()、Math.random() に触らない。
+// apply は渡された state を書き換えず、新しい state とイベントを返す（変わらないところは共有する）。
+//
+// いまは手ざわりの試作（M1）の範囲：config.trial の盤を順に出す。持ち手数の上限・取り消し・「おわる」・
+// ロケット・ドパリール・かけら・保存は M2 から（docs/api.md の【M1】の印のないもの）。
 
 (function (global) {
   const Dopa = (global.Dopa = global.Dopa || {});
 
-  const engine = {};
+  const STATE_VERSION = 1; // state の形の版。形を変えたら上げる（docs/api.md 8節）
 
-  function modeOf(key) {
-    return Dopa.util.find(Dopa.config.modes, key) || Dopa.config.modes[0];
+  const has = (object, key) => Object.prototype.hasOwnProperty.call(object, key);
+
+  // いまの回で使えるアイテムの種類（config.items の並び順）。M1 は、試作の通常で持つものだけ
+  function itemKinds() {
+    const { items, trial } = Dopa.config;
+    return items.filter((item) => trial.normal.items.includes(item.key));
   }
 
-  function cleanName(name) {
-    const cfg = Dopa.config.player;
-    const text = typeof name === 'string' ? name.trim() : '';
-    if (!text) return cfg.defaultName;
-    return Array.from(text).slice(0, cfg.nameMaxLength).join('');
+  const isInfinite = (state) => Boolean(Dopa.config.runs[state.mode].infiniteItems);
+
+  // 残りの数。無限なら null
+  const leftOf = (state, key) => (isInfinite(state) ? null : state.items[key]);
+
+  const canUse = (state, key) => isInfinite(state) || state.items[key] > 0;
+
+  function boardOf(mode, stage) {
+    const id = Dopa.config.trial[mode].boards[stage - 1];
+    return Dopa.board.fromData(Dopa.boards[mode].find((data) => data.id === id));
   }
 
-  function totalOf(abilities) {
-    return Dopa.util.show(Dopa.util.total(abilities));
+  // -------------------------------------------------------------------------
+  // 始める
+  // -------------------------------------------------------------------------
+  // 始めに持つアイテム { hammer: 1, bomb: 1 }。from.items は、見本のために数を直に決める（書かなかったものは 0）
+  function startItems(mode, given) {
+    const list = Dopa.config.trial[mode].items || [];
+    const out = {};
+    for (const { key } of itemKinds()) {
+      if (!given) out[key] = list.filter((k) => k === key).length;
+      else out[key] = Number.isInteger(given[key]) && given[key] > 0 ? given[key] : 0;
+    }
+    return out;
   }
 
-  // options: { seed, mode, name }
-  engine.create = function (options) {
-    const opts = options || {};
-    const config = Dopa.config;
-    const seed = Dopa.rng.toSeed(opts.seed === undefined ? 1 : opts.seed);
-    const rng = Dopa.rng.create(seed);
-    const abilities = {};
-    for (const key of config.abilityKeys) abilities[key] = rng.between(config.player.startAbility[0], config.player.startAbility[1]);
+  // options: { seed, mode, from: { stage, items } }
+  function create(options) {
+    const { seed, mode: asked, from } = options || {};
+    const mode = typeof asked === 'string' && has(Dopa.config.runs, asked) ? asked : 'normal';
+    const stages = Dopa.config.trial[mode].boards.length;
+    const start = from && Number.isInteger(from.stage) ? from.stage : 1;
+    const stage = Dopa.util.clamp(start, 1, stages);
+    const number = Dopa.rng.toSeed(seed === undefined ? 1 : seed);
     return {
-      v: 1,
-      seed,
-      rng: rng.save(),
-      mode: modeOf(opts.mode).key,
-      name: cleanName(opts.name),
+      v: STATE_VERSION,
+      seed: number,
+      rng: Dopa.rng.create(number).save(), // M1 では引かない
+      mode,
       phase: 'play',
-      turn: 0,
-      abilities,
-      start: Object.assign({}, abilities),
-      cleared: null,
-      finished: false,
+      stage,
+      stages,
+      board: boardOf(mode, stage),
+      items: startItems(mode, from && from.items),
+      movesUsed: 0,
+      stageMax: 0, // いまの面の、最大の連鎖
+      runMax: 0, // この回の、最大の連鎖
+      cleared: null, // result で true ／ false
     };
-  };
+  }
 
-  engine.actions = function (state) {
-    if (state.phase === 'play') return [{ type: 'spin' }];
-    if (state.phase === 'result' && !state.finished) return [{ type: 'finish' }];
-    return [];
-  };
-
+  // -------------------------------------------------------------------------
+  // 操作
+  // -------------------------------------------------------------------------
   function reject(state, reason) {
     return { state, events: [{ type: 'rejected', reason }] };
   }
 
-  engine.apply = function (input, action) {
-    const config = Dopa.config;
+  // 盤の規則が返した結果（{ board, steps, chain }）を state に入れる。head は、盤のイベントの前に置くイベント。
+  // 決める順は docs/api.md 4節：盤の規則 → 手数 → 消し切ったか
+  function settle(state, result, head, changes) {
+    const events = head.concat(Array.from(result.steps));
+    const next = Object.assign({}, state, changes, {
+      board: result.board,
+      stageMax: Math.max(state.stageMax, result.chain),
+      runMax: Math.max(state.runMax, result.chain),
+    });
+    if (result.chain > 0) {
+      events.push({ type: 'chainEnded', chain: result.chain, big: result.chain >= Dopa.config.rules.bigChain });
+    }
+    if (!next.board.blocks.length) {
+      next.phase = 'clear';
+      events.push({ type: 'stageCleared', stage: next.stage, maxChain: next.stageMax });
+    }
+    return { state: next, events };
+  }
+
+  function doMove(state, action) {
+    const result = Dopa.board.move(state.board, action.id, action.to);
+    if (result.error) return reject(state, result.error);
+    return settle(state, result, [], { movesUsed: state.movesUsed + 1 });
+  }
+
+  function doTap(state, action) {
+    const result = Dopa.board.tap(state.board, action.id);
+    if (result.error) return reject(state, result.error);
+    if (result.blocked) return { state, events: [{ type: 'tapBlocked', id: action.id, blockers: result.blockers }] };
+    return settle(state, result, [], {});
+  }
+
+  function doItem(state, action) {
+    const { item, x, y } = action;
+    if (!itemKinds().some((kind) => kind.key === item) || !canUse(state, item)) return reject(state, 'noItem');
+    const result = Dopa.board.useItem(state.board, item, { x, y });
+    if (result.error) return reject(state, result.error);
+    const items = Object.assign({}, state.items);
+    if (!isInfinite(state)) items[item] -= 1;
+    const left = isInfinite(state) ? null : items[item];
+    // dir はロケットの向き（M2）。ほかのアイテムにはない
+    return settle(state, result, [{ type: 'itemUsed', item, x, y, dir: null, left }], { items });
+  }
+
+  function doNext(state) {
+    if (state.stage < state.stages) {
+      const stage = state.stage + 1;
+      const next = Object.assign({}, state, { phase: 'play', stage, board: boardOf(state.mode, stage), stageMax: 0 });
+      return { state: next, events: [{ type: 'stageStarted', stage, stages: state.stages }] };
+    }
+    const next = Object.assign({}, state, { phase: 'result', cleared: true });
+    return { state: next, events: [{ type: 'runEnded', cleared: true, stage: state.stage, reason: 'allClear' }] };
+  }
+
+  const HANDLERS = { move: doMove, tap: doTap, item: doItem, next: doNext };
+
+  // いまの局面とモードで受け付ける操作の種類（docs/api.md 4節の表）。アイテムの残りは doItem が見る
+  function accepts(state) {
+    if (state.phase === 'play') return state.mode === 'dopa' ? ['move', 'tap', 'item'] : ['move', 'item'];
+    if (state.phase === 'clear') return ['next'];
+    return [];
+  }
+
+  function apply(state, action) {
     const type = action && action.type;
-    const allowed = engine.actions(input).some((a) => a.type === type);
-    if (!allowed) return reject(input, 'いまは出せない操作: ' + type);
+    if (!accepts(state).includes(type)) return reject(state, 'phase');
+    return HANDLERS[type](state, action);
+  }
 
-    const state = Dopa.util.clone(input);
-    const events = [];
-
-    if (type === 'spin') {
-      const rng = Dopa.rng.create(state.rng);
-      const mode = modeOf(state.mode);
-      state.turn += 1;
-      for (const key of config.abilityKeys) {
-        const tier = Dopa.slot.drawTier(rng, { mode });
-        const growth = Dopa.slot.drawGrowth(rng, tier);
-        const before = state.abilities[key];
-        const after = Dopa.util.clamp(before + growth, 0, config.player.abilityCap);
-        state.abilities[key] = after;
-        const rankUp = Dopa.util.rankOf(after) !== Dopa.util.rankOf(before);
-        events.push({ type: 'reelStopped', ability: key, tier: tier.key, growth: after - before, before, after, rankUp });
-      }
-      state.rng = rng.save();
-      if (state.turn >= config.game.turns) {
-        const total = totalOf(state.abilities);
-        state.cleared = total >= config.game.goalTotal;
-        state.phase = 'result';
-        events.push({ type: 'gameOver', cleared: state.cleared, total });
-      }
-      return { state, events };
+  // いま出せる操作（マスとブロックを選ぶ前の形）
+  function actions(state) {
+    const out = [];
+    for (const type of accepts(state)) {
+      if (type !== 'item') out.push({ type });
+      else for (const { key } of itemKinds()) if (canUse(state, key)) out.push({ type, item: key });
     }
+    return out;
+  }
 
-    if (type === 'finish') {
-      state.finished = true;
-      events.push({ type: 'finished' });
-      return { state, events };
-    }
-    return reject(input, '知らない操作: ' + type);
-  };
-
-  engine.view = function (state) {
-    const config = Dopa.config;
-    const total = totalOf(state.abilities);
-    const mode = modeOf(state.mode);
+  // -------------------------------------------------------------------------
+  // 画面が読む形（docs/api.md 7節）
+  // -------------------------------------------------------------------------
+  function view(state) {
+    const { version, runs, colors } = Dopa.config;
+    const { mode, phase, stage, stages, board, stageMax, runMax } = state;
+    const markOf = (color) => Dopa.util.find(colors, color).mark;
+    const blocksLeft = board.blocks.length;
     return {
-      phase: state.phase,
-      version: config.version,
-      mode: mode.key,
-      modeLabel: mode.label,
-      name: state.name,
-      turn: state.turn,
-      turns: config.game.turns,
-      turnsLeft: config.game.turns - state.turn,
-      abilities: config.abilities.map((a) => ({
-        key: a.key,
-        label: a.label,
-        value: Dopa.util.show(state.abilities[a.key]),
-        rank: Dopa.util.rankOf(state.abilities[a.key]),
-        delta: Dopa.util.show(state.abilities[a.key]) - Dopa.util.show(state.start[a.key]),
+      phase,
+      version,
+      mode,
+      modeLabel: runs[mode].label,
+      stage,
+      stages,
+      board: {
+        w: board.w,
+        h: board.h,
+        exits: board.exits.map((e) => ({ color: e.color, mark: markOf(e.color), side: e.side, at: e.at, len: e.len })),
+        blocks: board.blocks.map((b) => ({ id: b.id, color: b.color, mark: markOf(b.color), x: b.x, y: b.y, w: b.w, h: b.h })),
+      },
+      blocksLeft,
+      moves: { used: state.movesUsed, left: null }, // left は M2（M1 は数えない）
+      canUndo: false, // M2
+      items: itemKinds().map((item) => ({
+        key: item.key,
+        label: mode === 'dopa' ? item.labelKana : item.label,
+        left: leftOf(state, item.key),
+        infinite: isInfinite(state),
+        usable: phase === 'play' && canUse(state, item.key),
       })),
-      total,
-      totalRank: Dopa.util.rankOf(total),
-      goalTotal: config.game.goalTotal,
-      result: state.phase === 'result' ? { cleared: state.cleared, total, totalRank: Dopa.util.rankOf(total) } : null,
+      chain: { stageMax, runMax },
+      shards: { stage: 0, run: 0 }, // M2
+      clear: phase === 'clear' ? { stage, maxChain: stageMax } : null,
+      result:
+        phase === 'result'
+          ? { cleared: state.cleared, stage, stages, blocksLeft, maxChain: runMax, movesUsed: state.movesUsed }
+          : null,
     };
-  };
+  }
 
-  Dopa.engine = engine;
+  Dopa.engine = { create, apply, view, actions };
 })(typeof globalThis !== 'undefined' ? globalThis : this);

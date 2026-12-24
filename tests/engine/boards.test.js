@@ -64,7 +64,7 @@ test('通常の盤：最短手数＋2手以内に、5個以上の連鎖を起こ
   }
 });
 
-test('ドパモードの盤：9個以上。タップだけで消し切れ、20回でたらめに押した最大の連鎖の平均が4個以上', async () => {
+test('ドパモードの盤：9個以上。タップだけで消し切れ、20回でたらめに押した最大の連鎖の平均が4個以上、タップの平均が5回以上', async () => {
   const { tapsOut, randomTaps } = await tool;
   for (const b of boards.dopa) {
     const board = B.fromData(b);
@@ -73,7 +73,43 @@ test('ドパモードの盤：9個以上。タップだけで消し切れ、20�
     const taps = randomTaps(Dopa, board, { n: 20, seed: 1 });
     assert.equal(taps.cleared, 20, b.id);
     assert.ok(taps.meanMaxChain >= 4, `${b.id} の平均 ${taps.meanMaxChain}`);
+    assert.ok(taps.meanTaps >= 5, `${b.id} のタップの平均 ${taps.meanTaps}`);
     assert.deepEqual(randomTaps(Dopa, board, { n: 20, seed: 1 }), taps, '同じシードなら同じ結果');
+  }
+});
+
+test('試作のドパモード3面（D-016）：1面めは大きい連鎖が1回。2・3面めは、どの順に押しても、タップの3つに2つ以上で3個以上出る', () => {
+  // どの順に押しても：残りのブロックの組ごとに1回だけ調べて、出た数の並びを全部集める
+  const orders = (b) => {
+    const memo = new Map([['', [[]]]]);
+    const go = (now) => {
+      const key = now.blocks.map((k) => k.id).join();
+      if (!memo.has(key)) {
+        const found = new Map();
+        for (const k of now.blocks) {
+          const r = B.tap(now, k.id);
+          if (r.blocked) continue;
+          for (const rest of go(r.board)) {
+            const list = [...rest, r.chain].sort((x, y) => y - x);
+            found.set(list.join(), list);
+          }
+        }
+        memo.set(key, [...found.values()]);
+      }
+      return memo.get(key);
+    };
+    return go(B.fromData(b));
+  };
+  const [first, ...steady] = boards.dopa;
+  assert.equal(first.id, 'd001');
+  for (const list of orders(first)) assert.ok(list[0] >= 10, `d001：${list}`);
+  assert.deepEqual(steady.map((b) => b.id), [...Dopa.config.boardGen.dopa.steady.boards]);
+  for (const b of steady) {
+    // いちばん運の悪い順でも3分の2。平均の下限（config の minTapShare）は checkBoard が見る
+    for (const list of orders(b)) assert.ok(list.filter((n) => n >= 3).length * 3 >= list.length * 2, `${b.id}：${list}`);
+    const start = B.fromData(b);
+    const open = start.blocks.filter((k) => B.tap(start, k.id).chain >= 3).length;
+    assert.ok(open / start.blocks.length >= 0.6, `${b.id}：始めに3個以上出るブロック ${open}/${start.blocks.length}`);
   }
 });
 
@@ -148,7 +184,16 @@ test('ドパモードの条件：個数・平均の連鎖・par が合わない�
   ]);
   const problems = checkBoard(Dopa, 'dopa', { ...small, par: 3 });
   for (const why of [/3個（9個以上）/, /平均が 1\.00/, /par が null でない/]) assert.ok(problems.some((p) => why.test(p)), `${why} が ${problems}`);
+  assert.ok(problems.some((p) => /タップの平均が 3\.00回（5回以上）/.test(p)), `${problems}`);
   assert.ok(checkBoard(Dopa, 'dopa', { ...small, w: 6, h: 7, par: null }).some((p) => /面がない/.test(p)));
+});
+
+test('「ほとんどのタップで3個以上」の盤の id で、そうでない盤を入れると、不合格になる（D-016）', async () => {
+  const { checkBoard } = await tool;
+  const [first] = boards.dopa;
+  assert.deepEqual(checkBoard(Dopa, 'dopa', first), []);
+  const problems = checkBoard(Dopa, 'dopa', { ...first, id: 'd004' });
+  for (const why of [/3個以上出るタップの割合/, /始めに押すと3個以上出る/]) assert.ok(problems.some((p) => why.test(p)), `${why} が ${problems}`);
 });
 
 test('checkAll：id の形と重なりを見る', async () => {
