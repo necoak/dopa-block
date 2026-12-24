@@ -29,15 +29,16 @@ html:has(#app[data-screen="play"]) { overscroll-behavior: none; }
   display: flex;
   align-items: stretch;
   justify-content: space-between;
-  gap: 8px;
+  gap: 6px;
 }
 .stat {
-  flex: 1;
+  flex: 1 1 auto;
   display: flex;
-  flex-direction: column;
   align-items: center;
   justify-content: center;
-  border-radius: 14px;
+  gap: 5px;
+  padding: 0 6px;
+  border-radius: 12px;
   background: var(--surface);
   box-shadow: inset 0 0 0 2px var(--line);
 }
@@ -53,14 +54,15 @@ html:has(#app[data-screen="play"]) { overscroll-behavior: none; }
   line-height: 1.15;
   font-variant-numeric: tabular-nums;
 }
-.stat-left { flex: 1.2; }
 
 /* 盤 */
 .play .stage {
   position: relative;
   flex: 1;
   min-height: 0;
+  padding-bottom: var(--foot);
   display: flex;
+  flex-direction: column;
   align-items: center;
   justify-content: center;
   touch-action: none;
@@ -116,7 +118,7 @@ html:has(#app[data-screen="play"]) { overscroll-behavior: none; }
 }
 .landing.on { visibility: visible; }
 
-/* 出られないとき：押した塊は紫のふち、じゃまなブロックは濃い枠で光る */
+/* 出られないとき：押したブロックは紫のふち、じゃまなブロックは濃い枠で光る */
 .board .jelly.pressed {
   z-index: 2;
   outline: 4px solid var(--surface);
@@ -165,30 +167,38 @@ html:has(#app[data-screen="play"]) { overscroll-behavior: none; }
   box-shadow: 0 0 0 4px var(--block-yellow);
 }
 
-/* 「○れんさ」。盤の上のふちに重ね、指は通す */
-.combo {
+/* 「○ れんぞく」。盤の上に、いつも場所を空けてある（出ても消えても盤が動かない）。高さ --streak は ui.fitBoard が決める。
+   はじけるときは下の端を軸に大きくなるので、上へふくらみ、盤には重ならない */
+.streak-row {
+  position: relative;
+  z-index: 8; /* 飛び出したブロックやかけらより手前。いつも読める */
+  flex: none;
+  width: 100%;
+  height: var(--streak);
+  margin-bottom: var(--gap);
+  pointer-events: none;
+}
+.streak {
   position: absolute;
-  z-index: 8;
-  top: 0;
+  bottom: 0;
   left: 0;
   right: 0;
+  width: max-content;
+  margin: 0 auto;
   display: flex;
   align-items: baseline;
-  justify-content: center;
-  gap: 2px;
+  gap: calc(var(--streak) * 0.1);
   color: var(--accent);
   font-weight: 900;
   line-height: 1;
   white-space: nowrap;
-  pointer-events: none;
-  -webkit-text-stroke: 8px var(--surface);
-  paint-order: stroke fill;
-  filter: drop-shadow(0 3px 4px rgba(60, 25, 100, 0.45));
+  transform-origin: 50% 100%;
 }
-.combo b { font-size: 60px; }
-.combo span { font-size: 28px; }
-.combo.done b { font-size: 76px; }
-.combo.done span { font-size: 34px; }
+.streak b { font-size: calc(var(--streak) * 0.74); font-variant-numeric: tabular-nums; }
+.streak span { font-size: calc(var(--streak) * 0.36); }
+.streak.big { color: var(--accent-deep); }
+.streak.big b { font-size: calc(var(--streak) * 0.96); }
+.streak.big span { font-size: calc(var(--streak) * 0.48); }
 
 /* 面の終わり */
 .banner {

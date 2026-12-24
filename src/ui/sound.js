@@ -10,11 +10,13 @@
   var out = null;
   var noise = null;
 
-  // 連鎖の音：1個ごとに1段ずつ上がる（5音の音階。どこで切れても濁らない）
+  // れんぞくの音：1個ごとに1段ずつ上がる（5音の音階。どこで切れても濁らない）。
+  // 15個めがいちばん高い。その先は、耳に痛くならないように、いちばん上の5段をくり返す
   var SCALE = [0, 2, 4, 7, 9];
-  var BASE_HZ = 392;
-  function chainHz(n) {
-    var i = Math.min(n - 1, 17);
+  var BASE_HZ = 262;
+  var TOP = 15;
+  function streakHz(n) {
+    var i = n <= TOP ? n - 1 : TOP - 5 + ((n - TOP - 1) % 5);
     return BASE_HZ * Math.pow(2, (Math.floor(i / 5) * 12 + SCALE[i % 5]) / 12);
   }
 
@@ -82,12 +84,13 @@
   }
 
   var VOICES = {
-    // 1個出た：「ポン」。n が増えるほど高い
+    // 1個出た：「ポン」。n が増えるほど高い。大きいブロックほど、下の「ドン」が太い
     pop: function (o) {
-      var hz = chainHz(o.n);
-      tone({ from: hz * 0.55, to: hz, bend: 0.045, len: 0.24, vol: 0.5 });
-      tone({ from: hz * 2, len: 0.12, vol: 0.12, type: 'triangle' });
-      hiss({ type: 'highpass', from: 3000, to: 6000, len: 0.05, vol: 0.09 });
+      var hz = streakHz(o.n);
+      tone({ from: hz * 0.6, to: hz, bend: 0.04, len: 0.24, vol: 0.5 });
+      tone({ from: hz * 2, len: 0.12, vol: 0.1, type: 'triangle' });
+      tone({ from: 190, to: 80, len: 0.08 + 0.02 * o.size, vol: 0.22 + 0.06 * o.size });
+      hiss({ type: 'highpass', from: 2600, to: 6000, len: 0.09, vol: 0.12 });
       if (o.last) {
         [1, 1.25, 1.5, 2].forEach(function (k, i) { tone({ from: hz * k, len: 0.5, vol: 0.16, at: 0.03 * i, type: 'triangle' }); });
       }
@@ -120,7 +123,7 @@
   var sound = {
     on: true,
     spy: null, // 自己テストが、鳴らしたはずの音を数える
-    chainHz: chainHz,
+    streakHz: streakHz,
     toggle: function (e) {
       sound.on = !sound.on;
       if (sound.on) unlock(e);

@@ -39,29 +39,31 @@
     { screen: 'play', preset: 'normal', run: { mode: 'normal', from: { stage: 3, items: { hammer: 1, bomb: 1 } } } },
     { screen: 'play', preset: 'item', run: { mode: 'normal', from: { stage: 3, items: { hammer: 1, bomb: 1 } } }, look: { held: 'bomb', aim: { x: 3, y: 4 } } },
     { screen: 'play', preset: 'dopa', run: { mode: 'dopa' } },
-    { screen: 'play', preset: 'blocked', run: { mode: 'dopa' }, look: { blocked: 5 } },
+    { screen: 'play', preset: 'blocked', run: { mode: 'dopa' }, look: { blocked: 3 } },
     {
       screen: 'play',
-      preset: 'chain',
-      run: { mode: 'normal', from: { stage: 3, items: { hammer: 1, bomb: 1 } }, moves: [[10, 3, 4], [1, 4, 5]] },
+      preset: 'streak',
+      // 下ごしらえ3手のあと、続けて5個出したところ（下の SOLUTION の3面の始めの8手）
+      run: { mode: 'normal', from: { stage: 3, items: { hammer: 1, bomb: 1 } }, moves: 8 },
       look: {
-        combo: 6, // 下の自己テストが、上の手で本当に出た連鎖の数と比べる
+        big: true,
         bits: [
-          { color: 'yellow', x: 5.6, y: 4.3, w: 0.3, h: 0.3, tilt: 20 },
-          { color: 'yellow', x: 5.2, y: 5.9, w: 0.24, h: 0.24, tilt: 50 },
-          { color: 'yellow', x: 4.7, y: 4.8, w: 0.2, h: 0.2, tilt: 35 },
-          { color: 'yellow', x: 5.75, y: 5.3, w: 0.2, h: 0.2, tilt: 10 },
+          { color: 'red', x: 5.3, y: -0.75, w: 0.3, h: 0.3, tilt: 20 },
+          { color: 'red', x: 5.75, y: -0.95, w: 0.24, h: 0.24, tilt: 50 },
+          { color: 'red', x: 4.7, y: -0.62, w: 0.2, h: 0.2, tilt: 35 },
+          { color: 'red', x: 5.8, y: -0.55, w: 0.2, h: 0.2, tilt: 10 },
         ],
       },
     },
     { screen: 'result', preset: 'clear', run: { mode: 'normal', moves: 'all' } },
     { screen: 'result', preset: 'dopa', run: { mode: 'dopa', moves: 'all' } },
   ];
-  // 通常の3面の解き方（見本の結果の画面と自己テスト用）。[ブロックの id, x, y]。盤が変わって合わなくなったら、見本が例外で落ちて気づく
+  // 通常の3面の解き方（見本と自己テスト用。node tools/boards.mjs --check が出すもの）。[ブロックの id, x, y]。
+  // 盤が変わって合わなくなったら、見本が例外で落ちて気づく
   var SOLUTION = [
-    [[0, 2, 0], [1, 0, 4], [11, 1, 0]],
-    [[5, 2, 5], [7, 0, 1], [5, 1, 3], [4, 2, 1]],
-    [[10, 3, 4], [1, 4, 5], [3, 2, 3], [9, 2, 3], [13, 1, 4]],
+    [[10, 2, 3], [2, 0, 1], [7, 2, 0], [8, 4, 3], [9, 3, 5], [12, 2, 0], [13, 2, 0], [0, 3, 0], [1, 3, 3], [3, 2, 0], [4, 0, 1], [5, 2, 0], [6, 3, 0], [10, 4, 3], [11, 0, 3], [14, 2, 0]],
+    [[9, 3, 3], [11, 4, 3], [0, 3, 0], [3, 2, 5], [4, 0, 4], [5, 2, 2], [7, 4, 2], [9, 3, 0], [10, 0, 4], [11, 3, 0], [12, 0, 4], [1, 3, 0], [2, 2, 0], [6, 3, 3], [8, 4, 2]],
+    [[6, 4, 6], [3, 4, 5], [14, 2, 5], [2, 3, 4], [8, 3, 0], [9, 3, 4], [13, 3, 5], [14, 3, 0], [15, 5, 3], [0, 3, 0], [3, 4, 0], [4, 5, 4], [6, 2, 6], [11, 5, 3], [12, 4, 3], [1, 3, 0], [5, 1, 5], [7, 3, 0], [10, 1, 5]],
   ];
   ui.listScreens = function () {
     return SCREENS.slice();
@@ -90,12 +92,12 @@
     return r.state;
   }
 
-  // 見本の回：決まった操作を順に指す。moves が 'all' なら、最後の面まで消し切る
+  // 見本の回：決まった操作を順に指す。moves が数なら、その面の解き方の始めの moves 手。'all' なら、最後の面まで消し切る
   function playOut(run) {
     var state = Dopa.engine.create({ seed: 1, mode: run.mode, from: run.from });
     var move = function (m) { state = act(state, { type: 'move', id: m[0], to: { x: m[1], y: m[2] } }); };
     if (run.moves !== 'all') {
-      (run.moves || []).forEach(move);
+      SOLUTION[Dopa.engine.view(state).stage - 1].slice(0, run.moves || 0).forEach(move);
       return state;
     }
     while (state.phase !== 'result') {
@@ -153,7 +155,7 @@
     return [text.slice(0, m.index), el('span', { class: 'host', text: m[0] }), text.slice(m.index + m[0].length)];
   }
 
-  // タイトルの絵。遊べる盤ではなく、「赤がまとめて出ていく瞬間」の飾り（規則にもエンジンの盤にもつながらない）
+  // タイトルの絵。遊べる盤ではなく、「赤が次々に出ていく瞬間」の飾り（規則にもエンジンの盤にもつながらない）
   var ART = {
     gates: [
       { color: 'red', side: 'right', x: 5, y: 1, w: 0, h: 2 },
@@ -192,7 +194,7 @@
     var plain = function (cls) {
       return function (b) { return place(el('span', { class: cls, 'data-color': b.color }), b); };
     };
-    return el('div', { class: 'art', role: 'img', 'aria-label': '赤いブロックが、まとめて出口から飛び出す絵' }, [
+    return el('div', { class: 'art', role: 'img', 'aria-label': '赤いブロックが、次々に出口から飛び出す絵' }, [
       el('div', { class: 'tray' }),
       el('div', { class: 'tray-in' }, [].concat(ART.gates.map(kit.gate), ART.trails.map(plain('trail')), ART.blocks.map(kit.jelly), ART.bits.map(plain('bit')))),
     ]);
@@ -231,7 +233,7 @@
       el('div', { class: 'screen title' }, [
         el('div', { class: 'title-head' }, [
           el('h1', { 'data-nowrap': true, text: 'ドパブロック' }),
-          el('p', { class: 'sub', 'data-nowrap': true, text: '同じ色をくっつけて、まとめて出す' }),
+          el('p', { class: 'sub', 'data-nowrap': true, text: 'スイスイ出して、ぜんぶ消す' }),
         ]),
         titleArt(),
         el('div', { class: 'title-row' }, [el('p', { class: 'ver', text: 'ver ' + Dopa.config.version }), soundButton()]),
@@ -258,8 +260,8 @@
   // ---- 結果 ----
   // ドパモードは、ひらがな・カタカナだけで、手数を出さない（D-018）
   var RESULT_WORDS = {
-    normal: { done: '面クリア！', best: 'いちばん大きい連鎖', unit: 'れんさ', moves: 'つかった手数', movesUnit: '手', again: 'もう1回', title: 'タイトルへ' },
-    dopa: { done: 'めん クリア！', best: 'いちばん おおきい れんさ', unit: 'れんさ', again: 'もう1かい', title: 'タイトルへ' },
+    normal: { done: '面クリア！', best: 'いちばん長いれんぞく', unit: '個', moves: 'つかった手数', movesUnit: '手', again: 'もう1回', title: 'タイトルへ' },
+    dopa: { done: 'めん クリア！', best: 'いちばん ながい れんぞく', unit: 'こ', again: 'もう1かい', title: 'タイトルへ' },
   };
 
   function renderResult(root) {
@@ -277,7 +279,7 @@
         el('div', { class: 'medal' }, [
           el('div', { class: 'medal-row' }, Dopa.config.colors.map(function (c) { return kit.jelly({ color: c.key, x: 0, y: 0, w: 1, h: 1 }); })),
           el('p', { class: 'medal-label', 'data-nowrap': true, text: w.best }),
-          el('p', { class: 'medal-number', 'data-nowrap': true }, [el('b', { text: String(v.result.maxChain) }), el('span', { text: w.unit })]),
+          el('p', { class: 'medal-number', 'data-nowrap': true }, [el('b', { text: String(v.result.bestStreak) }), el('span', { text: w.unit })]),
         ]),
         w.moves
           ? el('p', { class: 'result-moves', 'data-nowrap': true }, [w.moves + ' ', el('b', { text: String(v.result.movesUsed) }), ' ' + w.movesUnit])

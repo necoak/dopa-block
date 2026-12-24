@@ -1,9 +1,9 @@
-// プレイ画面。盤を描き、引く・タップ・アイテムを受け、エンジンのイベントを順に見せる。
+// プレイ画面。盤を描き、引く・タップ・アイテムを受け、エンジンのイベントを見せる。
 //
-// - 規則は持たない。動ける行き先・道順・出口・壊れるブロックは Dopa.board に聞き、結果は Dopa.engine.apply が返したものを描く
-// - 操作したら、盤（[data-block]）はその場で view のとおりにする。出ていくブロックは「見送り中」（[data-ghost]）に分けて、
-//   あとから順に見せる。だから、演出の途中でも次の操作ができる（次の操作が来たら、残りの演出を早送りする）
-// - 演出の間隔と長さは src/ui/timing.js、色と形は src/styles/blocks.css・play.css
+// - 規則は持たない。動ける行き先・道順・出口の前か・当たる範囲は Dopa.board に聞き、結果は Dopa.engine.apply が返したものを描く
+// - 操作したら、盤（[data-block]）と数字はその場で view のとおりにする。出ていくブロックは「見送り中」（[data-ghost]）に分けて、
+//   1個ずつ勝手に飛ばす。だから、演出の途中でも待たずに次のブロックをつかめる
+// - 手ざわりの数（引く・押し出す・演出の長さ）は src/ui/timing.js、色と形は src/styles/blocks.css・play.css
 (function () {
   'use strict';
   var Dopa = (globalThis.Dopa = globalThis.Dopa || {});
@@ -15,16 +15,20 @@
   var FEEL = ui.dragFeel;
 
   // ---- 大きさ ----
-  // 画面の並び（px）：余白、上の帯、盤、アイテムの並び。CSS には --pad などで渡す
-  var LAYOUT = { pad: 8, gap: 8, head: 52, items: 60, wall: 0.42, maxCell: 66, minCell: 24 };
+  // 画面の並び（px）：余白、上の帯、れんぞくの数字の場所（streak から streakMax まで、空きに合わせて広げる）、盤、盤の影（foot）、アイテムの並び。
+  // CSS には --pad などで渡す
+  var LAYOUT = { pad: 8, gap: 6, head: 36, streak: 42, streakMax: 84, foot: 8, items: 50, wall: 0.42, maxCell: 66, minCell: 24 };
 
-  // 盤の1マスと枠の太さ。board：マスの数 { w, h }、room：画面の幅と高さ { width, height }
+  // 盤の1マスと枠の太さ、れんぞくの数字の場所の高さ。board：マスの数 { w, h }、room：画面の幅と高さ { width, height }。
+  // 数字の場所は、数字が出ていなくても空けておく（出ても消えても、盤が動かない）
   ui.fitBoard = function (board, room) {
     var w = room.width - LAYOUT.pad * 2;
-    var h = room.height - LAYOUT.pad * 2 - LAYOUT.gap * 2 - LAYOUT.head - LAYOUT.items;
-    var cell = Math.floor(Math.min(w / (board.w + LAYOUT.wall * 2), h / (board.h + LAYOUT.wall * 2), LAYOUT.maxCell));
+    var h = room.height - LAYOUT.pad * 2 - LAYOUT.gap * 3 - LAYOUT.head - LAYOUT.foot - LAYOUT.items; // 盤と、数字の場所
+    var cell = Math.floor(Math.min(w / (board.w + LAYOUT.wall * 2), (h - LAYOUT.streak) / (board.h + LAYOUT.wall * 2), LAYOUT.maxCell));
     cell = Math.max(cell, LAYOUT.minCell);
-    return { cell: cell, wall: Math.floor(cell * LAYOUT.wall) };
+    var wall = Math.floor(cell * LAYOUT.wall);
+    var rest = h - board.h * cell - wall * 2;
+    return { cell: cell, wall: wall, streak: Math.max(LAYOUT.streak, Math.min(LAYOUT.streakMax, rest)) };
   };
 
   // ---- いまの画面 ----
@@ -32,46 +36,33 @@
   var view = null;
   var still = false; // 見本：動きも誘いも出さない
   var held = null; // 持っているアイテム
-  var dom = {}; // root・stage・board・inner・fx・combo・items…
+  var dom = {}; // root・stage・streak・board・inner・fx・items…
   var nodes = {}; // ブロックの id → 要素（view.board と同じもの）
   var ghosts = 0; // 見送り中のブロックの数
-  var fit = { cell: 48, wall: 20 };
+  var fit = { cell: 48, wall: 20, streak: 42 };
   var pointers = {}; // 触っている指
   var drag = null; // 引いている（つかんでいる）ブロック。いつも1つまで
   var banner = null;
   var hintTimer = 0;
   var blockedOff = null;
+  var beat = null; // タップで走っている途中の「出た」合図（音と祝い）
+  var clearing = null; // 「クリア！」を出す予約
 
-  // ---- 予約（順に見せるための時刻表） ----
+  // ---- 予約 ----
   var jobs = [];
-  function at(ms, run, calm) {
-    var job = { due: performance.now() + ms, run: run, calm: calm };
+  function at(ms, run) {
+    var job = { run: run };
     job.timer = setTimeout(function () { fire(job); }, ms);
     jobs.push(job);
     return job;
   }
+  // 予約を、いま行う（もう行ったあとなら何もしない）
   function fire(job) {
     var i = jobs.indexOf(job);
     if (i < 0) return;
+    clearTimeout(job.timer);
     jobs.splice(i, 1);
     job.run();
-  }
-  // 残りの演出を、順番のまま縮める（calm は、縮めないもの）
-  function hurry() {
-    var now = performance.now();
-    jobs
-      .filter(function (j) { return !j.calm; })
-      .sort(function (a, b) { return a.due - b.due; })
-      .forEach(function (j, i) {
-        var due = Math.min(j.due, now + i * ui.timing().hurryGap);
-        clearTimeout(j.timer);
-        j.due = due;
-        j.timer = setTimeout(function () { fire(j); }, Math.max(0, due - now));
-      });
-  }
-  function cancelJob(job) {
-    if (job) clearTimeout(job.timer);
-    jobs = jobs.filter(function (j) { return j !== job; });
   }
   function clearJobs() {
     jobs.forEach(function (j) { clearTimeout(j.timer); });
@@ -127,7 +118,6 @@
     var b = view.board;
     var i;
     nodes = {};
-    ghosts = 0;
     var cells = el('div', { class: 'cells' });
     for (i = 0; i < b.w * b.h; i++) cells.appendChild(place(el('span', { class: 'cell' }), { x: i % b.w, y: Math.floor(i / b.w), w: 1, h: 1 }));
     dom.landing = el('span', { class: 'landing' });
@@ -142,6 +132,7 @@
     dom.inner.appendChild(dom.fx);
     dom.board = el('div', { class: 'board', 'data-board': '', 'data-w': b.w, 'data-h': b.h }, [el('div', { class: 'tray' }), dom.inner]);
     dom.stage.textContent = '';
+    dom.stage.appendChild(dom.streak);
     dom.stage.appendChild(dom.board);
     banner = null;
     layout();
@@ -156,9 +147,10 @@
       width: box.width - px('paddingLeft') - px('paddingRight'),
       height: box.height - px('paddingTop') - px('paddingBottom'),
     });
-    ['pad', 'gap', 'head', 'items'].forEach(function (k) { dom.root.style.setProperty('--' + k, LAYOUT[k] + 'px'); });
+    ['pad', 'gap', 'head', 'foot', 'items'].forEach(function (k) { dom.root.style.setProperty('--' + k, LAYOUT[k] + 'px'); });
     dom.root.style.setProperty('--cell', fit.cell + 'px');
     dom.root.style.setProperty('--wall', fit.wall + 'px');
+    dom.root.style.setProperty('--streak', fit.streak + 'px');
     dom.board.style.width = view.board.w * fit.cell + fit.wall * 2 + 'px';
     dom.board.style.height = view.board.h * fit.cell + fit.wall * 2 + 'px';
   }
@@ -172,8 +164,8 @@
 
   // ドパモードは、ひらがな・カタカナだけ（企画書6節）。画面の言葉はここにまとめる
   var WORDS = {
-    normal: { stage: '面', left: 'のこり', moves: 'つかった手数', clear: 'クリア！', next: 'タップで次へ', combo: 'れんさ' },
-    dopa: { stage: 'めん', left: 'のこり', clear: 'クリア！', next: 'タップで つぎへ', combo: 'れんさ' },
+    normal: { stage: '面', left: 'のこり', moves: 'つかった手数', clear: 'クリア！', next: 'タップで次へ', streak: 'れんぞく' },
+    dopa: { stage: 'めん', left: 'のこり', clear: 'クリア！', next: 'タップで つぎへ', streak: 'れんぞく' },
   };
   function words() { return WORDS[view.mode]; }
 
@@ -181,7 +173,7 @@
     var w = words();
     dom.head.textContent = '';
     dom.head.appendChild(stat(null, view.stage + '/' + view.stages + w.stage, 'stat-stage'));
-    dom.head.appendChild(stat(w.left, String(view.blocksLeft + ghosts), 'stat-left'));
+    dom.head.appendChild(stat(w.left, String(view.blocksLeft), 'stat-left'));
     if (w.moves) dom.head.appendChild(stat(w.moves, String(view.moves.used), 'stat-moves'));
     dom.left = dom.head.querySelector('.stat-left .stat-value');
     dom.moves = dom.head.querySelector('.stat-moves .stat-value');
@@ -206,7 +198,7 @@
   }
 
   function syncNumbers() {
-    dom.left.textContent = String(view.blocksLeft + ghosts);
+    dom.left.textContent = String(view.blocksLeft);
     if (dom.moves) dom.moves.textContent = String(view.moves.used);
   }
 
@@ -229,8 +221,8 @@
   }
 
   // ---- 操作をエンジンに渡す ----
-  // from：離したときに見せていた位置（マスの小数。引いたブロックだけ）
-  function commit(action, from) {
+  // hand：引いた手のようす { from: 見えていた位置, trail: まだ通っていない角, speed: 指の速さ }（引いたブロックだけ）
+  function commit(action, hand) {
     var r = Dopa.engine.apply(state, action);
     var first = r.events[0];
     if (first.type === 'rejected') return false;
@@ -238,17 +230,17 @@
       showBlocked(first);
       return true;
     }
-    hurry();
+    if (beat) fire(beat); // 音の順が入れ替わらないように、前の合図を先に済ませる
     clearBlocked();
     setState(r.state);
-    perform(r.events, from);
+    perform(r.events, hand || { from: null, trail: [], speed: 0 });
     syncNumbers();
     syncItems();
     regrab();
     return true;
   }
 
-  // 出ていくブロックを、盤から見送り中に移す。盤に残すのは view にあるものだけ
+  // 出ていく・壊れるブロックを、盤から見送り中に移す。盤に残すのは view にあるものだけ
   function sendOff(id) {
     var node = nodes[id];
     delete nodes[id];
@@ -262,124 +254,114 @@
   function gone(node) {
     if (node.parentNode) node.parentNode.removeChild(node);
     ghosts--;
-    dom.left.textContent = String(view.blocksLeft + ghosts);
   }
 
-  // イベントを、時刻表に並べる
-  function perform(events, from) {
-    var T = ui.timing();
+  // イベントを見せる
+  function perform(events, hand) {
+    var of = function (type) { return events.filter(function (e) { return e.type === type; }); };
+    var moved = of('blockMoved')[0];
+    var out = of('blockOut')[0];
+    var used = of('itemUsed')[0];
     var time = 0;
-    var outs = events.filter(function (e) { return e.type === 'blockOut'; });
-    var broken = events.filter(function (e) { return e.type === 'blockBroken'; });
-    var used = events.filter(function (e) { return e.type === 'itemUsed'; })[0];
-    var chain = events.filter(function (e) { return e.type === 'chainEnded'; })[0];
-    var moved = events.filter(function (e) { return e.type === 'blockMoved'; })[0];
-    var leaving = {};
-    outs.concat(broken).forEach(function (e) { leaving[e.id] = sendOff(e.id); });
-
-    if (moved) {
-      var node = leaving[moved.id] || nodes[moved.id];
-      var end = moved.path[moved.path.length - 1];
-      if (moved.by === 'tap') time = run(node, moved.path, from, T);
-      else if (leaving[moved.id]) node.dopaFrom = from ? { x: from.x - end.x, y: from.y - end.y } : null;
-      else land(node, from, view.board.blocks.filter(function (b) { return b.id === moved.id; })[0]);
-    }
-
-    if (used) {
-      time += T.fuse[used.item];
-      charge(used, broken.map(function (e) { return leaving[e.id]; }), T);
-      at(time, function () { blast(used, broken, leaving); });
-      time += T.afterBlast;
-    }
-
-    if (outs.length) {
-      var times = ui.chainTimes(outs, T);
-      outs.forEach(function (e, i) {
-        at(time + times[i], function () { launch(e, leaving[e.id], chain); });
-      });
-      // つれだしの仲間が、いっしょに行くことを見せる
-      outs.forEach(function (e) {
-        if (e.cause === 'carried' && e.wave === 1) animate(leaving[e.id], [{ transform: 'scale(1)' }, { transform: 'scale(1.08)' }, { transform: 'scale(1)' }], { duration: T.wiggle / 2 });
-      });
-      time += times[times.length - 1] + (outs[outs.length - 1].last ? T.lastOut : T.out);
-    }
-    if (outs.length || broken.length) armHint();
-    if (view.phase === 'clear') at(time + T.clearWait, showClear);
-  }
-
-  // タップで走る。かかる時間を返す
-  function run(node, path, from, T) {
-    var start = path[0];
-    var frames = path.map(function (p) { return shift(p.x - start.x, p.y - start.y); });
-    if (from) frames[0] = shift(from.x - start.x, from.y - start.y);
-    var ms = Math.min(T.runMax, (path.length - 1) * T.runCell);
-    if (ms) animate(node, frames, { duration: ms, easing: 'ease-in', fill: 'forwards' });
-    else if (from) node.dopaFrom = { x: from.x - start.x, y: from.y - start.y };
-    return ms;
+    if (out) time = launch(out, moved, hand);
+    else if (moved) land(moved, hand);
+    if (used) time = strike(used, of('blockBroken'));
+    if (out || used) armHint();
+    syncStreak(out);
+    if (view.phase === 'clear') clearing = at(time + ui.timing().clearWait, showClear);
   }
 
   // マスに吸い付く
-  function land(node, from, block) {
+  function land(moved, hand) {
+    var node = nodes[moved.id];
+    var block = view.board.blocks.filter(function (b) { return b.id === moved.id; })[0];
     markPlace(node, block);
     node.style.transform = '';
-    var T = ui.timing();
-    var off = from ? shift(from.x - block.x, from.y - block.y) : shift(0, 0);
-    animate(node, [Object.assign({ easing: 'cubic-bezier(.2,.8,.4,1)' }, off), Object.assign({ offset: 0.55 }, shift(0, 0, 'scale(1.05,.95)')), shift(0, 0)], { duration: T.settle });
+    var off = hand.from ? shift(hand.from.x - block.x, hand.from.y - block.y) : shift(0, 0);
+    animate(node, [Object.assign({ easing: 'cubic-bezier(.2,.8,.4,1)' }, off), Object.assign({ offset: 0.55 }, shift(0, 0, 'scale(1.04,.96)')), shift(0, 0)], { duration: ui.timing().settle });
     ui.sound.play('land');
   }
 
-  // 1個が出口に吸い込まれて砕ける
-  function launch(e, node, chain) {
+  // 出口を抜ける。いま見えている位置から、指の（タップなら走った）勢いのまままっすぐ外へ出て、盤の外で砕ける。
+  // 砕けるまでの時間を返す
+  var OUTWARD = { top: [0, -1], bottom: [0, 1], left: [-1, 0], right: [1, 0] };
+  function launch(e, moved, hand) {
     var T = ui.timing();
-    var from = node.dopaFrom || { x: 0, y: 0 };
-    var exit = view.board.exits.filter(function (k) { return k.color === e.color; })[0];
-    var g = exitCells(exit, view.board);
-    var c = { x: e.x + e.w / 2, y: e.y + e.h / 2 };
-    var goal = { x: g.x + g.w / 2, y: g.y + g.h / 2 };
-    // まっすぐ出るものは、いまの列（行）のまま出る。つれだしは、出口のまん中に吸い込まれる
-    if (e.out) {
-      if (g.h) goal.y = c.y;
-      else goal.x = c.x;
+    var node = sendOff(e.id);
+    var way = OUTWARD[e.side];
+    var tapped = moved.by === 'tap';
+    var spots = tapped ? moved.path.slice() : hand.trail.slice(); // 出口の前まで
+    if (hand.from) {
+      if (tapped) spots[0] = hand.from;
+      else spots.unshift(hand.from);
     }
+    if (!spots.length) spots.push(e);
+    // 出口の列（行）から少しずれていたら、進みながら合わせる
+    var last = spots[spots.length - 1];
+    var ahead = Math.max(0, (last.x - e.x) * way[0] + (last.y - e.y) * way[1]);
+    if (Math.abs(way[0] ? last.y - e.y : last.x - e.x) > 0.01) {
+      ahead += 0.15;
+      spots.push({ x: e.x + way[0] * ahead, y: e.y + way[1] * ahead });
+    }
+    spots.push(e.out);
+    var length = [0];
+    for (var i = 1; i < spots.length; i++) length.push(length[i - 1] + far(spots[i - 1], spots[i]));
+    var total = length[length.length - 1];
+    var inside = total - far(e, e.out); // 出口に着くまで
+
+    var ms = tapped
+      ? Math.max(T.outMin, Math.min(T.runMax, total * T.runCell))
+      : Math.max(T.outMin, Math.min(T.outMax, (total / Math.max(FEEL.flyMin, Math.min(FEEL.flyMax, hand.speed))) * 1000));
+    if (e.last) ms = T.lastOut;
     stopAnim(node);
     markPlace(node, e);
     node.style.transform = '';
     node.classList.add('leaving');
-    var ms = e.last ? T.lastOut : T.out;
-    var wide = g.h ? 'scale(.5,.3)' : 'scale(.3,.5)';
-    animate(node, [
-      Object.assign({ easing: e.last ? 'cubic-bezier(.7,0,.8,.4)' : 'cubic-bezier(.5,0,.9,.6)' }, shift(from.x, from.y, e.last ? 'scale(1.12)' : '')),
-      shift(goal.x - c.x, goal.y - c.y, wide),
-    ], { duration: ms, fill: 'forwards' });
+    var stretch = way[0] ? 'scale(1.06,.96)' : 'scale(.96,1.06)';
+    animate(node, spots.map(function (p, k) {
+      return Object.assign({ offset: length[k] / total }, shift(p.x - e.x, p.y - e.y, k ? stretch : 'scale(1.03)'));
+    }), { duration: ms, easing: e.last ? 'cubic-bezier(.75,0,.9,.55)' : tapped ? 'cubic-bezier(.45,0,.85,.7)' : 'linear', fill: 'forwards' });
+
+    // 出た合図（音・出口・祝い）。引いて押し出したときは、その場で鳴る
+    beat = at(tapped ? (ms * inside) / total : 0, function () {
+      beat = null;
+      ui.sound.play('pop', { n: e.n, last: e.last, size: e.w * e.h });
+      bump(e);
+      if (e.big) cheer();
+    });
+    if (!tapped) fire(beat);
     at(ms, function () {
       gone(node);
-      ui.sound.play('pop', { n: e.n, last: e.last });
-      burst(goal, e.color, e.last ? 3 : 1, e.side);
-      bump(e.color);
-      if (chain.big && e.n === chain.chain) celebrate(e.n);
-      else if (chain.big && e.n >= Dopa.config.rules.bigChain) showCombo(e.n);
+      var edge = way[0] ? { x: way[0] < 0 ? -0.35 : view.board.w + 0.35, y: e.y, w: 0, h: e.h } : { x: e.x, y: way[1] < 0 ? -0.35 : view.board.h + 0.35, w: e.w, h: 0 };
+      burst(dom.fx, edge, { color: e.color, count: T.bits + e.w * e.h * 2, power: e.last ? 1.7 : 1, way: way });
     });
+    return ms;
   }
 
-  function bump(color) {
-    var node = dom.inner.querySelector('[data-exit="' + color + '"]');
-    animate(node, [{ transform: 'scale(1)' }, { transform: 'scale(1.16)' }, { transform: 'scale(1)' }], { duration: 140 });
-  }
-
-  // かけらが飛ぶ。side があれば、その外へ向かって飛ぶ
-  var OUTWARD = { top: [0, -1], bottom: [0, 1], left: [-1, 0], right: [1, 0] };
-  function burst(c, color, power, side) {
+  // ブロックが抜けた出口がはねて、火花が散る
+  function bump(e) {
     var T = ui.timing();
-    if (still || dom.fx.childNodes.length > 90) return;
-    var way = OUTWARD[side] || [0, 0];
-    for (var i = 0; i < T.bits * power; i++) {
+    var way = OUTWARD[e.side];
+    animate(dom.inner.querySelector('[data-exit="' + e.color + '"]'), [{ transform: 'scale(1)' }, { transform: 'scale(1.18)', filter: 'brightness(1.35)', offset: 0.35 }, { transform: 'scale(1)' }], { duration: T.bump });
+    var gate = way[0] ? { x: way[0] < 0 ? 0 : view.board.w, y: e.y, w: 0, h: e.h } : { x: e.x, y: way[1] < 0 ? 0 : view.board.h, w: e.w, h: 0 };
+    burst(dom.fx, gate, { color: e.color, count: Math.ceil(T.bits / 2), power: 0.7, way: way });
+  }
+
+  // かけらが飛ぶ。from：飛び始める範囲（マス）。way があれば、その外へ向かう
+  function burst(box, from, o) {
+    var T = ui.timing();
+    if (still || !T.burst || box.childNodes.length > 110) return;
+    var way = o.way || [0, 0];
+    for (var i = 0; i < o.count; i++) {
       var size = 0.14 + Math.random() * 0.2;
       var turn = Math.random() * Math.PI * 2;
-      var far = (0.5 + Math.random() * 1.1) * (power > 1 ? 1.7 : 1);
-      var dx = Math.cos(turn) * far + way[0] * 0.5;
-      var dy = Math.sin(turn) * far + way[1] * 0.5;
-      var bit = place(el('span', { class: 'bit', 'data-color': color }), { x: c.x - size / 2, y: c.y - size / 2, w: size, h: size });
-      dom.fx.appendChild(bit);
+      var reach = (0.5 + Math.random() * 1.1) * o.power;
+      var push = Math.random() * o.power;
+      // 横の出口の外は画面の端が近いので、上下に広がるほうを大きくする
+      var dx = Math.cos(turn) * reach * (way[0] ? 0.5 : 1) + way[0] * push * 0.3;
+      var dy = Math.sin(turn) * reach + way[1] * push;
+      var bit = place(el('span', { class: 'bit', 'data-color': o.color }), { x: from.x + Math.random() * from.w - size / 2, y: from.y + Math.random() * from.h - size / 2, w: size, h: size });
+      box.appendChild(bit);
       animate(bit, [
         Object.assign({ opacity: 1, easing: 'cubic-bezier(.1,.7,.4,1)' }, shift(0, 0, 'rotate(0deg)')),
         Object.assign({ opacity: 1, offset: 0.6, easing: 'ease-in' }, shift(dx, dy, 'rotate(160deg)')),
@@ -389,11 +371,12 @@
     }
   }
   function dropLater(node, ms) {
-    at(ms, function () { if (node.parentNode) node.parentNode.removeChild(node); }, true);
+    at(ms, function () { if (node.parentNode) node.parentNode.removeChild(node); });
   }
 
-  // アイテム：ためて、破裂する
-  function charge(used, targets, T) {
+  // アイテム：ためて、破裂する。面の最後の1個は、一瞬ふくらんでからはじける。全部壊れるまでの時間を返す
+  function strike(used, broken) {
+    var T = ui.timing();
     var ms = T.fuse[used.item];
     var node = place(el('span', { class: 'tool tool-' + used.item }, [kit.icon(used.item)]), { x: used.x, y: used.y, w: 1, h: 1 });
     dom.fx.appendChild(node);
@@ -403,67 +386,89 @@
       animate(node, [{ transform: 'scale(.6)' }, { transform: 'scale(1.5)', offset: 0.7 }, { transform: 'scale(1.2)' }], { duration: ms, fill: 'forwards' });
     }
     dropLater(node, ms);
+    var targets = broken.map(function (e) { return sendOff(e.id); });
     targets.forEach(function (t) {
+      t.classList.add('leaving');
       animate(t, [{ transform: 'scale(1)' }, { transform: 'scale(.86)' }], { duration: ms, easing: 'ease-out', fill: 'forwards' });
     });
     ui.sound.play('charge', { ms: ms });
-  }
-
-  function blast(used, broken, leaving) {
-    ui.sound.play(used.item);
-    if (used.item === 'bomb') {
-      var ring = place(el('span', { class: 'ring' }), { x: used.x, y: used.y, w: 1, h: 1 });
-      dom.fx.appendChild(ring);
-      animate(ring, [{ transform: 'scale(.6)', opacity: 0.9 }, { transform: 'scale(4.2)', opacity: 0 }], { duration: 320, easing: 'ease-out', fill: 'forwards' });
-      dropLater(ring, 320);
-      shake();
-    }
-    broken.forEach(function (e) {
-      gone(leaving[e.id]);
-      burst({ x: e.x + e.w / 2, y: e.y + e.h / 2 }, e.color, e.w * e.h > 1 || e.last ? 2 : 1, null);
+    at(ms, function () {
+      ui.sound.play(used.item);
+      if (used.item === 'bomb') blastRing(used);
+      broken.forEach(function (e, i) {
+        if (!e.last) {
+          crack(e, targets[i], 1);
+          return;
+        }
+        animate(targets[i], [{ transform: 'scale(.86)' }, { transform: 'scale(1.25)' }], { duration: T.lastBreak, easing: 'cubic-bezier(.2,.7,.5,1)', fill: 'forwards' });
+        at(T.lastBreak, function () { crack(e, targets[i], 1.7); });
+      });
     });
+    return ms + (broken.some(function (e) { return e.last; }) ? T.lastBreak : 0);
   }
 
+  function crack(e, node, power) {
+    gone(node);
+    burst(dom.fx, e, { color: e.color, count: ui.timing().bits + e.w * e.h * 2, power: power });
+  }
+
+  function blastRing(used) {
+    var ms = ui.timing().ring;
+    if (!ms) return;
+    var ring = place(el('span', { class: 'ring' }), { x: used.x, y: used.y, w: 1, h: 1 });
+    dom.fx.appendChild(ring);
+    animate(ring, [{ transform: 'scale(.6)', opacity: 0.9 }, { transform: 'scale(4.2)', opacity: 0 }], { duration: ms, easing: 'ease-out', fill: 'forwards' });
+    dropLater(ring, ms);
+    shake();
+  }
+
+  // 数字と盤をいっしょに揺らす（盤だけを揺らすと、数字に重なる）
   function shake() {
     var T = ui.timing();
     var p = T.shakePx;
     if (!p) return;
-    animate(dom.board, [0, p, -p, p * 0.6, -p * 0.4, 0].map(function (x, i) { return { transform: 'translate(' + x + 'px,' + (i % 2 ? -x / 2 : x / 2) + 'px)' }; }), { duration: T.shake });
+    animate(dom.stage, [0, p, -p, p * 0.6, -p * 0.4, 0].map(function (x, i) { return { transform: 'translate(' + x + 'px,' + (i % 2 ? -x / 2 : x / 2) + 'px)' }; }), { duration: T.shake });
   }
 
-  // 「○れんさ」。盤の上に重ねるが、指は通す
-  function showCombo(n) {
-    if (!dom.combo || !dom.combo.parentNode) {
-      dom.combo = el('div', { class: 'combo', 'aria-hidden': 'true' }, [el('b', {}), el('span', { text: words().combo })]);
-      dom.stage.appendChild(dom.combo);
+  // ---- 「○ れんぞく」 ----
+  // 数は view.streak.now をそのまま出す。out：いま出た blockOut（なければ、数字ははねない）
+  function syncStreak(out) {
+    var T = ui.timing();
+    var n = view.streak.now;
+    var box = dom.streak.querySelector('[data-streak]');
+    if (n < 2) {
+      if (!box) return;
+      // 途切れた。静かに薄れる
+      box.removeAttribute('data-streak');
+      animate(box, [{ opacity: 1 }, { opacity: 0 }], { duration: T.fade, easing: 'ease-out', fill: 'forwards' });
+      dropLater(box, T.fade);
+      return;
     }
-    dom.combo.firstChild.textContent = String(n);
-    dom.combo.classList.remove('done');
-    cancelJob(dom.comboOff);
-    var box = dom.combo;
-    dom.comboOff = at(ui.timing().combo, function () { if (box.parentNode) box.parentNode.removeChild(box); }, true);
-    animate(box, [{ transform: 'scale(1.25)' }, { transform: 'scale(1)' }], { duration: 110, easing: 'ease-out' });
+    if (!box) {
+      dom.streak.textContent = '';
+      box = el('div', { class: 'streak', 'aria-hidden': 'true' }, [el('b', {}), el('span', { 'data-nowrap': true, text: words().streak })]);
+      dom.streak.appendChild(box);
+    }
+    box.setAttribute('data-streak', n);
+    box.firstChild.textContent = String(n);
+    if (!out) return;
+    box.classList.toggle('big', out.big);
+    if (!out.big) animate(box, [{ transform: 'scale(1.2)' }, { transform: 'scale(1)' }], { duration: T.tick, easing: 'ease-out' });
   }
 
-  function celebrate(n) {
-    showCombo(n);
-    dom.combo.classList.add('done');
-    animate(dom.combo, [{ transform: 'scale(.9)' }, { transform: 'scale(1.35)', offset: 0.35 }, { transform: 'scale(1)' }], { duration: 280, easing: 'ease-out' });
-    shake();
+  // 5の倍数の祝い。操作は止めない
+  function cheer() {
+    var T = ui.timing();
+    var box = dom.streak.querySelector('[data-streak]');
     ui.sound.play('big');
+    if (!box) return;
+    animate(box, [{ transform: 'scale(.8)' }, { transform: 'scale(1.45)', offset: 0.3, easing: 'ease-out' }, { transform: 'scale(1.3)', offset: 0.6, easing: 'ease-in' }, { transform: 'scale(1)' }], { duration: T.cheer });
+    shake();
+    var row = { x: dom.streak.clientWidth / fit.cell / 2 - 1.2, y: 0.3, w: 2.4, h: 0.2 };
+    Dopa.config.colors.forEach(function (c) { burst(dom.streak, row, { color: c.key, count: T.bits, power: 1.6, way: [0, -1] }); });
   }
 
   // ---- 出られないとき ----
-  // 押したブロックの塊。くっつき方の規則は Dopa.board にしかないので、同じ色だけを残した盤で押してみて、
-  // いっしょに出る仲間（1段めに出るもの）を読む。読めなければ、押したブロックだけ
-  function clumpOf(id) {
-    var b = view.board;
-    var color = b.blocks.filter(function (k) { return k.id === id; })[0].color;
-    var r = Dopa.board.tap({ w: b.w, h: b.h, exits: b.exits, blocks: b.blocks.filter(function (k) { return k.color === color; }) }, id);
-    if (!r.steps) return [id];
-    return r.steps.filter(function (s) { return s.type === 'blockOut' && s.wave === 1; }).map(function (s) { return s.id; });
-  }
-
   function wiggle(node) {
     animate(node, [0, 7, -7, 5, -3, 0].map(function (p) { return { transform: 'translateX(' + p + '%)' }; }), { duration: ui.timing().wiggle });
   }
@@ -478,15 +483,18 @@
     });
   }
 
+  // 押したブロックだけが揺れて、ふちが付く。じゃまなブロックが光る
   function showBlocked(e) {
-    clearBlocked();
-    clumpOf(e.id).forEach(function (id) {
-      nodes[id].classList.add('pressed');
-      wiggle(nodes[id]);
-    });
+    refuse(e.id, ui.timing().blocked);
     e.blockers.forEach(function (id) { nodes[id].setAttribute('data-blocker', ''); });
+  }
+
+  function refuse(id, ms) {
+    clearBlocked();
+    nodes[id].classList.add('pressed');
+    wiggle(nodes[id]);
     ui.sound.play('no');
-    blockedOff = setTimeout(still ? function () {} : clearBlocked, ui.timing().blocked);
+    blockedOff = setTimeout(still ? function () {} : clearBlocked, ms);
   }
 
   // ---- 面の終わり ----
@@ -498,15 +506,19 @@
       el('span', { 'data-nowrap': true, text: w.next }),
     ]);
     dom.stage.appendChild(banner);
-    animate(banner, [{ transform: 'scale(.6)', opacity: 0 }, { transform: 'scale(1.08)', opacity: 1, offset: 0.7 }, { transform: 'scale(1)', opacity: 1 }], { duration: 220 });
-    at(ui.timing().clearHold, goNext, true);
+    animate(banner, [{ transform: 'scale(.6)', opacity: 0 }, { transform: 'scale(1.08)', opacity: 1, offset: 0.7 }, { transform: 'scale(1)', opacity: 1 }], { duration: ui.timing().banner });
+    at(ui.timing().clearHold, goNext);
   }
 
   function goNext() {
     if (view.phase !== 'clear') return;
     clearJobs();
+    beat = null;
+    clearing = null;
+    ghosts = 0;
     dropPointers();
     held = null;
+    dom.streak.querySelectorAll('.bit, .streak:not([data-streak])').forEach(function (n) { dom.streak.removeChild(n); });
     setState(Dopa.engine.apply(state, { type: 'next' }).state);
     if (view.phase === 'result') {
       ui.show('result');
@@ -552,12 +564,10 @@
     if (held) ui.sound.play('pick');
   }
 
-  // ねらい。壊れるブロックは Dopa.board.targets に聞く
+  // ねらい。当たる範囲も、壊れるブロックも Dopa.board に聞く
   function showAim(c) {
-    var size = Dopa.config.items.filter(function (i) { return i.key === held; })[0].size || 1;
-    var side = (size - 1) / 2;
     hideAim();
-    place(dom.aim, { x: c.x - side, y: c.y - side, w: size, h: size });
+    place(dom.aim, Dopa.board.area(view.board, held, c));
     dom.aim.classList.add('on');
     Dopa.board.targets(view.board, held, c).forEach(function (id) { nodes[id].classList.add('target'); });
   }
@@ -579,87 +589,117 @@
   }
 
   // ---- 引く ----
-  // 考え方：動ける行き先（reach）のマスの上だけを、小数の位置で滑る。
-  // となり合う2マスが両方行けるなら、その間も行ける。4マスとも行けるなら、その四角の中も行ける。
-  // だから、ほかのブロックに重なることがない。
-  function openAt(d, x, y) {
-    var xs = [Math.floor(x), Math.ceil(x)];
-    var ys = [Math.floor(y), Math.ceil(y)];
-    return xs.every(function (cx) { return ys.every(function (cy) { return d.cells[cx + ',' + cy]; }); });
-  }
-
-  // d.pos から (tx, ty) へ、壁に沿って滑る。通った角を d.trail に足す
-  function slide(d, tx, ty) {
-    var p = d.pos;
-    var put = function (x, y) { p.x = x; p.y = y; d.trail.push({ x: x, y: y }); };
-    for (var i = 0; i < 60; i++) {
-      var rx = tx - p.x;
-      var ry = ty - p.y;
-      var order = Math.abs(rx) >= Math.abs(ry) ? ['x', 'y'] : ['y', 'x'];
-      var ok = false;
-      for (var k = 0; k < 2 && !ok; k++) ok = glide(order[k], rx, ry);
-      if (!ok) return;
-    }
-    function glide(axis, rx, ry) {
-      var rem = axis === 'x' ? rx : ry;
-      if (Math.abs(rem) < 1e-6) return false;
-      var a = axis === 'x' ? p.x : p.y; // 進む向き
-      var b = axis === 'x' ? p.y : p.x; // 横の向き
-      var want = axis === 'x' ? ty : tx;
-      var edge = rem > 0 ? Math.floor(a) + 1 : Math.ceil(a) - 1; // 次のマスの境
-      var to = rem > 0 ? Math.min(a + rem, edge) : Math.max(a + rem, edge);
-      var mid = (a + edge) / 2;
-      var open = function (v) { return axis === 'x' ? openAt(d, mid, v) : openAt(d, v, mid); };
-      if (open(b)) {
-        if (axis === 'x') put(to, b);
-        else put(b, to);
-        return true;
-      }
-      // 細い道の入口で少しずれているだけなら、道に合わせてやる
-      if (Math.abs(rem) > 0.12 && b !== Math.floor(b)) {
-        var lanes = [Math.round(b), Math.round(b) === Math.floor(b) ? Math.ceil(b) : Math.floor(b)];
-        for (var j = 0; j < 2; j++) {
-          if (Math.abs(want - lanes[j]) <= FEEL.corner && open(lanes[j])) {
-            if (axis === 'x') put(a, lanes[j]);
-            else put(lanes[j], a);
-            return true;
-          }
-        }
-      }
-      return false;
-    }
+  // 考え方：ブロックが居てよいのは、動ける行き先（Dopa.board.reach）のマスと、となり合うマスの「あいだ」。
+  // となり合う2マスが両方行けるならその間、4マスとも行けるならその四角の中も、小数の位置で動ける。
+  // ブロックは、そのうち指にいちばん近いところに居る。だから、空いているところでは指にぴったり付き、壁では沿って滑り、
+  // 角では引っかからず、ほかのブロックに重ならない
+  var TINY = 1e-6;
+  function openAt(d, p) {
+    var xs = [Math.floor(p.x + TINY), Math.ceil(p.x - TINY)];
+    var ys = [Math.floor(p.y + TINY), Math.ceil(p.y - TINY)];
+    return xs.every(function (x) { return ys.every(function (y) { return d.cells[x + ',' + y]; }); });
   }
 
   function far(a, b) { return Math.sqrt((a.x - b.x) * (a.x - b.x) + (a.y - b.y) * (a.y - b.y)); }
 
-  // 指の位置に合わせる（e は指。つかんだ所とのずれは保つ）
+  // a から b へ、まっすぐ動けるか
+  function straight(d, a, b) {
+    var n = Math.ceil(far(a, b) / 0.06);
+    for (var i = 1; i <= n; i++) if (!openAt(d, { x: a.x + ((b.x - a.x) * i) / n, y: a.y + ((b.y - a.y) * i) / n })) return false;
+    return true;
+  }
+
+  // a から b への道（a は入れない）。まっすぐ動けなければ、マスの道順を Dopa.board.path に聞く
+  function route(d, a, b) {
+    if (straight(d, a, b)) return [b];
+    var corner = function (p) { return { x: Math.round(p.x), y: Math.round(p.y) }; };
+    var way = Dopa.board.path(view.board, d.id, corner(b), corner(a)) || [];
+    while (way.length > 1 && straight(d, a, way[1])) way.shift();
+    while (way.length > 1 && straight(d, way[way.length - 2], b)) way.pop();
+    return way.concat([b]);
+  }
+
+  function lengthOf(from, way) {
+    var sum = 0;
+    way.forEach(function (p) { sum += far(from, p); from = p; });
+    return sum;
+  }
+
+  // goal にいちばん近い、居てよいところ。遠回りになるところは、その分だけ遠いと数える
+  function nearest(d, goal) {
+    var best = null;
+    d.parts
+      .map(function (r) {
+        var p = { x: Math.max(r.x, Math.min(r.x + r.w, goal.x)), y: Math.max(r.y, Math.min(r.y + r.h, goal.y)) };
+        return { at: p, off: far(p, goal) };
+      })
+      .sort(function (a, b) { return a.off - b.off; })
+      .some(function (c) {
+        if (best && c.off >= best.cost) return true;
+        var way = route(d, d.pos, c.at);
+        var cost = c.off + FEEL.detour * (lengthOf(d.pos, way) - far(d.pos, c.at));
+        if (!best || cost < best.cost - TINY) best = { at: c.at, way: way, cost: cost };
+        return false;
+      });
+    return best;
+  }
+
+  // 指の位置に合わせる（つかんだ所とのずれは保つ）
   function follow(d, e) {
-    var raw = { x: d.block.x + (e.clientX - d.sx) / fit.cell, y: d.block.y + (e.clientY - d.sy) / fit.cell };
-    var goal = {
-      x: Math.max(0, Math.min(view.board.w - d.block.w, raw.x)),
-      y: Math.max(0, Math.min(view.board.h - d.block.h, raw.y)),
-    };
-    d.raw = raw;
-    slide(d, goal.x, goal.y);
-    // 引っかかって指から離れたとき、指の下のマスへ回り道があれば、そこを通って追いつく
-    if (far(d.pos, goal) > FEEL.turn) {
-      var best = null;
-      d.reach.forEach(function (r) { if (!best || far(r, goal) < far(best, goal)) best = r; });
-      if (far(best, goal) < 0.6 && far(best, goal) < far(d.pos, goal) - 0.4) {
-        var here = { x: Math.round(d.pos.x), y: Math.round(d.pos.y) };
-        (Dopa.board.path(view.board, d.id, best, here) || []).forEach(function (p) { d.trail.push({ x: p.x, y: p.y }); });
-        d.pos = { x: best.x, y: best.y };
-        slide(d, goal.x, goal.y);
-      }
-    }
-    var cell = snap(d);
+    var now = performance.now();
+    d.raw = { x: d.block.x + (e.clientX - d.sx) / fit.cell, y: d.block.y + (e.clientY - d.sy) / fit.cell };
+    d.far = Math.max(d.far, far(d.raw, d.block));
+    d.log.push({ x: d.raw.x, y: d.raw.y, t: now });
+    while (d.log.length > 2 && now - d.log[1].t > FEEL.recall) d.log.shift();
+
+    var to = nearest(d, {
+      x: Math.max(0, Math.min(view.board.w - d.block.w, d.raw.x)),
+      y: Math.max(0, Math.min(view.board.h - d.block.h, d.raw.y)),
+    });
+    d.pos = to.at;
+    if (!d.trail.length && to.way.length === 1) d.shown = to.at; // まっすぐ動ける：遅れずに付いていく
+    else d.trail = straight(d, d.shown, to.at) ? [to.at] : d.trail.concat(to.way);
+
+    d.press = pressing(d);
+    var cell = d.press ? d.press.cell : snap(d);
     if (cell.x !== d.cell.x || cell.y !== d.cell.y) {
       d.cell = cell;
       ui.sound.play('slide');
       if (cell.x !== d.block.x || cell.y !== d.block.y) d.left = true;
       showLanding(d);
     }
-    chase(d);
+    chase(d, now);
+  }
+
+  // 出口の前で、外へ押しているか。{ cell: 出口の前のマス, side, over: 押した長さ } か null
+  function pressing(d) {
+    var best = null;
+    [Math.floor(d.pos.x), Math.ceil(d.pos.x)].forEach(function (x) {
+      [Math.floor(d.pos.y), Math.ceil(d.pos.y)].forEach(function (y) {
+        var cell = d.cells[x + ',' + y];
+        if (!cell || !cell.exit) return;
+        var side = Dopa.board.exitFrom(view.board, d.id, cell).side;
+        var way = OUTWARD[side];
+        var over = (d.raw.x - x) * way[0] + (d.raw.y - y) * way[1];
+        var off = far(d.pos, cell);
+        if (over > 0 && off <= FEEL.corner && (!best || off < best.off)) best = { cell: { x: x, y: y }, side: side, over: over, off: off };
+      });
+    });
+    return best;
+  }
+
+  // 指の速さ（マス/秒）
+  function speedOf(d) {
+    var a = d.log[0];
+    var b = d.log[d.log.length - 1];
+    return far(a, b) / (Math.max(8, b.t - a.t) / 1000);
+  }
+
+  // 引き終わり：見せているマスで、エンジンに渡す
+  function finish(d) {
+    delete pointers[d.pid];
+    release();
+    if (!commit({ type: 'move', id: d.id, to: d.cell }, { from: d.seen, trail: d.trail, speed: speedOf(d) })) putBack(d);
   }
 
   // 離したら入るマス。始めのマスから見て、次のマスに FEEL.snap だけ入っていれば次のマス
@@ -673,70 +713,64 @@
   }
 
   function showLanding(d) {
-    var home = d.cell.x === d.block.x && d.cell.y === d.block.y;
     place(dom.landing, { x: d.cell.x, y: d.cell.y, w: d.block.w, h: d.block.h });
-    dom.landing.classList.toggle('on', !home);
-    var exit = !home && d.cells[d.cell.x + ',' + d.cell.y].exit;
+    dom.landing.classList.toggle('on', d.cell.x !== d.block.x || d.cell.y !== d.block.y);
+    var exit = d.cells[d.cell.x + ',' + d.cell.y].exit;
     dom.inner.querySelectorAll('[data-exit]').forEach(function (g) {
-      g.classList.toggle('lit', Boolean(exit) && g.getAttribute('data-exit') === d.block.color);
+      g.classList.toggle('lit', exit && g.getAttribute('data-exit') === d.block.color);
     });
   }
 
-  // 見せている位置（d.shown）を、通り道に沿って追いつかせる。ふつうの速さの引きなら、その場で追いつく
-  function chase(d) {
-    var now = performance.now();
-    var length = 0;
-    var prev = d.shown;
-    d.trail.forEach(function (p) { length += far(prev, p); prev = p; });
-    var budget = Math.max(FEEL.speed, length * 14) * Math.min(0.034, Math.max(0.012, (now - d.time) / 1000));
+  // 角を回り込むあいだだけ、見せている位置（d.shown）を通り道に沿って追いつかせる
+  function chase(d, now) {
+    var length = lengthOf(d.shown, d.trail);
+    var budget = Math.max(FEEL.speed, length * 25) * Math.min(0.034, Math.max(0.012, (now - d.time) / 1000));
     d.time = now;
     while (d.trail.length && budget > 0) {
       var next = d.trail[0];
       var gap = far(d.shown, next);
       if (gap <= budget) {
-        d.shown = { x: next.x, y: next.y };
+        d.shown = next;
         d.trail.shift();
-        budget -= gap;
-      } else {
-        d.shown = { x: d.shown.x + ((next.x - d.shown.x) * budget) / gap, y: d.shown.y + ((next.y - d.shown.y) * budget) / gap };
-        budget = 0;
-      }
+      } else d.shown = { x: d.shown.x + ((next.x - d.shown.x) * budget) / gap, y: d.shown.y + ((next.y - d.shown.y) * budget) / gap };
+      budget -= gap;
     }
     draw(d);
     if (d.trail.length && !d.frame) {
       d.frame = requestAnimationFrame(function () {
         d.frame = 0;
-        if (drag === d) chase(d);
+        if (drag === d) chase(d, performance.now());
       });
     }
   }
 
   function draw(d) {
-    var x = d.shown.x;
-    var y = d.shown.y;
-    // 出口の前では、出口の外へ少しはみ出せる（離すまでは出ない）
-    var way = !d.trail.length && Dopa.board.exitFrom(view.board, d.id, d.cell);
-    if (way) {
-      var over = function (v) { return Math.min(FEEL.overhang, Math.max(0, v) * 0.7); };
-      if (way.side === 'left' && x === 0) x -= over(-d.raw.x);
-      if (way.side === 'top' && y === 0) y -= over(-d.raw.y);
-      if (way.side === 'right' && x === view.board.w - d.block.w) x += over(d.raw.x - x);
-      if (way.side === 'bottom' && y === view.board.h - d.block.h) y += over(d.raw.y - y);
+    var p = d.shown;
+    // 出口へ押しているあいだは、指に付いたまま外へはみ出し、出口の列（行）に合っていく
+    if (d.press && !d.trail.length) {
+      var way = OUTWARD[d.press.side];
+      var over = Math.min(FEEL.push, d.press.over);
+      var keep = 1 - over / FEEL.push;
+      p = { x: d.press.cell.x + (p.x - d.press.cell.x) * keep + way[0] * over, y: d.press.cell.y + (p.y - d.press.cell.y) * keep + way[1] * over };
     }
-    d.seen = { x: x, y: y };
-    d.node.style.transform = shift(x - d.block.x, y - d.block.y, 'scale(1.03)').transform;
+    d.seen = p;
+    d.node.style.transform = shift(p.x - d.block.x, p.y - d.block.y, 'scale(1.03)').transform;
   }
 
   function grab(pid, block, e) {
     var node = nodes[block.id];
     stopAnim(node);
+    var home = { x: block.x, y: block.y };
+    var now = performance.now();
+    // raw 指の位置、pos 居るところ、shown・seen 見せている位置、cell 離したら入るマス、left 始めのマスを離れたか、far 指が動いた長さ
     drag = {
       pid: pid, id: block.id, block: block, node: node, sx: e.clientX, sy: e.clientY,
-      pos: { x: block.x, y: block.y }, shown: { x: block.x, y: block.y }, seen: { x: block.x, y: block.y }, cell: { x: block.x, y: block.y },
-      raw: { x: block.x, y: block.y }, trail: [], left: false, time: performance.now(), frame: 0,
+      raw: home, pos: home, shown: home, seen: home, cell: home, press: null,
+      trail: [], left: false, far: 0, log: [{ x: home.x, y: home.y, t: now }], time: now, frame: 0,
     };
     learn(drag);
     node.classList.add('held');
+    showLanding(drag);
     draw(drag);
     ui.sound.play('grab');
   }
@@ -745,6 +779,19 @@
     d.reach = Dopa.board.reach(view.board, d.id);
     d.cells = {};
     d.reach.forEach(function (r) { d.cells[r.x + ',' + r.y] = r; });
+    // 居てよいところを、点・線・四角に分ける
+    d.parts = [];
+    d.reach.forEach(function (r) {
+      var right = Boolean(d.cells[r.x + 1 + ',' + r.y]);
+      var down = Boolean(d.cells[r.x + ',' + (r.y + 1)]);
+      var part = function (w, h) { d.parts.push({ x: r.x, y: r.y, w: w, h: h }); };
+      if (right && down && d.cells[r.x + 1 + ',' + (r.y + 1)]) part(1, 1);
+      else {
+        if (right) part(1, 0);
+        if (down) part(0, 1);
+        if (!right && !down) part(0, 0);
+      }
+    });
   }
 
   // つかんでいるあいだに盤が変わったとき（ほかの指のタップ）：なくなったら手を離し、あれば行き先を聞き直す
@@ -815,7 +862,7 @@
       return;
     }
     if (view.phase !== 'play') {
-      hurry();
+      if (clearing) fire(clearing); // 面の終わり：押したら、待たずに「クリア！」を出す
       return;
     }
     try { dom.stage.setPointerCapture(e.pointerId); } catch (err) { /* 使えなくても、document で受ける */ }
@@ -839,7 +886,11 @@
       var c = held && aimAt(toCell(e));
       if (c) showAim(c);
       else hideAim();
-    } else if (drag && drag.pid === e.pointerId) follow(drag, e);
+    } else if (drag && drag.pid === e.pointerId) {
+      follow(drag, e);
+      // 出口の外へ押し込んだら、離すのを待たずに出す。この指の引きはここで終わり（docs/api.md 3.2節）
+      if (drag.press && drag.press.over >= FEEL.push) finish(drag);
+    }
   }
 
   function onUp(e) {
@@ -856,14 +907,17 @@
       if (!drag || !drag.left) tap(p.id, null);
       return;
     }
-    follow(drag, e);
-    var d = release();
-    if (d.cell.x !== d.block.x || d.cell.y !== d.block.y) {
-      if (!commit({ type: 'move', id: d.id, to: d.cell }, d.seen)) putBack(d);
-    } else {
-      putBack(d);
-      if (!d.left) tap(d.id, d.seen);
+    var d = drag;
+    follow(d, e);
+    if (d.cell.x !== d.block.x || d.cell.y !== d.block.y || (d.press && d.press.over >= FEEL.push)) {
+      finish(d);
+      return;
     }
+    release();
+    putBack(d);
+    if (d.left) return;
+    // 始めのマスで離した。ほとんど動かしていなければタップ。動けないブロックを引いたときも、タップと同じ返事をする
+    if (d.far <= FEEL.slop || (d.reach.length === 1 && !d.reach[0].exit)) tap(d.id, d.seen);
   }
 
   function onCancel(e) {
@@ -876,11 +930,8 @@
   // 動かさずに離した。ドパモードは出す、通常は小さく揺らすだけ
   function tap(id, from) {
     if (!nodes[id]) return;
-    if (view.mode === 'dopa') commit({ type: 'tap', id: id }, from);
-    else {
-      wiggle(nodes[id]);
-      ui.sound.play('no');
-    }
+    if (view.mode === 'dopa') commit({ type: 'tap', id: id }, { from: from, trail: [], speed: 0 });
+    else refuse(id, ui.timing().nudge);
   }
 
   // 見本を人が触ったら、ふつうに動かす
@@ -891,7 +942,7 @@
   }
 
   // ---- 入る・出る ----
-  // opts.still：見本（動かない）。opts.preset：見本の途中の形 { held, aim, blocked, combo }
+  // opts.still：見本（動かない）。opts.preset：見本の途中の形 { held, aim, blocked, big, bits }
   function enter(root, first, opts) {
     leave();
     still = Boolean(opts.still);
@@ -899,6 +950,7 @@
     dom = { app: root };
     dom.head = el('div', { class: 'head' });
     dom.stage = el('div', { class: 'stage' });
+    dom.streak = el('div', { class: 'streak-row' });
     dom.items = el('div', { class: 'items' });
     dom.root = el('div', { class: 'screen play', 'aria-live': 'off' }, [dom.head, dom.stage, dom.items]);
     root.appendChild(dom.root);
@@ -908,6 +960,7 @@
     drawHead();
     drawItems();
     syncItems();
+    syncStreak();
     dom.stage.addEventListener('pointerdown', onDown);
     dom.stage.addEventListener('contextmenu', function (e) { e.preventDefault(); });
     // 古い iPhone でも、盤の上でページが動かない・拡大しないように
@@ -928,13 +981,10 @@
       showAim(p.aim);
     }
     if (p.blocked !== undefined) showBlocked(Dopa.engine.apply(state, { type: 'tap', id: p.blocked }).events[0]);
-    if (p.combo) {
-      dom.combo = el('div', { class: 'combo done', 'aria-hidden': 'true' }, [el('b', { text: String(p.combo) }), el('span', { text: words().combo })]);
-      dom.stage.appendChild(dom.combo);
-      (p.bits || []).forEach(function (b) {
-        dom.fx.appendChild(place(el('span', { class: 'bit', 'data-color': b.color }), b));
-      });
-    }
+    if (p.big) dom.streak.querySelector('[data-streak]').classList.add('big');
+    (p.bits || []).forEach(function (b) {
+      dom.fx.appendChild(place(el('span', { class: 'bit', 'data-color': b.color }), b));
+    });
   }
 
   function leave() {
@@ -946,6 +996,8 @@
     drag = null;
     pointers = {};
     banner = null;
+    beat = null;
+    clearing = null;
     ghosts = 0;
     nodes = {};
     dom = {};
