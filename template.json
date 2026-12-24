@@ -1,0 +1,15 @@
+{
+  "template": "necoak/dopa-template",
+  "version": "1.1.1",
+  "game": {
+    "name": "ドパブロック",
+    "slug": "dopa-block",
+    "key": "dopablock",
+    "tagline": "ドーパミンブロック"
+  },
+  "createdFrom": {
+    "template": "necoak/dopa-template",
+    "version": "1.1.1",
+    "date": "2026-12-24"
+  }
+}
