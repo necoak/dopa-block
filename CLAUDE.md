@@ -1,6 +1,6 @@
 # ドパブロック 開発ルール
 
-このリポジトリは、スマホ縦画面で遊ぶ育成スロットゲーム「ドパブロック」を作る。ドパシリーズのテンプレート（`necoak/dopa-template`）から作った。シリーズで共通の決まりは `docs/decisions.md` の S-番号、テンプレートの使い方は `docs/template.md`。全エージェントがこのルールに従う。
+このリポジトリは、スマホ縦画面で遊ぶ色ブロックのパズルゲーム「ドパブロック」を作る。ドパシリーズのテンプレート（`necoak/dopa-template`）から作った。シリーズで共通の決まりは `docs/decisions.md` の S-番号、テンプレートの使い方は `docs/template.md`。全エージェントがこのルールに従う。
 
 ## 正となる文書
 
@@ -56,6 +56,7 @@ GitHubへの `git push` と `git pull` 以外の外部通信はしない。
 | **全ゲートを順に回して1つの表にする** | `node tools/gate.mjs`（バランスを省くなら `--quick`）。実装の担当（dev-engine・dev-ui）は必ず `--shot` を付ける（e2e を回さない。e2e は基準画像のない画面の画像を書き足すので、回すのはテストエージェントと qa と PO と、コミットが済んだ状態で回す PMO） |
 | ビルド | `node tools/build.mjs` |
 | テスト | `node --test tests/` |
+| 盤を作って解き、選んで書き出す（M1 で小さい版、M2 で全部） | `node tools/boards.mjs` |
 | バランス検証 | `node tools/sim.mjs` |
 | 静的チェック | `node tools/check.mjs` |
 | 画面のスクリーンショットと自己テスト | `node tools/shot.mjs`（ヘッドレスChrome、`$CHROME_PATH`。幅320は `--sizes 320x568`） |
