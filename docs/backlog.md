@@ -77,10 +77,10 @@
 
 | # | 内容 | 担当 | 状態 |
 | --- | --- | --- | --- |
-| T-101 | 見本の画面を片付け、タイトルをこのゲームの仮の形にする（わざと小さい最初のタスク） | dev-ui | QA待ち |
-| T-102 | 規則の層 `Dopa.board` | dev-engine | QA待ち |
-| T-103 | 盤の道具（小さい版）と、試作の6面 | dev-engine | QA待ち |
-| T-104 | 進行の層 `Dopa.engine`（M1 の範囲）と、見本のエンジンの片付け | dev-engine | 未着手 |
+| T-101 | 見本の画面を片付け、タイトルをこのゲームの仮の形にする（わざと小さい最初のタスク） | dev-ui | 完了 |
+| T-102 | 規則の層 `Dopa.board` | dev-engine | 完了 |
+| T-103 | 盤の道具（小さい版）と、試作の6面 | dev-engine | 完了 |
+| T-104 | 進行の層 `Dopa.engine`（M1 の範囲）と、見本のエンジンの片付け | dev-engine | 作業中 |
 | T-105 | プレイ画面を描く（動かない版）と、タイトルからの入口 | dev-ui | 未着手 |
 | T-106 | 操作（引く・タップ・アイテム）と、面のつながり、結果 | dev-ui | 未着手 |
 | T-107 | 連鎖の最低限の演出と音 | dev-ui | 未着手 |
@@ -237,6 +237,6 @@ D-013 の順（ユーザーが早く触れるように、実装をまとめ、�
 | --- | --- | --- | --- |
 | H-001 | 名前が写る画面（title）の e2e の基準画像（tools/init-game.mjs が 12枚消した）。次の node tools/gate.mjs で e2e が書き足すので、テストエージェントと qa が見て判定してからコミットする。**T-101 で見本のゲームのタイトルがなくなったら、見本のほうの基準画像は不要になる**（新しいタイトルの12枚を回5で作る。e2e が回せなければ H-002 に入る） | 2026-12-24 | 未着手 |
 | H-002 | M1 を e2e の回せないセッションで進めたとき：回せる最初のセッションで、テストエージェントが、見本のゲームの古い基準画像27枚（`play`・`play-mid`・`play-last`・`result`・`result-clear`・`result-miss`）を消し、`npm run e2e:targets` で一覧を作り直し、そのときある画面と見本の基準画像を全部作る。【動き】の条件も `tests/e2e/` のテストにする。qa が1枚ずつ見て判定する | 2026-12-24 | 未着手 |
-| H-003 | 盤の条件の数の置き場と、`tools/boards.mjs` の持ち主。**PM の分は済み**（2026-12-24：`docs/api.md` 2節に `config.boardGen` の名前と、`items`・`runs`・`dopaReel`・`models[].unlock` の中の形を書いた）。**残り（PO）**：M1 の回4で、持ち場の表（`CLAUDE.md`、`docs/dev-plan.md` 2節、`.claude/agents/dev-engine.md`）の dev-engine に `tools/boards.mjs` を足す（ファイルができる前に足すと `tests/static/setup.test.js` が落ちる） | 2026-12-24 | PM 分は済み・PO 分は回4 |
+| H-003 | 盤の条件の数の置き場と、`tools/boards.mjs` の持ち主。**PM の分は済み**（2026-12-24：`docs/api.md` 2節に `config.boardGen` の名前と、`items`・`runs`・`dopaReel`・`models[].unlock` の中の形を書いた）。**残り（PO）**：M1 の回4で、持ち場の表（`CLAUDE.md`、`docs/dev-plan.md` 2節、`.claude/agents/dev-engine.md`）の dev-engine に `tools/boards.mjs` を足す（ファイルができる前に足すと `tests/static/setup.test.js` が落ちる） | 2026-12-24 | 済み（2026-12-24） |
 | H-004 | 「見本のゲームの片付け」の表の抜け（T-004 の報告）を、片付けの表と、T-101 の完了条件6、T-104 の完了条件7、回11 の指示に入れた | 2026-12-24 | 済み（2026-12-24） |
 | H-005 | M2 の計画に入れる：次の面に入るときの持ち手数の下限（D-012(1)。`docs/api.md` 2・4・6節の `rules.minStageMoves` と `reason: 'refill'`）。ちょうど3手・2手・0手で `next` したときのテストを完了条件にする | 2026-12-24 | 未着手 |
