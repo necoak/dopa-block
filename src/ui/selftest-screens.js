@@ -1,4 +1,4 @@
-// 画面ごとの自己テスト（テンプレートの見本の画面のもの）。検査用の1枚 dist/index.test.html にだけ入る。
+// 画面ごとの自己テスト。検査用の1枚 dist/index.test.html にだけ入る。
 // 画面を足したら、その画面の確かめごとをここ（か selftest-<画面>.js）に足す（docs/api.md 9節）。
 (function () {
   'use strict';
@@ -91,21 +91,29 @@
     return { ok: true, detail: '下端 ' + Math.round(nr.bottom) + ' < 主ボタン ' + Math.round(pr.top) + '、文字 ' + nf + 'px < ' + pf + 'px' };
   }, { screen: 'title' });
 
-  ui.registerSelfTest('プレイ：能力の行が能力の数だけある', function (ctx) {
-    var n = ctx.root.querySelectorAll('.ability').length;
-    return n === Dopa.config.abilityKeys.length || '能力の行が ' + n + ' 行（' + Dopa.config.abilityKeys.length + ' 行のはず）';
-  }, { screen: 'play' });
+  // まだ遊べないあいだの約束。プレイ画面ができたら（T-105）、押せることの確かめに置き換える
+  ui.registerSelfTest('タイトル：モードのボタンが準備中で押せない', function (ctx) {
+    var bad = [];
+    ['dopa', 'normal'].forEach(function (mode) {
+      var b = ctx.root.querySelector('button[data-mode="' + mode + '"]');
+      var label = Dopa.config.runs[mode].label;
+      if (!b) { bad.push(label + ' のボタンがない'); return; }
+      if (b.textContent.indexOf(label) !== 0) bad.push(label + ' の名前が違う: ' + b.textContent);
+      if (!b.disabled) bad.push(label + ' が押せる');
+      if (b.textContent.indexOf('準備中') < 0) bad.push(label + ' に「準備中」がない');
+    });
+    return bad.length ? bad.join(' / ') : true;
+  }, { screen: 'title' });
 
-  ui.registerSelfTest('プレイ：残りの回数がエンジンの view と同じ', function (ctx) {
-    var v = Dopa.engine.view(ui.app.state);
-    var btn = ctx.root.querySelector('[data-primary]');
-    return (btn && btn.textContent.indexOf('残り' + v.turnsLeft + '回') >= 0) || '主ボタンの残りの回数が view.turnsLeft と違う';
-  }, { screen: 'play' });
+  ui.registerSelfTest('タイトル：版が config と同じ', function (ctx) {
+    var v = ctx.root.querySelector('.ver');
+    return (v && v.textContent === 'ver ' + Dopa.config.version) || '版の表示が違う: ' + (v ? v.textContent : 'なし');
+  }, { screen: 'title' });
 
-  ui.registerSelfTest('結果：見出しがクリアかどうかと合う', function (ctx) {
-    var h = ctx.root.querySelector('h2');
-    var cleared = !!ui.app.state.cleared;
-    if (!h) return '見出しがない';
-    return h.classList.contains(cleared ? 'win' : 'lose') || '見出しがエンジンの cleared と合わない';
-  }, { screen: 'result' });
+  ui.registerSelfTest('タイトル：絵に4色が印つきで出ている', function (ctx) {
+    var bad = Dopa.config.colors.filter(function (c) {
+      return !ctx.root.querySelector('.art .jelly[data-color="' + c.key + '"] .mark path[d]');
+    });
+    return bad.length ? '絵にない色: ' + bad.map(function (c) { return c.label; }).join('、') : true;
+  }, { screen: 'title' });
 })();

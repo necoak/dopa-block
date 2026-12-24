@@ -1,7 +1,6 @@
-// ドパブロックの画面（テンプレートの見本：タイトル → プレイ → 結果）。
-// UI はゲームのルールを持たない（CLAUDE.md「コードの決まり」）。Dopa.engine の create / apply / view / actions を呼び、
-// 返ってきた状態とイベントを描くだけ。画面と見本は Dopa.ui.listScreens()・listPresets() に登録する（docs/api.md 9節）。
-// 新しいゲームでは、この形（画面の登録、見本、render の流れ、data-ready）を残して画面を作り替える。
+// ドパブロックの画面。いまはタイトルだけ（プレイと結果は T-105 で足す）。
+// UI はゲームのルールを持たない（CLAUDE.md「コードの決まり」）。エンジンから受け取った状態とイベントを描くだけ。
+// 画面と見本は Dopa.ui.listScreens()・listPresets() に登録する（docs/api.md 9節）。
 (function () {
   'use strict';
   var Dopa = (globalThis.Dopa = globalThis.Dopa || {});
@@ -9,14 +8,13 @@
   var doc = globalThis.document;
 
   // シリーズの案内（S-09。docs/api.md 9節「タイトルのシリーズの案内」）。文言と見分けの文字はここにだけ書く。
-  // テンプレートから作るゲームは、このオブジェクトだけを差し替える（「名鑑」の語など）。
   // 公開先のホスト名の終わりで見分ける。リンク先は相対（スキームもホスト名も入れない）。
   var SERIES = Object.freeze({
     linkSuffix: '.pages.dev', // この終わりのホスト：シリーズの入口へのリンクを出す
     movedSuffix: '.github.io', // この終わりのホスト：新しい場所の案内（リンクにしない文字）を出す
     linkHref: '../',
     linkText: 'ドパシリーズのほかのゲーム',
-    movedText: '新しい場所で遊べます：dopa-games.pages.dev（ここで遊んだ名鑑は引き継がれません）',
+    movedText: '新しい場所で遊べます：dopa-games.pages.dev（ここで作った模型は引き継がれません）',
   });
   ui.series = SERIES;
 
@@ -29,16 +27,12 @@
   };
 
   // 画面の一覧（tools/shot.mjs と e2e が読む）
-  var SCREENS = ['title', 'play', 'result'];
+  var SCREENS = ['title'];
   // 見本：開くたびに同じ見た目になる状態（乱数は固定。時刻や終わらないアニメーションを入れない）
   // series：タイトルの見本でシリーズの見分けを上書きする値（ホスト名を見ない）
   var PRESETS = [
     { screen: 'title', preset: 'series-link', series: 'link' },
     { screen: 'title', preset: 'moved', series: 'moved' },
-    { screen: 'play', preset: 'mid' },
-    { screen: 'play', preset: 'last' },
-    { screen: 'result', preset: 'clear' },
-    { screen: 'result', preset: 'miss' },
   ];
   ui.listScreens = function () {
     return SCREENS.slice();
@@ -49,11 +43,8 @@
     });
   };
 
-  var LONG_NAME = 'ドパドパ長太郎丸'; // ?name=long の見本の名前（8文字）
-  var DEFAULT_SEED = 1; // 見本と ?screen= で開くときのシード（ゲームの数値ではない）
-
   // seriesKind：見本で上書きしたシリーズの見分け（undefined なら location.hostname で決める）
-  var app = { state: null, events: [], screen: 'title', seriesKind: undefined };
+  var app = { screen: 'title', seriesKind: undefined };
 
   // ---- 道具 ----
   function el(tag, attrs, children) {
@@ -82,58 +73,45 @@
     }
   }
 
-  function nameFromParams() {
-    return ui.params && ui.params.name === 'long' ? LONG_NAME : null;
-  }
-
-  // ---- 状態の作り方（エンジンを呼ぶだけ） ----
-  function newGame(mode, seed) {
-    var s = seed;
-    if (s === null || s === undefined) s = Math.floor(Math.random() * 4294967296); // 本番の1回ごとのシード
-    app.state = Dopa.engine.create({ seed: s, mode: mode, name: nameFromParams() || undefined });
-    app.events = [];
-  }
-
-  function act(action) {
-    var r = Dopa.engine.apply(app.state, action);
-    app.state = r.state;
-    app.events = r.events;
-    return r;
-  }
-
-  function spinTimes(n) {
-    for (var i = 0; i < n && app.state.phase === 'play'; i++) act({ type: 'spin' });
-  }
-
-  // 見本の状態を作る。result:clear と result:miss は、決まった範囲のシードから最初に当てはまるものを使う
-  function loadPreset(screen, preset, seed) {
-    var turns = Dopa.config.game.turns;
+  // 見本の状態を作る。知らない見本なら false
+  function loadPreset(screen, preset) {
     for (var i = 0; i < PRESETS.length; i++) {
-      if (PRESETS[i].screen === screen && PRESETS[i].preset === preset && PRESETS[i].series) {
-        app.seriesKind = PRESETS[i].series;
-        return true;
-      }
-    }
-    if (screen === 'play' && preset === 'mid') {
-      newGame('normal', seed);
-      spinTimes(Math.floor(turns / 2));
+      if (PRESETS[i].screen !== screen || PRESETS[i].preset !== preset) continue;
+      if (PRESETS[i].series) app.seriesKind = PRESETS[i].series;
       return true;
-    }
-    if (screen === 'play' && preset === 'last') {
-      newGame('normal', seed);
-      spinTimes(turns - 1);
-      return true;
-    }
-    if (screen === 'result' && (preset === 'clear' || preset === 'miss')) {
-      var want = preset === 'clear';
-      for (var s = seed; s < seed + 200; s++) {
-        newGame('normal', s);
-        spinTimes(turns);
-        if (app.state.cleared === want) return true;
-      }
-      return false;
     }
     return false;
+  }
+
+  // ---- ブロックの絵（タイトルの絵と盤で同じものを使う。色と艶は src/styles/blocks.css） ----
+  // 印の形（24×24 の中）。どの色にどの印かは Dopa.config.colors が決める。字の形は端末で違うので、字でなく図形で描く
+  var MARK_PATHS = {
+    '●': 'M12 4.5a7.5 7.5 0 1 0 0 15a7.5 7.5 0 1 0 0-15z',
+    '▲': 'M12 4.5L20.5 19H3.5z',
+    '★': 'M12 3l2.7 5.9 6.4.7-4.8 4.3 1.4 6.3L12 17l-5.7 3.2 1.4-6.3-4.8-4.3 6.4-.7z',
+    '◆': 'M12 3l8 9-8 9-8-9z',
+  };
+
+  function markOf(color) {
+    var c = Dopa.config.colors.filter(function (x) { return x.key === color; })[0];
+    var box = doc.createElement('div');
+    box.innerHTML = '<svg class="mark" viewBox="0 0 24 24" aria-hidden="true"><path d="' + MARK_PATHS[c.mark] + '"></path></svg>';
+    return box.firstChild;
+  }
+
+  // x・y・w・h はマスの数。1マスの大きさは CSS の --cell
+  function place(node, b) {
+    ['x', 'y', 'w', 'h'].forEach(function (k) { node.style.setProperty('--' + k, String(b[k])); });
+    if (b.tilt) node.style.setProperty('--tilt', b.tilt + 'deg');
+    return node;
+  }
+
+  function jelly(b) {
+    return place(el('span', { class: 'jelly', 'data-color': b.color }, [markOf(b.color)]), b);
+  }
+
+  function gate(g) {
+    return place(el('span', { class: 'gate gate-' + g.side, 'data-color': g.color }, [markOf(g.color)]), g);
   }
 
   // ---- 画面 ----
@@ -162,100 +140,75 @@
     return [text.slice(0, m.index), el('span', { class: 'host', text: m[0] }), text.slice(m.index + m[0].length)];
   }
 
+  // タイトルの絵。遊べる盤ではなく、「赤がまとめて出ていく瞬間」の飾り（規則にもエンジンの盤にもつながらない）
+  var ART = {
+    gates: [
+      { color: 'red', side: 'right', x: 5, y: 1, w: 0, h: 2 },
+      { color: 'yellow', side: 'top', x: 2, y: 0, w: 1, h: 0 },
+      { color: 'green', side: 'left', x: 0, y: 2, w: 0, h: 2 },
+      { color: 'blue', side: 'bottom', x: 3, y: 5, w: 2, h: 0 },
+    ],
+    trails: [
+      { color: 'red', x: 0.9, y: 1.18, w: 2.2, h: 0.64 },
+      { color: 'red', x: 2.1, y: 2.18, w: 1.4, h: 0.64 },
+    ],
+    blocks: [
+      { color: 'blue', x: 0, y: 0, w: 2, h: 1 },
+      { color: 'yellow', x: 2, y: 0, w: 1, h: 1 },
+      { color: 'green', x: 3, y: 0, w: 2, h: 1 },
+      { color: 'yellow', x: 0, y: 1, w: 1, h: 1 },
+      { color: 'green', x: 0, y: 2, w: 1, h: 2 },
+      { color: 'blue', x: 1, y: 2, w: 1, h: 1 },
+      { color: 'yellow', x: 1, y: 3, w: 2, h: 2 },
+      { color: 'blue', x: 3, y: 3, w: 2, h: 1 },
+      { color: 'blue', x: 0, y: 4, w: 1, h: 1 },
+      { color: 'green', x: 3, y: 4, w: 2, h: 1 },
+      { color: 'red', x: 2.3, y: 1, w: 1, h: 1 },
+      { color: 'red', x: 3.42, y: 1, w: 2, h: 2 },
+      { color: 'red', x: 5.5, y: 0.5, w: 1, h: 1, tilt: 14 },
+    ],
+    bits: [
+      { color: 'red', x: 5.75, y: 1.95, w: 0.34, h: 0.34, tilt: 20 },
+      { color: 'red', x: 6.3, y: 1.75, w: 0.2, h: 0.2, tilt: 50 },
+      { color: 'red', x: 6.2, y: 0, w: 0.26, h: 0.26, tilt: 35 },
+      { color: 'red', x: 5.65, y: 2.8, w: 0.2, h: 0.2, tilt: 10 },
+    ],
+  };
+
+  function titleArt() {
+    var plain = function (cls) {
+      return function (b) { return place(el('span', { class: cls, 'data-color': b.color }), b); };
+    };
+    return el('div', { class: 'art', role: 'img', 'aria-label': '赤いブロックが、まとめて出口から飛び出す絵' }, [
+      el('div', { class: 'tray' }),
+      el('div', { class: 'tray-in' }, [].concat(ART.gates.map(gate), ART.trails.map(plain('trail')), ART.blocks.map(jelly), ART.bits.map(plain('bit')))),
+    ]);
+  }
+
+  // モードのボタン。まだ遊べないので押せない（プレイ画面ができる T-105 で外す）
+  function modeButton(mode, primary) {
+    return el('button', { type: 'button', 'data-mode': mode, 'data-primary': primary, class: primary ? 'primary' : null, disabled: true }, [
+      el('span', { 'data-nowrap': true, text: Dopa.config.runs[mode].label }),
+      el('span', { class: 'soon', 'data-nowrap': true, text: '準備中' }),
+    ]);
+  }
+
   function renderTitle(root) {
-    var saved = ui.store.loadRecords().records.length;
     root.appendChild(
       el('div', { class: 'screen title' }, [
         el('div', { class: 'title-head' }, [
-          el('h1', { text: 'ドパブロック' }),
-          el('p', { class: 'sub', text: 'ドーパミンブロック' }),
-          el('p', { class: 'ver', text: 'ver ' + Dopa.config.version }),
+          el('h1', { 'data-nowrap': true, text: 'ドパブロック' }),
+          el('p', { class: 'sub', 'data-nowrap': true, text: '同じ色をくっつけて、まとめて出す' }),
         ]),
-        el('p', { class: 'note', text: Dopa.config.game.turns + '回スピンして、総合 ' + Dopa.config.game.goalTotal + ' を目指す' }),
-        el('p', { class: 'note', text: '名鑑 ' + saved + '人' }),
+        titleArt(),
+        el('p', { class: 'ver', text: 'ver ' + Dopa.config.version }),
         seriesNote(),
-        el('div', { class: 'actions' }, [
-          el('button', { type: 'button', text: '接待ではじめる', onclick: function () { start('easy'); } }),
-          el('button', { type: 'button', 'data-primary': true, class: 'primary', text: '通常ではじめる', onclick: function () { start('normal'); } }),
-        ]),
+        el('div', { class: 'actions' }, [modeButton('dopa', false), modeButton('normal', true)]),
       ]),
     );
   }
 
-  function abilityRows(view) {
-    return el(
-      'ul',
-      { class: 'abilities' },
-      view.abilities.map(function (a) {
-        var stopped = null;
-        app.events.forEach(function (e) {
-          if (e.type === 'reelStopped' && e.ability === a.key) stopped = e;
-        });
-        var tier = stopped ? Dopa.util.find(Dopa.config.reel.tiers, stopped.tier) : null;
-        return el('li', { class: 'ability' }, [
-          el('span', { class: 'label', 'data-nowrap': true, text: a.label }),
-          el('span', { class: 'rank rank-' + a.rank, text: a.rank }),
-          el('span', { class: 'value', text: String(a.value) }),
-          el('span', { class: 'reel' + (stopped ? ' tier-' + stopped.tier : ''), 'data-nowrap': true, text: tier ? tier.label + (stopped.growth ? ' +' + stopped.growth : '') : '—' }),
-        ]);
-      }),
-    );
-  }
-
-  function renderPlay(root) {
-    var v = Dopa.engine.view(app.state);
-    root.appendChild(
-      el('div', { class: 'screen play' }, [
-        el('div', { class: 'bar' }, [
-          el('span', { class: 'name', 'data-name': 'clip', title: v.name, text: v.name }),
-          el('span', { class: 'mode', 'data-nowrap': true, text: v.modeLabel }),
-          el('span', { class: 'turn', 'data-nowrap': true, text: v.turn + ' / ' + v.turns }),
-        ]),
-        abilityRows(v),
-        el('p', { class: 'total' }, [el('span', { text: '総合 ' }), el('strong', { text: v.total + '（' + v.totalRank + '）' }), el('span', { text: ' ／ 目標 ' + v.goalTotal })]),
-        el('div', { class: 'actions' }, [
-          el('button', { type: 'button', 'data-primary': true, class: 'primary', text: 'スピン（残り' + v.turnsLeft + '回）', onclick: onSpin }),
-        ]),
-      ]),
-    );
-  }
-
-  function renderResult(root) {
-    var v = Dopa.engine.view(app.state);
-    var r = v.result || { cleared: false, total: v.total, totalRank: v.totalRank };
-    root.appendChild(
-      el('div', { class: 'screen result' }, [
-        el('h2', { class: r.cleared ? 'win' : 'lose', text: r.cleared ? 'クリア！' : '目標に届かず' }),
-        el('p', { class: 'player', 'data-name': '', text: v.name }),
-        el('p', { class: 'total' }, [el('span', { text: '総合 ' }), el('strong', { text: r.total + '（' + r.totalRank + '）' }), el('span', { text: ' ／ 目標 ' + v.goalTotal })]),
-        abilityRows({ abilities: v.abilities }),
-        el('p', { class: 'note', text: r.cleared ? '名鑑に残ります' : '名鑑には残りません' }),
-        el('div', { class: 'actions' }, [
-          el('button', { type: 'button', text: 'タイトルへ', onclick: function () { finish(); show('title'); } }),
-          el('button', { type: 'button', 'data-primary': true, class: 'primary', text: 'もう一度', onclick: function () { var m = app.state.mode; finish(); start(m); } }),
-        ]),
-      ]),
-    );
-  }
-
-  var RENDER = { title: renderTitle, play: renderPlay, result: renderResult };
-
-  // ---- 操作 ----
-  function start(mode) {
-    newGame(mode, null);
-    show('play');
-  }
-
-  function onSpin() {
-    act({ type: 'spin' });
-    show(app.state.phase === 'result' ? 'result' : 'play');
-  }
-
-  function finish() {
-    if (!app.state || app.state.finished) return;
-    act({ type: 'finish' });
-    ui.store.addRecord(Dopa.save.toRecord(app.state));
-  }
+  var RENDER = { title: renderTitle };
 
   function show(screen) {
     app.screen = screen;
@@ -273,25 +226,18 @@
     if (!root) return;
     var html = doc.documentElement;
     var q = params();
-    ui.params = { screen: q.get('screen'), preset: q.get('preset'), seed: q.get('seed'), name: q.get('name'), selftest: q.has('selftest') };
+    ui.params = { screen: q.get('screen'), preset: q.get('preset'), seed: q.get('seed'), selftest: q.has('selftest') };
     if (q.has('seed') || q.has('screen') || q.has('preset') || q.has('selftest')) ui.store.disable();
 
     var want = ui.params.screen || 'title';
     var known = SCREENS.indexOf(want) >= 0;
     var screen = known ? want : 'title';
-    var seed = ui.params.seed !== null && ui.params.seed !== '' ? Number(ui.params.seed) : DEFAULT_SEED;
-    if (!Number.isFinite(seed)) seed = DEFAULT_SEED;
 
     var failure = null;
     try {
       if (ui.params.preset) {
-        if (!loadPreset(screen, ui.params.preset, seed)) throw new Error('知らない見本: ' + screen + ':' + ui.params.preset);
+        if (!loadPreset(screen, ui.params.preset)) throw new Error('知らない見本: ' + screen + ':' + ui.params.preset);
         html.setAttribute('data-preset', ui.params.preset);
-      } else if (screen === 'play') {
-        newGame('normal', seed);
-      } else if (screen === 'result') {
-        newGame('normal', seed);
-        spinTimes(Dopa.config.game.turns);
       }
       show(screen);
       if (!known) root.setAttribute('data-screen-unknown', want);

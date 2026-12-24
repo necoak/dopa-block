@@ -1,11 +1,16 @@
-/* テンプレートの見本の画面（タイトル・プレイ・結果）。新しいゲームでは画面ごとに作り替える。 */
+/* 画面ごとの見た目。ブロックと盤は blocks.css。 */
 
 .screen {
   display: flex;
   flex-direction: column;
-  min-height: 100vh;
+  flex: 1;
   padding: 16px;
   gap: 12px;
+}
+
+/* 背の低い画面では、すき間を詰める */
+@media (max-height: 600px) {
+  .screen { padding: 12px 16px; gap: 8px; }
 }
 
 .actions {
@@ -18,46 +23,100 @@
 /* ボタンの大きさは画面の中だけで決める（全体の button に min-height を当てると、小さすぎるボタンを
    自己テストが見つけられなくなる。tests/flow/selftest-power.test.js が見る） */
 .screen button {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 10px;
   min-height: var(--tap-min);
   min-width: var(--tap-min);
   padding: 8px 16px;
-  border: 1px solid var(--line);
-  border-radius: 10px;
-  background: var(--canvas);
+  border: 2px solid var(--line);
+  border-radius: 16px;
+  background: var(--surface);
   color: var(--ink);
   font: inherit;
-  font-size: var(--fs-body);
+  font-size: 17px;
+  font-weight: 700;
 }
 
 .screen button.primary {
   background: var(--accent);
-  border-color: var(--accent);
+  border-color: var(--accent-deep);
   color: #ffffff;
-  font-weight: 700;
 }
 
-.note {
-  margin: 0;
+/* まだ押せないボタン。薄くするが、字は読める濃さのまま */
+.screen button:disabled {
+  background: transparent;
+  border-style: dashed;
   color: var(--ink-weak);
+}
+.screen button.primary:disabled {
+  background: var(--accent-soft);
+  border-color: var(--line);
+  color: var(--accent-deep);
+}
+.screen button .soon {
+  padding: 1px 10px;
+  border-radius: 999px;
+  background: var(--surface);
+  color: var(--ink);
   font-size: var(--fs-label);
-  text-align: center;
 }
 
 /* タイトル */
+.title {
+  /* 絵は横7.2マス・縦5.9マス。幅320pxでも高さ568pxでも収まる大きさにする */
+  --cell: min(12.5vw, 7.4vh, 56px);
+  --wall: calc(var(--cell) * 0.45);
+}
 .title-head {
-  margin-top: 15vh;
+  margin-top: auto;
   text-align: center;
 }
 .title-head h1 {
   margin: 0;
-  font-size: 32px;
-  letter-spacing: 0.08em;
+  font-size: min(12.4vw, 52px);
+  font-weight: 900;
+  line-height: 1.2;
+  letter-spacing: -0.02em;
 }
-.title-head .sub,
-.title-head .ver {
-  margin: 4px 0;
+.title-head .sub {
+  margin: 2px 0 0;
+  font-size: var(--fs-body);
+  font-weight: 700;
+}
+.title .ver {
+  margin: 0;
   color: var(--ink-weak);
   font-size: var(--fs-label);
+  text-align: center;
+}
+
+.art {
+  position: relative;
+  flex: none;
+  align-self: center;
+  width: calc(var(--cell) * 7.2);
+  height: calc(var(--cell) * 5.9);
+}
+.tray {
+  position: absolute;
+  left: 0;
+  top: 0;
+  width: calc(var(--cell) * 5.9);
+  height: calc(var(--cell) * 5.9);
+  border: var(--wall) solid var(--board-wall);
+  border-radius: calc(var(--cell) * 0.6);
+  background: var(--board-floor);
+  box-shadow: 0 0 0 2px var(--board-wall-edge), 0 calc(var(--cell) * 0.14) 0 2px var(--board-wall-edge);
+}
+.tray-in {
+  position: absolute;
+  left: var(--wall);
+  top: var(--wall);
+  right: 0;   /* 飛び出したブロックの分まで広げておく（はみ出しの検査が見る） */
+  bottom: 0;
 }
 
 /* タイトルのシリーズの案内（S-09）。ボタンの並びのすぐ上に、小さく弱い色で置く（「はじめる」より目立たせない）。
@@ -85,87 +144,4 @@
   padding: 0 8px;
   color: var(--ink-weak);
   white-space: nowrap;
-}
-
-/* プレイ */
-.bar {
-  display: flex;
-  align-items: center;
-  gap: 8px;
-  font-size: var(--fs-label);
-}
-.bar .name {
-  flex: 1;
-  min-width: 0;
-  overflow: hidden;
-  white-space: nowrap;
-  text-overflow: ellipsis;
-  font-weight: 700;
-  font-size: var(--fs-body);
-}
-.bar .mode,
-.bar .turn {
-  white-space: nowrap;
-  color: var(--ink-weak);
-}
-
-.abilities {
-  list-style: none;
-  margin: 0;
-  padding: 0;
-  display: flex;
-  flex-direction: column;
-  gap: 8px;
-}
-.ability {
-  display: grid;
-  grid-template-columns: 1fr 2em 3em 6em;
-  align-items: center;
-  gap: 8px;
-  padding: 8px 12px;
-  border: 1px solid var(--line);
-  border-radius: 10px;
-}
-.ability .label {
-  white-space: nowrap;
-  font-size: var(--fs-label);
-}
-.ability .rank {
-  font-weight: 700;
-  text-align: center;
-}
-.ability .value {
-  text-align: right;
-  font-variant-numeric: tabular-nums;
-}
-.ability .reel {
-  white-space: nowrap;
-  text-align: right;
-  color: var(--ink-weak);
-  font-size: var(--fs-label);
-}
-.ability .reel.tier-huge,
-.ability .reel.tier-dopa {
-  color: var(--gold);
-  font-weight: 700;
-}
-
-.total {
-  margin: 0;
-  text-align: center;
-}
-
-/* 結果 */
-.result h2 {
-  margin: 24px 0 0;
-  text-align: center;
-  font-size: var(--fs-head);
-}
-.result h2.win { color: var(--win); }
-.result h2.lose { color: var(--lose); }
-.result .player {
-  margin: 0;
-  text-align: center;
-  font-weight: 700;
-  overflow-wrap: anywhere;
 }

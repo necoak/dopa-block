@@ -35,15 +35,5 @@
     }
   };
 
-  // 名鑑（Dopa.save の形）。壊れていても遊べる
-  store.loadRecords = function () {
-    return Dopa.save.parse(store.read(Dopa.config.storage.key));
-  };
-  store.addRecord = function (record) {
-    if (!record) return false;
-    var list = store.loadRecords().records.concat([record]);
-    return store.write(Dopa.config.storage.key, Dopa.save.serialize(list));
-  };
-
   ui.store = store;
 })();
