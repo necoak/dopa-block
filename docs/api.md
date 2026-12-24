@@ -5,13 +5,13 @@
 規則の正は `docs/game-design.md`（企画書）で、この文書はそれを関数・操作・イベント・データの形に写したものです。食い違ったら企画書が正で、PM に知らせます。
 
 - **【M1】** の印は、手ざわりの試作（M1）で作る範囲。印のないものは M2 から（保存は M3 で画面とつなぐ）。M1 では、印のないものを作らない
-- PO に聞いた Q-1〜Q-12 の返事（D-010）と、QA の指摘への答え（D-012）は反映ずみ。元のやりとりは `docs/backlog.md`「PO に聞くこと」。M1 の試遊で決めるのは、出口の外まで引いたときの扱い（3.2節。Q-3）と、ドパモードで引いて出口をふさげる形を止めるか（2.5節。D-012(3)）の2つ
+- 2026-12-24 に、規則の変更（D-020〜D-023。1つの操作で出るのは、自分が動かしたブロック1個だけ）に合わせて書き直した。それより前の D-005・D-010〜D-017 と `docs/backlog.md` の Q-番号は、この文書と食い違うところでは効かない（細部は D-024）
 
 ## 1. 原則
 
 - エンジンは**純粋な関数**。状態と操作を受け取り、新しい状態とイベントを返す。DOM、`localStorage`、`Date.now()`、`Math.random()` に触らない
 - 乱数はシード付き。**同じシードと同じ操作の並びなら、必ず同じ結果になる**
-- UIは**ゲームのルールを持たない**。状態とイベントを描くだけ。動けるか・出られるか・連鎖・確率の計算や判定をUI側でやり直さない
+- UIは**ゲームのルールを持たない**。状態とイベントを描くだけ。動けるか・出られるか・れんぞく・確率の計算や判定をUI側でやり直さない
 - 状態は JSON にできる素の値だけ（関数・クラス・`undefined`・循環参照を入れない）
 - 数値はすべて `src/engine/config.js`（`Dopa.config`）から読む
 
@@ -36,8 +36,8 @@
 
 | | `Dopa.board`（規則） | `Dopa.engine`（進行） |
 | --- | --- | --- |
-| 知っていること | 盤、ブロック、出口、動ける行き先、出られるか、つれだし、連鎖、アイテムの当たる範囲 | モード、面、持ち手数、アイテムの数、取り消し、ドパリール、終わり |
-| 知らないこと | モード、手数、数の残り、乱数、面 | マスの上の規則（必ず `Dopa.board` を呼ぶ） |
+| 知っていること | 盤、ブロック、出口、動ける行き先、出口の前か、じゃまなブロック、アイテムの当たる範囲 | モード、面、れんぞく、持ち手数、アイテムの数、取り消し、ドパリール、終わり |
+| 知らないこと | モード、れんぞく、手数、数の残り、乱数、面 | マスの上の規則（必ず `Dopa.board` を呼ぶ） |
 | 使う人 | `Dopa.engine`、`Dopa.sim`、`tools/boards.mjs`、画面（引いているあいだの見せ方だけ） | 画面、`Dopa.sim` |
 
 `Dopa.config` の分け方（中身は企画書の表と1対1。名前だけをここで決める）：
@@ -47,12 +47,12 @@
 | `version`、`storage.key` | 版、保存のキー | 【M1】 |
 | `colors` | `[{ key, label, mark }]`。`key` は `'red'`・`'blue'`・`'yellow'`・`'green'` の順、`mark` は ●▲★◆ | 【M1】 |
 | `shapes` | 使ってよいブロックの大きさ `[[w, h], …]` | 【M1】 |
-| `boardGen` | 盤の条件（2.5節）。道具とテストだけが読む：`{ exitLen: [2, 3], count: { normal: 200, dopa: 100 }, dopa: { minBlocks: 9, minMeanChain: 4, tapRuns: 20, tapSeed: 1 } }`。`exitLen` は出口の幅の最小と最大、`count` は入れる盤の数、`dopa` はドパモードの盤の条件（ブロックの数の下限、最大の連鎖の平均の下限、でたらめに押す回数、そのシード） | 【M1】（`count` は M2 から効く） |
+| `boardGen` | 盤の条件（2.5節）。道具とテストだけが読む：`{ exitLen: [2, 3], count: { normal: 200, dopa: 100 }, normal: { minOpen: 2 }, dopa: { minBlocks: 16, minOpen: 4, orderRuns: 20, orderSeed: 1, manyOpen: 3, minManyShare: 0.8 } }`。`exitLen` は出口の幅の最小と最大、`count` は入れる盤の数、`minOpen` は始めに出せるブロックの数の下限、`minBlocks` はブロックの数の下限、`orderRuns`・`orderSeed` はでたらめな順に出す回数とシード、`manyOpen`・`minManyShare` は「出せるブロックが3個以上ある場面が8割以上」の3個と8割 | 【M1】（`count` は M2 から効く） |
 | `items` | `[{ key, label, labelKana, size, dirs }]`。`key` は `'hammer'`・`'bomb'`・`'rocket'`。`labelKana` はドパモードで見せる名前。`size` はバクダンだけ（`3`。`size` × `size` マス）、`dirs` はロケットだけ（`['row', 'col']`。ボタンを押すたびに変わる順） | 【M1】（ハンマーとバクダン） |
-| `rules` | `bigChain`（5）、`maxItems`（3）、`refund`（1）、`undoDepth`（1）、`minStageMoves`（3。`next` で面に入るときの持ち手数の下限。D-012(1)。M2 で足す） | 【M1】は `bigChain` だけ |
-| `runs` | `{ normal: { label, stages: [{ w, h, colors, par: [lo, hi] }], movesRate, startItems: ['hammer'] }, dopa: { label, stages: [{ w, h, colors, par: null }], infiniteItems: true } }`。`stages` は面の順、`colors` は色の数、`par` は最短手数の幅（両端を含む） | M2（M1 は `trial`。`label`・`infiniteItems` と、盤を作るときの `stages` は M1 でも読む） |
+| `rules` | `bigEvery`（5。れんぞくがこの倍数で祝う）、`maxItems`（3）、`refund`（1。`bigEvery` の倍数で戻る持ち手数）、`undoDepth`（1）、`minStageMoves`（3。`next` で面に入るときの持ち手数の下限。D-012(1)。M2 で足す） | 【M1】は `bigEvery` だけ |
+| `runs` | `{ normal: { label, stages: [{ w, h, colors, setups: [lo, hi] }], movesRate, startItems: ['hammer'] }, dopa: { label, stages: [{ w, h, colors, setups: [0, 0] }], infiniteItems: true } }`。`stages` は面の順、`colors` は色の数、`setups` は下ごしらえの最少の数の幅（両端を含む）。`movesRate` は 1.3 | M2（M1 は `trial`。`label`・`infiniteItems` と、盤を作るときの `stages` は M1 でも読む） |
 | `trial` | M1 の試作だけ：`{ normal: { boards: [盤のid…], items }, dopa: { boards: [盤のid…] } }`。M2 で消す | 【M1】 |
-| `dopaReel` | `{ bands: [{ minChain }], symbols: [{ key, label, multiplier, percent: [a, b, c] }], itemFallback: 'x3' }`。`bands` は最大の連鎖の3段階（`minChain` 以上で、いちばんあとのものを使う）、`percent` は `bands` と同じ並びの確率（整数の%。段ごとの合計が100）、`itemFallback` はアイテムの目を置き換える先の `key` | M2 |
+| `dopaReel` | `{ bands: [{ minStreak }], symbols: [{ key, label, multiplier, percent: [a, b, c] }], itemFallback: 'x3' }`。`bands` はれんぞくの3段階（`minStreak` 以上で、いちばんあとのものを使う。値と、どのれんぞくで見るかは M2 で決め直す）、`percent` は `bands` と同じ並びの確率（整数の%。段ごとの合計が100）、`itemFallback` はアイテムの目を置き換える先の `key` | M2 |
 | `models` | `[{ key, label, need, unlock }]`。作る順。`unlock` は、完成すると通常の始めのアイテムがどう変わるか：`{ choice: 'bomb' }`（選べるものが増える）／`{ count: 2 }`（選べる数がこうなる）／`null` | M2 |
 | `hint` | `idleMs`（ドパモードで誘うまでの時間） | 【M1】 |
 
@@ -62,9 +62,10 @@
 Dopa.boards = {
   normal: [
     {
-      id: 'n001',                  // 通常は n、ドパモードは d ＋3桁。1度使った id を別の盤に使い回さない
+      id: 'n004',                  // 通常は n、ドパモードは d ＋3桁。1度使った id を別の盤に使い回さない（いまの規則の盤は n004〜・d006〜）
       w: 5, h: 6,                  // 横と縦のマス
-      par: 4,                      // 最短手数（つれだしあり。道具が見つけたいちばん少ない手数）。ドパモードの盤は null
+      setups: 1,                   // 下ごしらえ（出さずに置き直す手）の最少の数。ドパモードの盤は 0
+      par: 3,                      // 最短手数 ＝ ブロックの数 ＋ setups。ドパモードの盤は null（手数を数えない）
       exits: [['red', 'top', 1, 2], ['blue', 'left', 0, 3], ['yellow', 'bottom', 2, 3]],   // [色, 辺, 始まり, 幅]
       blocks: [['red', 0, 0, 2, 1], ['blue', 2, 0, 1, 2]],                                // [色, x, y, w, h]
     },
@@ -76,22 +77,22 @@ Dopa.boards = {
 - **座標**：左上のマスが `(0, 0)`、右へ `x`、下へ `y`。ブロックの位置は左上のマス、`w` は横、`h` は縦のマス数
 - **出口**：辺は `'top'`・`'right'`・`'bottom'`・`'left'`。上下の辺の「始まり」は `x`、左右の辺は `y`。「幅」は辺に沿ったマス数（`config.boardGen.exitLen`。2〜3）。同じ色の出口は1つだけ。同じ辺の出口どうしは重ならない
 - 盤の色の数は `exits.length`。出口のある色のブロックが必ず1つ以上あり、出口のない色のブロックはない
-- 種別は、入っている配列（`normal`／`dopa`）で決まる。どの面に出せるかは `w`・`h`・色の数・`par` から `config.runs` で選ぶ（盤のほうに面の番号を書かない）
+- 種別は、入っている配列（`normal`／`dopa`）で決まる。どの面に出せるかは `w`・`h`・色の数・`setups` から `config.runs` で選ぶ（盤のほうに面の番号を書かない）
 - 手で書き換えない。`tools/boards.mjs` が書き出す
 
-盤の条件（D-005、企画書3・4節。数は `config.boardGen`）。`node tools/boards.mjs --check` と `tests/engine/boards.test.js` が、入っている全部の盤で確かめる：
+盤の条件（企画書3・4節、D-023。数は `config.boardGen`）。`node tools/boards.mjs --check` と `tests/engine/boards.test.js` が、入っている全部の盤で確かめる：
 
 | 条件 | 通常 | ドパモード |
 | --- | --- | --- |
 | 形が正しい（重ならない、はみ出さない、大きさが `config.shapes` にある、出口の決まり、どのブロックも同じ色の出口に収まる大きさ） | ○ | ○ |
-| 始めに、触らなくても出られるブロックがない | ○ | ○ |
-| つれだしなしで解ける | ○ | ○（下の条件に含まれる） |
-| つれだしなしで、タップだけで、どの順に押しても消し切れる | — | ○ |
-| ブロック9個以上。つれだしありで、でたらめに20回消し切ったときの、最大の連鎖の平均が4個以上（9.5節の `randomTaps`） | — | ○ |
+| 解ける。`setups` が、本当に下ごしらえの最少の数。`par` が決まりどおり | ○ | ○（`setups` は 0） |
+| 始めに出せるブロックの数 | 2個以上 | 4個以上 |
+| ブロックの数 | — | 16個以上 |
+| でたらめな順に出して20回。出せるブロックが3個以上ある場面が8割以上（9.5節の `randomOrders`） | — | ○ |
 
-「どの順に押しても」は、全部の順を試さなくてよい：タップではブロックが減るだけで、残りは動かないので、1つの順で消し切れれば、どの順でも消し切れる（途中で押せたものは、あとでも押せる）。遊ぶときは、つれだしと、塊のタップ（押したブロックに道がなくても、仲間に道があれば塊ごと出る。D-012(2)）がある。それでも、起きるのは「ブロックが減る」だけで、残りは動かない（走ったブロックも、その場で出る）。だから、残りのうち「1つの順」でいちばん先のものには必ず道があり、押せば出るものがいつも1つ以上ある。塊のどれにも道がないタップは、盤を変えない。
-
-これはタップとアイテムだけで遊んだときの話。ドパモードで**引いた**あとは、互いの出口をふさいで、タップでは何も出ない形になることがある（引けば戻せるし、アイテムもある）。M1 では止めず、試遊で決める（D-012(3)）。
+- **出せるブロック**とは、`reach` に `exit: true` のマスが1つでもあるもの
+- **いま出せるブロックを出して損をすることはない**（消えると場所が空くだけ）。だから、下ごしらえの最少の数は「出せるものを全部出す → 置き直し1手ずつの幅優先」で正確に出る。下ごしらえが0の盤は、どの順に出しても（タップだけでも）消し切れる
+- ドパモードで**引いて置き直した**あとは、タップでは何も出ない形になることがある（引けば戻せるし、アイテムもある）。M1 では止めない
 
 ## 3. エンジンの入口
 
@@ -113,35 +114,28 @@ board = {
 | --- | --- |
 | `fromData(data, { flip, colors })` | 2.5節のデータ → `board`。`flip` は左右の反転、`colors` は色の入れ替え（`{ red: 'blue', … }`）。省いたらそのまま |
 | `problems(data)` | 2.5節の「形が正しい」に反するところの文字列の配列（なければ空） |
-| `reach(board, id)` | 動かせる行き先の全部：`[{ x, y, steps, exit }]`。いまのマス（`steps: 0`）も入る。`exit` は、そこで離すと出口から出るなら `true`。`steps` の少ない順 |
+| `reach(board, id)` | 動かせる行き先の全部：`[{ x, y, steps, exit }]`。いまのマス（`steps: 0`）も入る。`exit` は、**そのマスが出口の前か**（下の表）。`steps` の少ない順 |
 | `path(board, id, to, from)` | `from`（省くといまのマス）から `to` までの最短の道順 `[{ x, y }, …]`（両端を含む）。行けなければ `null` |
-| `exitFrom(board, id, at)` | `at`（省くといまのマス）から、まっすぐ出口に出られるなら `{ side, out: { x, y } }`（`out` は盤の外に出切ったときの位置）。出られなければ `null` |
-| `resolve(board)` | 連鎖を最後まで解く。`{ board, steps, chain }` |
-| `move(board, id, to)` | 引いて離したとき。`{ board, steps, chain }` か `{ error }` |
-| `tap(board, id)` | タップしたとき。押したブロックの塊（下の表）のどれかに道があれば `{ board, steps, chain }`、どれにもなければ `{ blocked: true, blockers: [id…] }`（盤は変わらない）、または `{ error }` |
-| `targets(board, item, { x, y, dir })` | そのアイテムをそのマスに使うと壊れるブロックの `[id…]`（画面が、使う前に光らせるのにも使う） |
-| `useItem(board, item, { x, y, dir })` | アイテムを使う。`{ board, steps, chain }`、壊れるものがなければ `{ error: 'noTarget' }` |
+| `exitFrom(board, id, at)` | `at`（省くといまのマス）が出口の前なら `{ side, out: { x, y } }`（`side` は出口の辺、`out` は盤の外に出切ったときの位置）。ほかは `null` |
+| `move(board, id, to)` | 引いたとき。`to` が出口の前なら、そのブロックが出る（いまのマスのままでも出せる）。ほかは `to` に置く。`{ board, steps, out }`（`out` は出たら `true`、置いたら `false`）か `{ error }` |
+| `tap(board, id)` | タップしたとき。**押したブロック1個だけ**を見る。出口の前まで道があれば走って出る：`{ board, steps, out: true }`。なければ `{ blocked: true, blockers: [id…] }`（盤は変わらない）。または `{ error }` |
+| `area(board, item, { x, y, dir })` | そのアイテムをそのマスに使ったときに当たる範囲 `{ x, y, w, h }`（盤の外にはみ出す分は切る）。画面のねらいの四角に使う。知らないアイテムや盤の外のマスなら `null` |
+| `targets(board, item, { x, y, dir })` | `area` に1マスでもかかる、壊れるブロックの `[id…]`（画面が、使う前に光らせるのにも使う） |
+| `useItem(board, item, { x, y, dir })` | アイテムを使う。壊すだけで、**ほかのブロックは出ない・動かない**。`{ board, steps }`、壊れるものがなければ `{ error: 'noTarget' }` |
 
-- `steps` は、起きた順に並んだイベント（6節の `blockMoved`・`blockBroken`・`blockOut`）。`Dopa.engine` は、これをそのまま自分のイベントの中に入れる
-- `chain` は出口から消えた個数（壊した個数は入れない）
-- `resolve`・`move`・`tap` は、最後の引数に `{ alone: true }` を付けると**つれだしなし**で解く。このとき `tap` の塊は、押したブロック1個だけとみなす（仲間の道は使わない）。盤が D-005 の条件に合うかを確かめる道具だけが使い、遊んでいるときは使わない
+- `steps` は、起きた順に並んだイベント。`move` で置いた：`blockMoved`。`move`・`tap` で出た：`blockMoved` → `blockOut`（必ず1個）。`useItem`：`blockBroken` が壊した数だけ。中身は6節（`blockOut` の `n`・`big` は、規則の層では付けない。進行の層が足す）
+- 1つの操作で盤から変わるのは、引いた・押したブロック1個か、アイテムで壊したブロックだけ
 - 知らない `id`・動けない行き先などは、例外を投げずに `{ error }`（文字列。5節の `reason` と同じ語）を返す
 
 規則の細かい読み方（同じ盤なら必ず同じ順になるように、並べ方も決める）：
 
 | こと | 決まり |
 | --- | --- |
-| 出られる | 企画書3節のとおり。道をふさぐのは、同じ色も含む、ほかの全部のブロック |
+| 出口の前 | ブロックが、同じ色の出口のある辺に着いていて、幅（左右の辺の出口なら高さ）が出口の範囲に全部収まっているマス。離れたところは、道が空いていても出口の前ではない |
+| 道をふさぐもの | 同じ色も含む、ほかの全部のブロック |
 | 道順 | 1マスずつの幅優先。同じ長さなら、上 → 右 → 下 → 左の順に先に見つけたもの |
-| つれだしを見る位置 | 引いたときは**指を離したマス**（始めにいたマスではない）、自動で出るときは**いまのマス**、タップは**押したときのマス**（だれも走る前）。その位置で、出るブロックと辺でくっついている同じ色を、つながりの先まで全部たどる |
-| タップの塊 | 押したブロックと、押したときのマスで辺でくっついている同じ色を、つながりの先まで全部たどったもの（押したブロック1個だけのこともある）。どれを押しても、同じ塊になる |
-| タップで走るブロック | 塊の中で、道がある（`reach` に `exit: true` のマスがある）もの1個だけが走る。押したブロックに道があれば、それ。なければ、行き先までの `steps` がいちばん少ないもの → `id` の小さいもの。道は、ふつうの `reach` で見る（塊の仲間も、じゃまになる） |
-| タップの行き先 | 走るブロックの `reach` のうち、`exit` が `true` で `steps` がいちばん少ないマス。同じなら先に見つけたもの。このマスは走る道と出口を決めるだけで、つれだしには関係しない（ここで初めてくっつく同じ色は、つれて行かない） |
-| タップの段 | 1段めは、塊の全部だけ。走ったブロックが `cause: 'self'` で最初に出て、ほかは全部 `'carried'`（`lead` は走ったブロック。押したブロックも、走らなければ `'carried'`）。それを全部消した盤から、2段めを始める（2段めからは自動で出るブロックなので、いまのマスで見る） |
-| 連鎖の段（`wave`） | 企画書3節の「出られるブロックを全部見つける → 消す」の1回が1段。1段の中の全部を、その段の始めの盤で判定する（引いたときの1段めは、離したマスに置いた盤。タップの1段めは上の「タップの段」） |
-| 1段の中の順 | 出られるブロックを、操作したブロック → 出口に近い（出切るまでのマスが少ない）→ `id` の小さい順に並べ、1つ出るごとに、そのブロックのつれだしを続ける（タップの1段めは上の「タップの段」）。先のつれだしに入ったブロックは、自分でも出られたとしても、つれだしとして1回だけ出る |
-| つれだしの順 | 元（`lead`）からくっついている段数の少ない順 → `id` の小さい順。`via` は、1段だけ元に近い相手（いくつもあれば `id` の小さいもの） |
-| じゃまなブロック（`blockers`） | タップした塊のどれにも道がないときに返す。塊のブロックそれぞれについて「ほかのブロックを通り抜けられるとしたとき、出口を出切るまでの道」を考え、次の順でいちばんよい道を1本選び、その道で重なるブロックを返す：塊の仲間と新しく重なる回数が少ない → ほかのブロックと新しく重なる回数が少ない → 短い → 押したブロックの道 → `id` の小さいブロックの道 → 上右下左の順。だから、塊の仲間が入るのは、仲間をよける道が1本もないとき（引いて動かしたあと）だけ。**正しい盤（2.5節の形の条件を満たす盤）から始めたなら、必ず1つ以上ある。** 出口に収まらないブロックだけの塊のように道が考えられない盤では、空の配列を返す（例外にしない） |
+| タップの行き先 | `reach` のうち、`exit` が `true` で `steps` がいちばん少ないマス。同じなら先に見つけたもの。始めから出口の前にいれば、その場で出る |
+| じゃまなブロック（`blockers`） | 押したブロックに道がないときに返す。「ほかのブロックを通り抜けられるとしたとき、出口の前まで行く道」のうち、次の順でいちばんよい1本を選び、その道で重なるブロックを返す：重なるブロックの数が少ない → 短い → 上右下左の順。正しい盤（2.5節の形の条件を満たす盤）なら必ず1つ以上あり、それを全部取り除いて押し直すと出る。出口に収まらないブロックのように道が考えられない盤では、空の配列を返す（例外にしない） |
 | ハンマー | そのマスのブロック1個 |
 | バクダン | そのマスを中心に 3×3 マスに、1マスでもかかるブロック |
 | ロケット（M2） | `dir: 'row'` は横1列、`'col'` は縦1列に、1マスでもかかるブロック |
@@ -158,7 +152,7 @@ Dopa.engine.actions(state) -> [action] // いま出せる操作（UI はこれ�
 
 - `apply` は渡された `state` を**書き換えない**。新しい `state` を返す
 - 出せない操作を渡したら `{ state, events: [{ type: 'rejected', reason }] }` を返す（例外は投げない）
-- 返ってきた `state` は、連鎖が**全部終わったあと**の形。画面はイベントを順に見せるだけで、演出が途中でも次の操作を `apply` に渡してよい（企画書 V2）。そのとき画面は、残りの演出を早送りして `view` の盤に合わせる
+- 返ってきた `state` は、その操作が**全部終わったあと**の形。画面はイベントを見せるだけで、演出の途中でも次の操作を `apply` に渡してよい（企画書 V2・9節「すぐ次のブロックをつかめる」）
 
 #### create の options
 
@@ -179,10 +173,23 @@ M1 は `config.trial` の盤を順に出し、反転・色の入れ替え・乱�
 1. 指がブロックに触れたら `Dopa.board.reach(view.board, id)` を1回呼ぶ。引いているあいだは盤が変わらないので、呼び直さない
 2. 指に近い行き先を、`reach` が返したマスの中からだけ選び、前に見せたマスからの道順を `Dopa.board.path(board, id, to, from)` で取って動かす（どのマスを「指に近い」とするかは手ざわりなので画面が決めてよい。規則ではない）
 3. いま見せているマスの `exit` が `true` なら、出口を光らせる
-4. 指を離したら `{ type: 'move', id, to }` を渡す。`to` は最後に見せていたマス。始めのマスなら、何も渡さない（0手）
-5. 指が出口の外まで行っても、離すまでは `apply` を呼ばない（M1 はこの形で作り、離すのを待つかどうかは M1 の試遊で決める。変えても画面だけの直しで済む）
+4. 見せているマスが出口の前で、指がそこからさらに**外へ**（`exitFrom` の `side` の向きへ）押したら、**指を離すのを待たずに** `{ type: 'move', id, to }` を渡す（D-021）。`to` は見せているマス。始めのマスのままでもよい。どれだけ押したら「外へ押した」とするかは手ざわりなので、画面が決める（`ui.dragFeel`）
+5. 出たら、その指の引きはそこで終わり。指が画面に付いたままでも、離したことにも、次のブロックをつかんだことにもしない。次のブロックは、押し直すか、別の指ですぐつかめる
+6. 指を離したら、見せているマスで `{ type: 'move', id, to }` を渡す（出口の前なら出る。ほかは置くだけ）。始めのマスなら、出口の前でも何も渡さない（0手。始めのマスから出すのは、4の「外へ押す」だけ）
 
-離したときに返る `blockMoved` の `path` は、始めのマスからの最短の道順。画面はもう動かし終えているので、使わなくてよい。
+返る `blockMoved` の `path` は、始めのマスからの最短の道順。引いたときは画面がもう動かし終えているので、使わなくてよい。
+
+#### れんぞく【M1】
+
+進行の層が数える（規則の層は知らない。画面は数え直さない）。
+
+| 起きたこと | れんぞく（`view.streak.now`） |
+| --- | --- |
+| `move`・`tap` でブロックが1個出た | 1増える。`blockOut` の `n` は増えたあとの数、`big` は `n` が `config.rules.bigEvery` の倍数か |
+| `move` で置いた（出なかった） | 0に戻る。戻る前が2以上なら、`blockMoved` のあとに `streakBroken` を出す |
+| アイテム、`tapBlocked`、`rejected`、`next` | 変わらない（面をまたいで続く） |
+
+`view.streak.best` は、この回でいちばん大きかった数。`create` で両方とも0から始まる。
 
 ## 4. 局面（phase）
 
@@ -202,22 +209,22 @@ create → play ─（消し切った）→ clear ─ next → play（次の面�
           │
           ├（通常：持ち手数0・残りあり・アイテムか取り消しが使える）→ stuck
           │     ├ undo → play
-          │     ├ item → play（持ち手数が戻った）／stuck（まだアイテムがある）／clear（消し切った）／result（どちらも使えない）
+          │     ├ item → stuck（まだアイテムがある）／clear（消し切った）／result（どちらも使えない）
           │     └ giveUp → result（cleared: false）
           └（両方のモード：giveUp）→ result（cleared: false）
 ```
 
-`move` で持ち手数が0になった直後は、その1手を取り消せるので、アイテムがなくても必ず `stuck` で止まる。そのまま `result` へ行くのは、`stuck` で最後のアイテムを使っても、消し切れず、持ち手数も戻らなかったとき（アイテムのあとは取り消せない）だけ。
+`move` で持ち手数が0になった直後は、その1手を取り消せるので、アイテムがなくても必ず `stuck` で止まる。そのまま `result` へ行くのは、`stuck` で最後のアイテムを使っても、消し切れなかったとき（アイテムのあとは取り消せない）だけ。アイテムで壊してもれんぞくは増えないので、`stuck` のアイテムで持ち手数が戻ることはない。
 
 `next` で次の面に入るとき（通常、M2）：持ち手数が `config.rules.minStageMoves`（3手）より少なければ、3手にする（D-012(1)）。イベントは `stageStarted` → `movesChanged`（`reason: 'refill'`、`delta` は足した数）。3手以上あれば変えず、`movesChanged` も出さない。だから、`next` のあとは必ず `play` になる。`create` で始めた1面めには当てない。
 
-1つの操作の中で決める順：盤の規則（動かす・壊す → 連鎖）→ 手数を1引く（`move` だけ。`item` は引かない）→ 連鎖が5個以上なら1戻す → 消し切ったか → 持ち手数が0か → 0なら、アイテムか取り消しが使えるか（使えれば `stuck`、どちらも使えなければ `result`）。消し切ったのが最後の1手なら `clear`（失敗にしない）。
+1つの操作の中で決める順：盤の規則（動かす・出す・壊す）→ 手数を1引く（`move` だけ。`item` は引かない）→ れんぞくが5の倍数になったら1戻す → 消し切ったか → 持ち手数が0か → 0なら、アイテムか取り消しが使えるか（使えれば `stuck`、どちらも使えなければ `result`）。消し切ったのが最後の1手なら `clear`（失敗にしない）。
 
 ## 5. 操作（action）
 
 ```js
-{ type: 'move', id, to: { x, y } }               // 【M1】引いて離した
-{ type: 'tap', id }                               // 【M1】ドパモードのタップ。id は押したブロック（走るのは塊の別のブロックのことがある）
+{ type: 'move', id, to: { x, y } }               // 【M1】引いて、出した（to が出口の前）か、置いた
+{ type: 'tap', id }                               // 【M1】ドパモードのタップ。押したブロック1個だけが走って出る
 { type: 'item', item: 'bomb', x, y }              // 【M1】ハンマー・バクダン。x, y は選んだマス
 { type: 'item', item: 'rocket', x, y, dir }       // M2。dir は 'row' ／ 'col'
 { type: 'undo' }                                  // M2。通常だけ。直前の1手を、手数ごと戻す
@@ -236,13 +243,13 @@ create → play ─（消し切った）→ clear ─ next → play（次の面�
 | --- | --- |
 | `'phase'` | いまの局面・モードでは出せない操作 |
 | `'unknownBlock'` | その `id` のブロックがない |
-| `'samePlace'` | 始めのマスで離した（0手） |
+| `'samePlace'` | `to` がいまのマスで、出口の前でもない（0手） |
 | `'unreachable'` | そこへは行けない |
 | `'noItem'` | そのアイテムを持っていない、知らないアイテム |
 | `'noTarget'` | 壊れるブロックがない（アイテムは減らない） |
 | `'noUndo'` | 戻せる手がない |
 
-取り消し（M2）：`undo` は、直前の `move` の前の盤・持ち手数・かけら・最大の連鎖に戻す。持ち手数が0になった最後の1手も戻せる（`stuck` から `play` に戻る）。戻したあと、`item` を使ったあと、面が終わったあとは、次の `move` まで使えない。ドパモードにはない。
+取り消し（M2）：`undo` は、直前の `move` の前の盤・持ち手数・かけら・れんぞく（`now` と `best`）に戻す。持ち手数が0になった最後の1手も戻せる（`stuck` から `play` に戻る）。戻したあと、`item` を使ったあと、面が終わったあとは、次の `move` まで使えない。ドパモードにはない。
 
 ## 6. イベント（events）
 
@@ -251,15 +258,15 @@ create → play ─（消し切った）→ clear ─ next → play（次の面�
 | type | 主な中身 | いつ |
 | --- | --- | --- |
 | `stageStarted` | `stage`、`stages`。`next` で次の面に入ったとき | 【M1】 |
-| `blockMoved` | `id`（動いたブロック。タップでは**走ったブロック**で、押したブロックと違うことがある）、`path`（始めのマスから止まるマスまで。もう出口の前にいたら、いまのマス1つだけ）、`by`：`'drag'` ／ `'tap'` | 【M1】 |
+| `blockMoved` | `id`（引いた・押したブロック）、`path`（始めのマスから止まるマスまで。もう出口の前にいたら、いまのマス1つだけ）、`by`：`'drag'` ／ `'tap'` | 【M1】 |
 | `itemUsed` | `item`、`x`、`y`、`dir`、`left`（使ったあとの残り。無限なら `null`） | 【M1】 |
-| `blockBroken` | `id`、`color`、`x`、`y`、`w`、`h`、`last`。壊した1個につき1つ | 【M1】 |
-| `blockOut` | 出口から消えた1個につき1つ（下の表） | 【M1】 |
-| `chainEnded` | `chain`（出口から消えた個数）、`big`（`config.rules.bigChain` 以上）。1個も出なければ出さない | 【M1】 |
-| `tapBlocked` | `id`（押したブロック）、`blockers`（3.1節）。塊のどれにも道がなくて出なかった（`state` は変わらない） | 【M1】 |
-| `movesChanged` | `left`、`delta`、`reason`：`'move'` ／ `'chain'` ／ `'undo'` ／ `'refill'`（次の面に入るときに3手まで足した。4節） | M2 |
+| `blockBroken` | `id`、`color`、`x`、`y`、`w`、`h`、`last`（面の最後の1個なら `true`）。壊した1個につき1つ。`id` の小さい順 | 【M1】 |
+| `blockOut` | 出口から出た。1つの操作で多くても1つ（下の表） | 【M1】 |
+| `streakBroken` | `count`（途切れる前のれんぞくの数。2以上）。出さずに置いたときだけ | 【M1】 |
+| `tapBlocked` | `id`（押したブロック）、`blockers`（3.1節）。道がなくて出なかった（`state` は変わらない） | 【M1】 |
+| `movesChanged` | `left`、`delta`、`reason`：`'move'` ／ `'streak'` ／ `'undo'` ／ `'refill'`（次の面に入るときに3手まで足した。4節） | M2 |
 | `undone` | — | M2 |
-| `stageCleared` | `stage`、`maxChain`、`shards`（リールの前のかけら） | 【M1】（`shards` は M2） |
+| `stageCleared` | `stage`、`bestStreak`（この回の最高）、`shards`（リールの前のかけら） | 【M1】（`shards` は M2） |
 | `reelSpun` | `symbol`（`'x1'`・`'x2'`・`'x3'`・`'x5'`・`'x10'`・`'item'`）、`multiplier`、`item`（なければ `null`）、`shards`（掛けたあと） | M2 |
 | `stuck` | `items`（残っているアイテムの `key` の配列。空のこともある）、`canUndo`。片方は必ず使える | M2 |
 | `runEnded` | `cleared`、`stage`、`shards`（回の合計。下の「かけらの数え方」）、`reason`：`'allClear'` ／ `'noMoves'`（持ち手数0で、アイテムも取り消しも使えない） ／ `'giveUp'`（「おわる」を選んだ。`stuck` からでも同じ） | 【M1】は `'allClear'` だけ（`shards` は M2） |
@@ -269,29 +276,19 @@ create → play ─（消し切った）→ clear ─ next → play（次の面�
 
 | 名前 | 中身 |
 | --- | --- |
-| `id`、`color`、`x`、`y`、`w`、`h` | 消える直前のブロック（タップで走ったブロックは、走って止まった出口の前のマス。ほかの仲間は、動いていない元のマス） |
-| `n` | この操作で何個めに出たか（1から。音の高さと「○れんさ」に使う） |
-| `wave` | 連鎖の何段めか（1から） |
-| `cause` | `'self'`：引いたブロックか、タップで走ったブロックが、1段めに自分で出た。`'opened'`：道が開いて（またはどいて）出た。`'carried'`：つれだしで出た |
-| `lead` | `'carried'` のとき、つれだしの元の `id`。ほかは `null` |
-| `via` | `'carried'` のとき、くっついていた相手の `id`（元に近いほう。つながりを見せるのに使う）。3.1節の「つれだしを見る位置」での相手なので、タップの1段めは**走る前**にくっついていた相手（元のブロックは、もう出口の前まで走っている）。ほかは `null` |
-| `side` | 出口の辺（`'carried'` は、元と同じ出口に吸い込む） |
-| `out` | `'self'`・`'opened'` のとき、まっすぐ出切った位置 `{ x, y }`。`'carried'` は `null`（道を問わないので、画面がほかのブロックの上を通して吸い込んでよい） |
+| `id`、`color`、`x`、`y`、`w`、`h` | 出る直前のブロック（位置は出口の前のマス） |
+| `side`、`out` | 出口の辺と、まっすぐ出切った位置 `{ x, y }` |
 | `last` | 面の最後の1個なら `true` |
+| `n` | 出たあとのれんぞくの数（音の高さと「○ れんぞく」に使う） |
+| `big` | `n` が `config.rules.bigEvery` の倍数なら `true`（大きく祝う） |
 
-例：バクダンで2個壊し、道が開いて赤が出て、くっついた赤を1個つれ、次の段で青が出て面が終わった。
-
-```
-itemUsed(bomb) → blockBroken → blockBroken
-→ blockOut(n1, wave1, opened) → blockOut(n2, wave1, carried, lead, via)
-→ blockOut(n3, wave2, opened, last) → chainEnded(3) → stageCleared
-```
-
-例：ドパモードで、赤が2個くっついた塊の片方をタップした。塊ごと出て、道が開いた青が次の段で出た。押したほうに道がなく、もう片方が走ったときも同じ形で、`blockMoved` と n1 の `id` が走ったほう、n2 の `id` が押したほうになる。
+例（れんぞくが4のとき）：
 
 ```
-blockMoved(tap, path) → blockOut(n1, wave1, self) → blockOut(n2, wave1, carried, lead, via)
-→ blockOut(n3, wave2, opened) → chainEnded(3)
+引いて出した      blockMoved(drag) → blockOut(n5, big)
+タップで、面の最後の1個が出た  blockMoved(tap) → blockOut(n5, big, last) → stageCleared
+引いて置き直した   blockMoved(drag) → streakBroken(4)
+バクダンで2個壊した  itemUsed(bomb) → blockBroken → blockBroken（れんぞくは4のまま）
 ```
 
 かけらの数え方（M2。企画書7節。両方のモードで同じ）：消し切った面は、消したマスの数にドパリールの倍率を掛けて入る。途中で終わったとき（`'noMoves'`・`'giveUp'`）の面は、それまでに消したマスの数が、リールなしの等倍で入る。`runEnded.shards` と `view.result.shards` は、その両方を足した回の合計。
@@ -311,10 +308,10 @@ blockMoved(tap, path) → blockOut(n1, wave1, self) → blockOut(n2, wave1, carr
   moves: { used, left },                                               // 【M1】left は、数えないとき（ドパモードと M1）null
   canUndo,                                                             // M2（M1 は false）
   items: [{ key, label, left, infinite, usable }],                     // 【M1】無限なら left は null。M1 はハンマーとバクダン
-  chain: { stageMax, runMax },                                         // 【M1】
+  streak: { now, best },                                               // 【M1】れんぞく。best はこの回の最高
   shards: { stage, run },                                              // M2（M1 は 0）。stage はいまの面で消した分（リールの前）、run は回に入った分の合計
-  clear:  { stage, maxChain, shards, reel } | null,                    // 【M1】は stage と maxChain。reel は reelSpun の中身と同じ
-  result: { cleared, stage, stages, blocksLeft, maxChain, movesUsed, shards } | null   // 【M1】（shards は M2）
+  clear:  { stage, bestStreak, shards, reel } | null,                  // 【M1】は stage と bestStreak。reel は reelSpun の中身と同じ
+  result: { cleared, stage, stages, blocksLeft, bestStreak, movesUsed, shards } | null   // 【M1】（shards は M2）
 }
 ```
 
@@ -329,7 +326,7 @@ M1 では保存しない。M2 で形を作り、M3 で画面とつなぐ。
 ```js
 data = {
   format: 1,
-  progress: { shards, records: { clears, bestStage, bestChain } },   // かけらの合計と、通常の記録
+  progress: { shards, records: { clears, bestStage, bestStreak } },   // かけらの合計と、通常の記録
   sound: true,
   run: state | null                                                  // 途中の回（Dopa.engine の state をそのまま）
 }
@@ -388,6 +385,7 @@ Dopa.progress.startItems(progress) -> { count, choices: [key…] }      // 通�
 | `[data-exit="色"]` | 出口1つ。`data-side`・`data-at`・`data-len`。中に印 |
 | `[data-item="hammer"]` など | アイテムのボタン。持っているあいだ `aria-pressed="true"`。ロケット（M2）は、持っているあいだ `data-dir` に `row` ／ `col` |
 | `[data-blocker]` | じゃまをしていて光っているブロック（`tapBlocked` の `blockers`） |
+| `[data-streak]` | れんぞくの表示。値は `view.streak.now`。2以上のときだけ見せる。盤（`[data-board]`）に重ねない |
 | `#app[data-phase]` | `view.phase` |
 
 見本（`listPresets()`）は、開くたびに同じ見た目になるようにする（乱数を固定し、時刻や終わらないアニメーションを入れない）。e2e が基準画像と許容0画素で比べる（S-01）。見本は、エンジンの `create`（`seed` と `from`）と決まった操作で作り、画面が盤を手で書かない。
@@ -430,31 +428,30 @@ Dopa.progress.startItems(progress) -> { count, choices: [key…] }      // 通�
 
 | 使い方 | 中身 | いつ |
 | --- | --- | --- |
-| `node tools/boards.mjs --check` | `src/engine/boards.js` の全部の盤を2.5節の条件で確かめ、盤ごとに1行（id・大きさ・色の数・ブロックの数・`par`・合否）を出す。1つでもだめなら終了コード1 | 【M1】 |
-| `node tools/boards.mjs --make --seed N` | 盤を作って解き、条件に合うものを `src/engine/boards.js` に書き出す。同じシードなら同じファイルになる（探すのを打ち切るのは回数で決め、時間では決めない）。M1 は、条件に合う候補を多めに作って並べ、`trial` の6面に使うものだけを書き出す。候補の一覧（連鎖の大きさの順）は画面に出す | 【M1】は6面、M2 で `boardGen.count` の300面 |
+| `node tools/boards.mjs --check` | `src/engine/boards.js` の全部の盤を2.5節の条件で確かめ、盤ごとに1行（id・大きさ・色の数・ブロックの数・`setups`・`par`・合否）を出す。通常の盤は、いちばん少ない手数の解き方（`[[id, x, y], …]`。できれば下ごしらえを先に済ませるもの）も1行出す（画面の見本と検証が使う）。1つでもだめなら終了コード1 | 【M1】 |
+| `node tools/boards.mjs --make --seed N` | 盤を作って解き、条件に合うものを `src/engine/boards.js` に書き出す。同じシードなら同じファイルになる（探すのを打ち切るのは回数で決め、時間では決めない）。M1 は、条件に合う候補を多めに作って並べ、`trial` の6面に使うものだけを書き出す。候補の一覧は画面に出す | 【M1】は6面、M2 で `boardGen.count` の300面 |
 
-ほかの道具とテストが使う関数（`export`。読み込んだだけでは何も動かない）：
+ほかの道具とテストが使う関数（`export`。読み込んだだけでは何も動かない）【M1】：
 
 ```js
-solveAlone(Dopa, board)   -> { ok, moves }  // つれだしなしで解けるか【M1】
-tapsOut(Dopa, board)      -> ok             // つれだしなしで、タップだけで消し切れるか【M1】
-findPar(Dopa, board)      -> 手数 | null     // つれだしありで見つけた最短【M1】
-findBigChain(Dopa, board, { maxMoves }) -> { maxChain, moves } | null   // つれだしありで maxMoves 手以内に消し切る解き方のうち、見つけた中で最大の連鎖がいちばん大きいもの【M1】
-randomTaps(Dopa, board, { n, seed }) -> { cleared, meanMaxChain }  // でたらめのタップを n 回【M1】
+openBlocks(Dopa, board)   -> [id…]                     // いま出せるブロック
+clearsAll(Dopa, board)    -> ok                        // 下ごしらえなしで消し切れるか（1つの順で決まる）
+findSetups(Dopa, board, { max }) -> { setups, moves } | null   // 下ごしらえの最少の数と、その解き方。max 手以内になければ null
+findFrontSetups(Dopa, board, setups) -> { moves } | null       // 始めに setups 手だけ続けて置き直せば、残りを途切れずに全部出せる解き方
+randomOrders(Dopa, board, { n, seed }) -> { cleared, manyShare, meanOpen }   // でたらめな順に出して n 回
 ```
 
-- `moves` は `[{ id, to: { x, y } }, …]`。`Dopa.board.move` に順に渡せば、同じ結果を確かめられる
-- `randomTaps` の「でたらめ」：残っているブロックから同じ確率で1つ選んで押し、出なければ選び直す。消し切るまでを1回とし、n 回の「最大の連鎖」の平均を返す。`cleared` は消し切った回数。k 回め（0から）の乱数のシードは `seed + k`。盤の条件を見るときは `boardGen.dopa` の `tapRuns`・`tapSeed` を渡す
-
-`solveAlone` が `ok: false` を返すのは「決めた上限まで探して見つからなかった」で、解けないことの証明ではない（そういう盤は入れないだけ）。`ok: true` は、解いた手順が見つかったということなので確か。
+- `moves` は `[{ id, to: { x, y } }, …]`（出す手も入る）。`Dopa.board.move` に順に渡せば、同じ結果を確かめられる
+- `findSetups` の探し方は2.5節の幅優先。盤の数の上限で打ち切ったときは、数を答えずに `null` を返す（その盤は入れない）
+- `randomOrders`：いま出せるブロックから同じ確率で1つ選んで出す、を消し切るか出せるものがなくなるまでで1回。1個出す直前ごとに1つの場面と数え、`manyShare` は n 回の全部の場面のうち、出せるブロックが `boardGen.dopa.manyOpen` 個以上あった割合、`meanOpen` は出せるブロックの数の平均、`cleared` は消し切った回数。k 回め（0から）の乱数のシードは `seed + k`
 
 ### `Dopa.sim`（M2）
 
 ```js
-Dopa.sim.playBoard({ board, player, seed }) -> { moves, cleared, maxChain, bigChains }   // 盤1つを、持ち手数なしで（I5）
-Dopa.sim.playOne({ seed, mode, player }) -> { seed, mode, player, cleared, stage, movesUsed, movesLeft, maxChain, bigChains, ended }
+Dopa.sim.playBoard({ board, player, seed }) -> { moves, setups, cleared, bestStreak }   // 盤1つを、持ち手数なしで（I5）
+Dopa.sim.playOne({ seed, mode, player }) -> { seed, mode, player, cleared, stage, movesUsed, movesLeft, bestStreak, ended }
 Dopa.sim.many({ n, mode, player, seedFrom }) -> [summary]
-Dopa.sim.stats(rows) -> { n, clearRate, bigChainsMean, movesMean, stageMean, unfinished }
+Dopa.sim.stats(rows) -> { n, clearRate, bestStreakMean, movesMean, stageMean, unfinished }
 ```
 
 - `player`：`'ahead'`（2手先まで読む）、`'greedy'`（目先の1手だけ）、`'random'`（でたらめ。ドパモードはタップだけ）
