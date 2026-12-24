@@ -1,6 +1,6 @@
 'use strict';
-// 進行の層 Dopa.engine（docs/api.md 3.2節〜7節の【M1】、docs/backlog.md T-104 の完了条件）のテスト。
-// 盤の上の規則そのものは board.test.js が見る。ここは、面・手数・アイテムの残り・局面・イベントの並び・view。
+// 進行の層 Dopa.engine（docs/api.md 3.2節〜7節の【M1】、docs/backlog.md T-109 の完了条件6）のテスト。
+// 盤の上の規則そのものは board.test.js が見る。ここは、面・れんぞく・手数・アイテムの残り・局面・イベントの並び・view。
 
 const test = require('node:test');
 const assert = require('node:assert/strict');
@@ -40,18 +40,41 @@ function randomAction(rng, state) {
   return action;
 }
 
-// 通常の面を、道具が見つけた解き方で消し切る
-async function solveStage(state) {
-  const { solveShort } = await tool;
+// 操作を順に渡す。{ state, events }（events は全部をつないだもの）
+function play(state, actions) {
   const events = [];
   let now = state;
-  const { moves } = solveShort(Dopa, E.view(state).board);
-  for (const m of moves) {
-    const r = step(now, { type: 'move', id: m.id, to: m.to });
-    events.push(...r.events);
+  for (const action of actions) {
+    const r = step(now, action);
+    events.push(...plain(r.events));
     now = r.state;
   }
-  return { state: now, events, count: moves.length };
+  return { state: now, events };
+}
+
+// 通常の面を、道具が見つけた解き方（始めに下ごしらえを済ませるもの）で消し切る
+async function solveStage(state) {
+  const { findSetups, findFrontSetups } = await tool;
+  const { board } = E.view(state);
+  const { setups } = findSetups(Dopa, board, { max: 5 });
+  const { moves } = findFrontSetups(Dopa, board, setups) || findSetups(Dopa, board, { max: setups });
+  return { ...play(state, moves.map((m) => ({ type: 'move', id: m.id, to: m.to }))), setups, count: moves.length };
+}
+
+// 出せるブロックを1つ出す操作 ／ 出口の前でないマスに置く操作（なければ undefined）
+function findMove(state, exit) {
+  const { board } = E.view(state);
+  for (const { id } of board.blocks) {
+    const p = plain(Dopa.board.reach(board, id)).find((v) => v.exit === exit && (exit || v.steps > 0));
+    if (p) return { type: 'move', id, to: { x: p.x, y: p.y } };
+  }
+  return undefined;
+}
+// 出せるものを n 個出す
+function outTimes(state, n) {
+  let now = { state, events: [] };
+  for (let i = 0; i < n; i += 1) now = step(now.state, findMove(now.state, true));
+  return now;
 }
 
 // ---- create ----
@@ -88,33 +111,37 @@ test('create の from：面とアイテムの数を直に決める（書かな�
 
 // ---- 通しで遊ぶ ----
 
-test('通常：解き方どおりに指すと、3面を消し切って result（cleared: true）に着く', async () => {
+test('通常：解き方どおりに指すと、3面を消し切って result（cleared: true）に着く。れんぞくは、下ごしらえのあと途切れない', async () => {
   let s = start({ seed: 1, mode: 'normal' });
   let used = 0;
+  let best = 0;
   for (let stage = 1; stage <= 3; stage += 1) {
+    const blocks = E.view(s).blocksLeft;
+    const before = E.view(s).streak.now;
     const solved = await solveStage(s);
     used += solved.count;
+    best = Math.max(best, blocks);
     s = solved.state;
     const v = E.view(s);
     assert.deepEqual([v.phase, v.stage, v.blocksLeft, v.moves.used, v.moves.left], ['clear', stage, 0, used, null]);
-    const chains = solved.events.filter((e) => e.type === 'chainEnded').map((e) => e.chain);
-    assert.deepEqual(plain(solved.events.at(-1)), { type: 'stageCleared', stage, maxChain: Math.max(...chains) });
-    assert.deepEqual(plain(v.clear), { stage, maxChain: Math.max(...chains) });
+    assert.deepEqual(plain(v.streak), { now: blocks, best });
+    assert.deepEqual(solved.events.filter((e) => e.type === 'streakBroken'), before ? [{ type: 'streakBroken', count: before }] : []);
+    assert.deepEqual(solved.events.at(-1), { type: 'stageCleared', stage, bestStreak: best });
+    assert.deepEqual(plain(v.clear), { stage, bestStreak: best });
     assert.equal(v.result, null);
     const r = step(s, { type: 'next' });
     s = r.state;
+    assert.deepEqual(plain(E.view(s).streak), { now: blocks, best }, '面をまたいで続く');
     if (stage < 3) {
       assert.deepEqual(plain(r.events), [{ type: 'stageStarted', stage: stage + 1, stages: 3 }]);
-      const now = E.view(s);
-      assert.deepEqual([now.phase, now.stage, now.chain.stageMax, now.clear], ['play', stage + 1, 0, null]);
-      assert.ok(now.chain.runMax >= Math.max(...chains));
+      assert.deepEqual([E.view(s).phase, E.view(s).stage, E.view(s).clear], ['play', stage + 1, null]);
     } else {
       assert.deepEqual(plain(r.events), [{ type: 'runEnded', cleared: true, stage: 3, reason: 'allClear' }]);
     }
   }
   const v = E.view(s);
   assert.equal(v.phase, 'result');
-  assert.deepEqual(plain(v.result), { cleared: true, stage: 3, stages: 3, blocksLeft: 0, maxChain: v.chain.runMax, movesUsed: used });
+  assert.deepEqual(plain(v.result), { cleared: true, stage: 3, stages: 3, blocksLeft: 0, bestStreak: best, movesUsed: used });
   assert.equal(v.clear, null);
   assert.deepEqual(plain(E.actions(s)), []);
 });
@@ -131,9 +158,11 @@ test('ドパモード：でたらめのタップだけで、3面を消し切っ�
       types(r.events).forEach((t) => seen.add(t));
       s = r.state;
     }
-    const { result, moves } = E.view(s);
+    const { result, moves, streak } = E.view(s);
+    const total = ['d006', 'd007', 'd008'].reduce((sum, id) => sum + Dopa.boards.dopa.find((b) => b.id === id).blocks.length, 0);
+    assert.deepEqual([streak.now, streak.best, result.bestStreak], [total, total, total], 'タップだけなら、一度も途切れない');
     assert.deepEqual([result.cleared, result.stage, result.blocksLeft, moves.used, moves.left], [true, 3, 0, 0, null]);
-    assert.ok(!seen.has('blockBroken') && !seen.has('rejected'), [...seen].join());
+    for (const t of ['blockBroken', 'rejected', 'streakBroken']) assert.ok(!seen.has(t), t);
   }
 });
 
@@ -150,43 +179,107 @@ test('同じシードと同じ操作の並びなら同じ結果。途中で JSON
       types(ra.events).forEach((t) => seen.add(t));
       [a, b] = [ra.state, rb.state];
     }
-    for (const t of ['blockMoved', 'blockOut', 'blockBroken', 'itemUsed', 'chainEnded']) assert.ok(seen.has(t), `${mode} ${t}`);
+    for (const t of ['blockMoved', 'blockOut', 'blockBroken', 'itemUsed', 'streakBroken']) assert.ok(seen.has(t), `${mode} ${t}`);
   }
 });
 
-test('でたらめに遊んでも、手数・アイテム・連鎖の記録が、起きたイベントと合う', () => {
+test('でたらめに遊んでも、変わるのは1個だけで、れんぞく・手数・アイテムの記録が、起きたイベントと合う', () => {
+  const seen = { move: 0, tap: 0, big: 0, broken: 0 };
   for (const mode of ['normal', 'dopa']) {
-    for (let seed = 1; seed <= 20; seed += 1) {
+    for (let seed = 1; seed <= 40; seed += 1) {
       const rng = Dopa.rng.create('engine-count:' + mode + seed);
       let s = start({ seed, mode });
-      const want = { used: 0, stageMax: 0, runMax: 0, left: { hammer: 1, bomb: 1 } };
-      for (let i = 0; i < 150 && E.actions(s).length; i += 1) {
+      const want = { used: 0, now: 0, best: 0, left: { hammer: 1, bomb: 1 } };
+      for (let i = 0; i < 80 && E.actions(s).length; i += 1) {
         const action = randomAction(rng, s);
-        const before = E.view(s);
-        const { state, events } = step(s, action);
+        // でたらめだけでは続けて出ないので、半分は出せるものを出す
+        const go = action.type === 'move' && rng.chance(0.5) ? findMove(s, true) || action : action;
+        const before = plain(E.view(s));
+        const { state, events } = step(s, go);
+        const v = plain(E.view(state));
         const list = types(events);
-        if (action.type === 'move' && list[0] === 'blockMoved') want.used += 1;
-        if (list[0] === 'itemUsed') want.left[action.item] -= 1;
-        if (list[0] === 'stageStarted') want.stageMax = 0;
-        const out = events.filter((e) => e.type === 'blockOut').length;
-        const broken = events.filter((e) => e.type === 'blockBroken').length;
-        const ended = events.filter((e) => e.type === 'chainEnded');
-        assert.deepEqual(plain(ended), out ? [{ type: 'chainEnded', chain: out, big: out >= 5 }] : []);
-        want.stageMax = Math.max(want.stageMax, out);
-        want.runMax = Math.max(want.runMax, out);
-        const v = E.view(state);
-        if (action.type !== 'next') {
-          assert.equal(v.blocksLeft, before.blocksLeft - out - broken);
+        const gone = events.filter((e) => e.type === 'blockOut' || e.type === 'blockBroken').map((e) => e.id);
+        const outs = events.filter((e) => e.type === 'blockOut');
+        if (go.type === 'move' || go.type === 'tap') {
+          assert.deepEqual(v.board.blocks.filter((b) => b.id !== go.id), before.board.blocks.filter((b) => b.id !== go.id));
+          seen[go.type] += 1;
+        }
+        if (go.type === 'item') {
+          assert.equal(outs.length, 0, 'アイテムのあとに、ほかのブロックは出ない');
+          assert.deepEqual(v.board.blocks, before.board.blocks.filter((b) => !gone.includes(b.id)));
+        }
+        if (outs.length) {
+          want.now += 1;
+          assert.deepEqual([outs.length, outs[0].id, outs[0].n, outs[0].big], [1, go.id, want.now, want.now % 5 === 0]);
+          if (outs[0].big) seen.big += 1;
+        }
+        const put = list[0] === 'blockMoved' && !outs.length;
+        assert.deepEqual(plain(events.filter((e) => e.type === 'streakBroken')), put && want.now >= 2 ? [{ type: 'streakBroken', count: want.now }] : []);
+        if (put && want.now >= 2) seen.broken += 1;
+        if (put) want.now = 0;
+        want.best = Math.max(want.best, want.now);
+        if (go.type === 'move' && list[0] === 'blockMoved') want.used += 1;
+        if (list[0] === 'itemUsed') want.left[go.item] -= 1;
+        if (go.type !== 'next') {
+          assert.equal(v.blocksLeft, before.blocksLeft - gone.length);
           assert.equal(v.phase, v.blocksLeft ? 'play' : 'clear');
           assert.equal(list.at(-1) === 'stageCleared', v.blocksLeft === 0);
         }
         assert.equal(v.moves.used, want.used);
-        assert.deepEqual(plain(v.chain), { stageMax: want.stageMax, runMax: want.runMax });
-        if (mode === 'normal') assert.deepEqual(plain(v.items).map((k) => k.left), [want.left.hammer, want.left.bomb]);
+        assert.deepEqual(v.streak, { now: want.now, best: want.best });
+        if (mode === 'normal') assert.deepEqual(v.items.map((k) => k.left), [want.left.hammer, want.left.bomb]);
         s = state;
       }
     }
   }
+  assert.ok(seen.move + seen.tap > 2000 && seen.big > 20 && seen.broken > 20, JSON.stringify(seen));
+});
+
+// ---- れんぞく（docs/api.md 3.2節の表） ----
+
+test('れんぞく：引いて出してもタップで出しても、1個ごとに n が1ずつ増え、5・10で big', () => {
+  let s = start({ mode: 'dopa' });
+  for (let n = 1; n <= 11; n += 1) {
+    const go = findMove(s, true);
+    const r = step(s, n % 2 ? go : { type: 'tap', id: go.id });
+    assert.deepEqual(types(r.events), ['blockMoved', 'blockOut']);
+    assert.deepEqual([r.events[0].by, r.events[1].id, r.events[1].n, r.events[1].big], [n % 2 ? 'drag' : 'tap', go.id, n, n === 5 || n === 10]);
+    s = r.state;
+    assert.deepEqual(plain(E.view(s).streak), { now: n, best: n });
+  }
+});
+
+test('れんぞく：出さずに置くと0に戻る。streakBroken は、戻る前が2以上のときだけ、blockMoved のあとに出る。best は残る', () => {
+  for (const count of [0, 1, 2, 3]) {
+    const before = outTimes(start({ mode: 'normal' }), count).state;
+    const r = step(before, findMove(before, false));
+    assert.deepEqual(types(r.events), count >= 2 ? ['blockMoved', 'streakBroken'] : ['blockMoved'], `${count}`);
+    if (count >= 2) assert.deepEqual(plain(r.events[1]), { type: 'streakBroken', count });
+    assert.deepEqual(plain(E.view(r.state).streak), { now: 0, best: count });
+    const again = outTimes(r.state, 1);
+    assert.equal(again.events[1].n, 1, 'また1から数える');
+    assert.deepEqual(plain(E.view(again.state).streak), { now: 1, best: Math.max(1, count) });
+  }
+});
+
+test('れんぞく：アイテム・出られないタップ・断られた操作・次の面では変わらない', () => {
+  let s = outTimes(start({ mode: 'dopa' }), 3).state;
+  const same = (r, why) => {
+    assert.deepEqual(plain(E.view(r.state).streak), { now: 3, best: 3 }, why);
+    return r;
+  };
+  const { board } = E.view(s);
+  const stuck = board.blocks.find((b) => Dopa.board.tap(board, b.id).blocked);
+  assert.deepEqual(types(same(step(s, { type: 'tap', id: stuck.id }), 'tapBlocked').events), ['tapBlocked']);
+  assert.deepEqual(types(same(step(s, { type: 'move', id: stuck.id, to: { x: -1, y: 0 } }), 'rejected').events), ['rejected']);
+  assert.deepEqual(types(same(step(s, { type: 'move', id: stuck.id, to: { x: stuck.x, y: stuck.y } }), 'samePlace').events), ['rejected']);
+  while (E.view(s).phase === 'play') {
+    const [b] = E.view(s).board.blocks;
+    s = same(step(s, { type: 'item', item: 'bomb', x: b.x, y: b.y }), 'アイテム').state;
+  }
+  assert.deepEqual(plain(E.view(s).clear), { stage: 1, bestStreak: 3 });
+  s = same(step(s, { type: 'next' }), '次の面').state;
+  assert.equal(outTimes(s, 1).events[1].n, 4, '次の面で続きから');
 });
 
 // ---- 出せない操作 ----
@@ -228,25 +321,23 @@ test('断る：いないブロック・始めのマス・行けないマス。�
 
 // ---- 引く・タップ ----
 
-test('引いて何も出なければ、blockMoved だけ。1手と数える', () => {
+test('引いて置けば blockMoved だけ、出口の前なら blockMoved → blockOut。どちらも1手と数える', () => {
   const s = start({ mode: 'normal' });
   const { board } = E.view(s);
-  let quiet = 0;
+  const seen = { put: 0, out: 0 };
   for (const b of board.blocks) {
-    for (const p of Dopa.board.reach(board, b.id).filter((q) => q.steps > 0)) {
+    for (const p of Dopa.board.reach(board, b.id).filter((q) => q.exit || q.steps > 0)) {
       const r = step(s, { type: 'move', id: b.id, to: { x: p.x, y: p.y } });
-      assert.equal(r.events[0].type, 'blockMoved');
       assert.equal(r.events[0].by, 'drag');
       assert.equal(E.view(r.state).moves.used, 1);
-      if (r.events.some((e) => e.type === 'blockOut')) continue;
-      quiet += 1;
-      assert.deepEqual(types(r.events), ['blockMoved']);
+      assert.deepEqual(types(r.events), p.exit ? ['blockMoved', 'blockOut'] : ['blockMoved']);
+      seen[p.exit ? 'out' : 'put'] += 1;
     }
   }
-  assert.ok(quiet > 0);
+  assert.ok(seen.put > 0 && seen.out > 0);
 });
 
-test('ドパモード：道のないタップは tapBlocked で state は同じもの。道があれば blockMoved → blockOut … → chainEnded', () => {
+test('ドパモード：道のないタップは tapBlocked で state は同じもの。道があれば、押した1個だけの blockMoved → blockOut', () => {
   const s = start({ mode: 'dopa' });
   const { board } = E.view(s);
   const seen = { blocked: 0, out: 0 };
@@ -260,8 +351,7 @@ test('ドパモード：道のないタップは tapBlocked で state は同じ�
       continue;
     }
     seen.out += 1;
-    const chain = r.events.filter((e) => e.type === 'blockOut').length;
-    assert.deepEqual(types(r.events), ['blockMoved', ...Array(chain).fill('blockOut'), 'chainEnded']);
+    assert.deepEqual(Array.from(r.events, (e) => [e.type, e.id]), [['blockMoved', b.id], ['blockOut', b.id]]);
     assert.equal(r.events[0].by, 'tap');
   }
   assert.ok(seen.blocked > 0 && seen.out > 0, JSON.stringify(seen));
@@ -269,9 +359,7 @@ test('ドパモード：道のないタップは tapBlocked で state は同じ�
 
 test('ドパモード：引くこともできる（1手と数える）', () => {
   const s = start({ mode: 'dopa' });
-  const { board } = E.view(s);
-  const b = board.blocks.find((k) => Dopa.board.reach(board, k.id).length > 1);
-  const r = step(s, { type: 'move', id: b.id, to: plain(Dopa.board.reach(board, b.id)[1]) });
+  const r = step(s, findMove(s, true));
   assert.equal(r.events[0].by, 'drag');
   assert.equal(E.view(r.state).moves.used, 1);
 });
@@ -331,28 +419,25 @@ test('ドパモードのアイテム：何回使っても減らない（left: nu
   assert.equal(E.view(s).moves.used, 0);
 });
 
-test('イベントの並び（docs/api.md 6節の例）：itemUsed → 壊れたもの → 出たもの → chainEnded → stageCleared', () => {
-  // でたらめに使い、壊したあとに連鎖が起きて面が終わった場面を集める
-  const want = /^itemUsed( blockBroken)+( blockOut)+ chainEnded stageCleared$/;
-  let found = 0;
-  // まれな場面なので、面の順（config.trial）に左右されないように、どのシードでも3面とも探す
-  for (let n = 0; n < 600 && found < 3; n += 1) {
-    const seed = 1 + Math.floor(n / 3);
+test('イベントの並び（docs/api.md 6節の例）：itemUsed → blockBroken …。面が終わったら最後に stageCleared', () => {
+  for (let seed = 1; seed <= 30; seed += 1) {
     const rng = Dopa.rng.create('engine-order:' + seed);
-    let s = start({ mode: 'dopa', from: { stage: 1 + (n % 3) } });
+    let s = start({ mode: 'dopa' });
     while (E.view(s).phase === 'play') {
       const { state, events } = step(s, { type: 'item', item: rng.pick(['hammer', 'bomb']), x: rng.int(5), y: rng.int(6) });
-      const line = types(events).join(' ');
-      assert.match(line, /^(rejected|itemUsed( blockBroken)+(( blockOut)+ chainEnded)?( stageCleared)?)$/);
-      if (want.test(line)) {
-        found += 1;
-        assert.equal(events.filter((e) => e.last).length, 1);
-        assert.equal(events.at(-3).last, true, 'いちばん最後に出た1個');
-      }
+      const cleared = E.view(state).phase === 'clear';
+      assert.match(types(events).join(' '), cleared ? /^itemUsed( blockBroken)+ stageCleared$/ : /^(rejected|itemUsed( blockBroken)+)$/);
+      assert.deepEqual(plain(events).filter((e) => e.last), cleared ? [plain(events.at(-2))] : []);
       s = state;
     }
   }
-  assert.ok(found >= 3);
+  // 最後の1個が出たとき
+  let s = start({ mode: 'dopa' });
+  s = outTimes(s, E.view(s).blocksLeft - 1).state;
+  const [b] = E.view(s).board.blocks;
+  const r = step(s, { type: 'tap', id: b.id });
+  assert.deepEqual(types(r.events), ['blockMoved', 'blockOut', 'stageCleared']);
+  assert.equal(r.events[1].last, true);
 });
 
 // ---- view ----
@@ -360,14 +445,14 @@ test('イベントの並び（docs/api.md 6節の例）：itemUsed → 壊れた
 test('view：7節の形。色の印が付き、Dopa.board にそのまま渡せる', () => {
   const v = plain(E.view(start({ seed: 1, mode: 'normal' })));
   assert.deepEqual(Object.keys(v).sort(), [
-    'blocksLeft', 'board', 'canUndo', 'chain', 'clear', 'items', 'mode', 'modeLabel', 'moves',
-    'phase', 'result', 'shards', 'stage', 'stages', 'version',
+    'blocksLeft', 'board', 'canUndo', 'clear', 'items', 'mode', 'modeLabel', 'moves',
+    'phase', 'result', 'shards', 'stage', 'stages', 'streak', 'version',
   ]);
   assert.equal(v.version, Dopa.config.version);
   assert.equal(v.modeLabel, '通常');
   assert.equal(v.blocksLeft, v.board.blocks.length);
-  assert.deepEqual([v.moves, v.canUndo, v.chain, v.shards, v.clear, v.result], [
-    { used: 0, left: null }, false, { stageMax: 0, runMax: 0 }, { stage: 0, run: 0 }, null, null,
+  assert.deepEqual([v.moves, v.canUndo, v.streak, v.shards, v.clear, v.result], [
+    { used: 0, left: null }, false, { now: 0, best: 0 }, { stage: 0, run: 0 }, null, null,
   ]);
   assert.deepEqual(v.items, [
     { key: 'hammer', label: 'ハンマー', left: 1, infinite: false, usable: true },

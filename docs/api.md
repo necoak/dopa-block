@@ -47,7 +47,7 @@
 | `version`、`storage.key` | 版、保存のキー | 【M1】 |
 | `colors` | `[{ key, label, mark }]`。`key` は `'red'`・`'blue'`・`'yellow'`・`'green'` の順、`mark` は ●▲★◆ | 【M1】 |
 | `shapes` | 使ってよいブロックの大きさ `[[w, h], …]` | 【M1】 |
-| `boardGen` | 盤の条件（2.5節）。道具とテストだけが読む：`{ exitLen: [2, 3], count: { normal: 200, dopa: 100 }, normal: { minOpen: 2 }, dopa: { minBlocks: 16, minOpen: 4, orderRuns: 20, orderSeed: 1, manyOpen: 3, minManyShare: 0.8 } }`。`exitLen` は出口の幅の最小と最大、`count` は入れる盤の数、`minOpen` は始めに出せるブロックの数の下限、`minBlocks` はブロックの数の下限、`orderRuns`・`orderSeed` はでたらめな順に出す回数とシード、`manyOpen`・`minManyShare` は「出せるブロックが3個以上ある場面が8割以上」の3個と8割 | 【M1】（`count` は M2 から効く） |
+| `boardGen` | 盤の条件（2.5節）。道具とテストだけが読む：`{ exitLen: [2, 3], count: { normal: 200, dopa: 100 }, maxTinyShare: 0.4, normal: { minOpen: 2 }, dopa: { minBlocks: 12, minOpen: 4, orderRuns: 20, orderSeed: 1, manyOpen: 3, minManyShare: 0.8 } }`。`exitLen` は出口の幅の最小と最大、`count` は入れる盤の数、`maxTinyShare` は 1×1 のブロックの割合の上限（D-025）、`minOpen` は始めに出せるブロックの数の下限、`minBlocks` はブロックの数の下限、`orderRuns`・`orderSeed` はでたらめな順に出す回数とシード、`manyOpen`・`minManyShare` は「出せるブロックが3個以上ある場面が8割以上」の3個と8割 | 【M1】（`count` は M2 から効く） |
 | `items` | `[{ key, label, labelKana, size, dirs }]`。`key` は `'hammer'`・`'bomb'`・`'rocket'`。`labelKana` はドパモードで見せる名前。`size` はバクダンだけ（`3`。`size` × `size` マス）、`dirs` はロケットだけ（`['row', 'col']`。ボタンを押すたびに変わる順） | 【M1】（ハンマーとバクダン） |
 | `rules` | `bigEvery`（5。れんぞくがこの倍数で祝う）、`maxItems`（3）、`refund`（1。`bigEvery` の倍数で戻る持ち手数）、`undoDepth`（1）、`minStageMoves`（3。`next` で面に入るときの持ち手数の下限。D-012(1)。M2 で足す） | 【M1】は `bigEvery` だけ |
 | `runs` | `{ normal: { label, stages: [{ w, h, colors, setups: [lo, hi] }], movesRate, startItems: ['hammer'] }, dopa: { label, stages: [{ w, h, colors, setups: [0, 0] }], infiniteItems: true } }`。`stages` は面の順、`colors` は色の数、`setups` は下ごしらえの最少の数の幅（両端を含む）。`movesRate` は 1.3 | M2（M1 は `trial`。`label`・`infiniteItems` と、盤を作るときの `stages` は M1 でも読む） |
@@ -87,7 +87,8 @@ Dopa.boards = {
 | 形が正しい（重ならない、はみ出さない、大きさが `config.shapes` にある、出口の決まり、どのブロックも同じ色の出口に収まる大きさ） | ○ | ○ |
 | 解ける。`setups` が、本当に下ごしらえの最少の数。`par` が決まりどおり | ○ | ○（`setups` は 0） |
 | 始めに出せるブロックの数 | 2個以上 | 4個以上 |
-| ブロックの数 | — | 16個以上 |
+| ブロックの数 | — | 12個以上 |
+| 1×1 のブロックの割合 | 4割以下 | 4割以下 |
 | でたらめな順に出して20回。出せるブロックが3個以上ある場面が8割以上（9.5節の `randomOrders`） | — | ○ |
 
 - **出せるブロック**とは、`reach` に `exit: true` のマスが1つでもあるもの

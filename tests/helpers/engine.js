@@ -7,7 +7,7 @@ const fs = require('node:fs');
 const path = require('node:path');
 const vm = require('node:vm');
 
-const ROOT = path.resolve(__dirname, '..', '..');
+const ROOT = path.join(__dirname, '..', '..');
 const ENGINE_DIR = path.join(ROOT, 'src', 'engine');
 
 function engineFiles() {

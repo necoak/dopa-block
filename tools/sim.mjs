@@ -52,11 +52,11 @@ if (opts.help) {
 // measured：測っていなければ null。測ったら { ok, actual }（ok は true / false、actual は実測の文字列）。
 // null を合格に数えないこと（D-006）。
 const results = [
-  { id: 'I1', label: '入っている盤が、つれだしを使わなくても解ける', target: '全部の盤', measured: null },
+  { id: 'I1', label: '入っている盤が解ける', target: '全部の盤', measured: null },
   { id: 'I2', label: 'ドパモードの盤を、アイテムなし・でたらめのタップだけで消し切れる', target: '100%', measured: null },
   { id: 'I3', label: '通常で8面を消し切る割合（2手先まで読む自動プレイ。アイテムは始めのハンマーだけ）', target: '40〜60%', measured: null },
-  { id: 'I4', label: '通常の1回で、5個以上の連鎖が起きる回数の平均（2手先まで読む自動プレイ）', target: '3回以上', measured: null },
-  { id: 'I5', label: '2手先まで読む自動プレイは、目先の1手だけで選ぶ自動プレイより少ない手数で解く', target: '3割以上少ない', measured: null },
+  { id: 'I4', label: '通常の1回の、最高のれんぞくの平均（2手先まで読む自動プレイ）', target: '20個以上（M2 で測って決める）', measured: null },
+  { id: 'I5', label: '2手先まで読む自動プレイは、目先の1手だけで選ぶ自動プレイより下ごしらえが少ない', target: '3割以上少ない', measured: null },
 ];
 const actualOf = (r) => (r.measured ? r.measured.actual : '—');
 const verdictOf = (r) => (!r.measured ? '未測定' : r.measured.ok === true ? '合格' : '不合格');

@@ -1,7 +1,7 @@
 'use strict';
 // 進行の層。1回のプレイの状態と操作（docs/api.md 3.2節〜7節、企画書2・6・7節）。Dopa.engine。
 //
-// 知っているのは、モード・面・手数・アイテムの残り・局面。マスの上の規則は必ず Dopa.board を呼ぶ。
+// 知っているのは、モード・面・れんぞく・手数・アイテムの残り・局面。マスの上の規則は必ず Dopa.board を呼ぶ。
 // 純粋な関数：DOM、localStorage、Date.now()、Math.random() に触らない。
 // apply は渡された state を書き換えず、新しい state とイベントを返す（変わらないところは共有する）。
 //
@@ -11,7 +11,7 @@
 (function (global) {
   const Dopa = (global.Dopa = global.Dopa || {});
 
-  const STATE_VERSION = 1; // state の形の版。形を変えたら上げる（docs/api.md 8節）
+  const STATE_VERSION = 2; // state の形の版。形を変えたら上げる（docs/api.md 8節）
 
   const has = (object, key) => Object.prototype.hasOwnProperty.call(object, key);
 
@@ -66,8 +66,7 @@
       board: boardOf(mode, stage),
       items: startItems(mode, from && from.items),
       movesUsed: 0,
-      stageMax: 0, // いまの面の、最大の連鎖
-      runMax: 0, // この回の、最大の連鎖
+      streak: { now: 0, best: 0 }, // れんぞく。面をまたいで続く。best はこの回の最高
       cleared: null, // result で true ／ false
     };
   }
@@ -79,36 +78,41 @@
     return { state, events: [{ type: 'rejected', reason }] };
   }
 
-  // 盤の規則が返した結果（{ board, steps, chain }）を state に入れる。head は、盤のイベントの前に置くイベント。
+  // 盤の規則が返した結果（{ board, steps }）を state に入れる。events は、ここまでに起きたイベント。
   // 決める順は docs/api.md 4節：盤の規則 → 手数 → 消し切ったか
-  function settle(state, result, head, changes) {
-    const events = head.concat(Array.from(result.steps));
-    const next = Object.assign({}, state, changes, {
-      board: result.board,
-      stageMax: Math.max(state.stageMax, result.chain),
-      runMax: Math.max(state.runMax, result.chain),
-    });
-    if (result.chain > 0) {
-      events.push({ type: 'chainEnded', chain: result.chain, big: result.chain >= Dopa.config.rules.bigChain });
-    }
+  function settle(state, result, events, changes) {
+    const next = Object.assign({}, state, changes, { board: result.board });
     if (!next.board.blocks.length) {
       next.phase = 'clear';
-      events.push({ type: 'stageCleared', stage: next.stage, maxChain: next.stageMax });
+      events.push({ type: 'stageCleared', stage: next.stage, bestStreak: next.streak.best });
     }
     return { state: next, events };
+  }
+
+  // 引く・タップの結果に、れんぞくを付ける（docs/api.md 3.2節「れんぞく」の表）。
+  // 出たら1増え、出さずに置いたら0に戻る
+  function withStreak(state, result) {
+    const { now, best } = state.streak;
+    const n = result.out ? now + 1 : 0;
+    const big = n % Dopa.config.rules.bigEvery === 0;
+    const events = Array.from(result.steps, (step) => (step.type === 'blockOut' ? Object.assign({}, step, { n, big }) : step));
+    if (!result.out && now >= 2) events.push({ type: 'streakBroken', count: now });
+    return { events, streak: { now: n, best: Math.max(best, n) } };
   }
 
   function doMove(state, action) {
     const result = Dopa.board.move(state.board, action.id, action.to);
     if (result.error) return reject(state, result.error);
-    return settle(state, result, [], { movesUsed: state.movesUsed + 1 });
+    const { events, streak } = withStreak(state, result);
+    return settle(state, result, events, { streak, movesUsed: state.movesUsed + 1 });
   }
 
   function doTap(state, action) {
     const result = Dopa.board.tap(state.board, action.id);
     if (result.error) return reject(state, result.error);
     if (result.blocked) return { state, events: [{ type: 'tapBlocked', id: action.id, blockers: result.blockers }] };
-    return settle(state, result, [], {});
+    const { events, streak } = withStreak(state, result);
+    return settle(state, result, events, { streak });
   }
 
   function doItem(state, action) {
@@ -120,13 +124,14 @@
     if (!isInfinite(state)) items[item] -= 1;
     const left = isInfinite(state) ? null : items[item];
     // dir はロケットの向き（M2）。ほかのアイテムにはない
-    return settle(state, result, [{ type: 'itemUsed', item, x, y, dir: null, left }], { items });
+    const used = { type: 'itemUsed', item, x, y, dir: null, left };
+    return settle(state, result, [used].concat(Array.from(result.steps)), { items });
   }
 
   function doNext(state) {
     if (state.stage < state.stages) {
       const stage = state.stage + 1;
-      const next = Object.assign({}, state, { phase: 'play', stage, board: boardOf(state.mode, stage), stageMax: 0 });
+      const next = Object.assign({}, state, { phase: 'play', stage, board: boardOf(state.mode, stage) });
       return { state: next, events: [{ type: 'stageStarted', stage, stages: state.stages }] };
     }
     const next = Object.assign({}, state, { phase: 'result', cleared: true });
@@ -163,7 +168,7 @@
   // -------------------------------------------------------------------------
   function view(state) {
     const { version, runs, colors } = Dopa.config;
-    const { mode, phase, stage, stages, board, stageMax, runMax } = state;
+    const { mode, phase, stage, stages, board, streak } = state;
     const markOf = (color) => Dopa.util.find(colors, color).mark;
     const blocksLeft = board.blocks.length;
     return {
@@ -189,12 +194,12 @@
         infinite: isInfinite(state),
         usable: phase === 'play' && canUse(state, item.key),
       })),
-      chain: { stageMax, runMax },
+      streak: { now: streak.now, best: streak.best },
       shards: { stage: 0, run: 0 }, // M2
-      clear: phase === 'clear' ? { stage, maxChain: stageMax } : null,
+      clear: phase === 'clear' ? { stage, bestStreak: streak.best } : null,
       result:
         phase === 'result'
-          ? { cleared: state.cleared, stage, stages, blocksLeft, maxChain: runMax, movesUsed: state.movesUsed }
+          ? { cleared: state.cleared, stage, stages, blocksLeft, bestStreak: streak.best, movesUsed: state.movesUsed }
           : null,
     };
   }

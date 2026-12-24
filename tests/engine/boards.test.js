@@ -1,5 +1,5 @@
 'use strict';
-// 盤のデータ（src/engine/boards.js）と、盤の道具（tools/boards.mjs）のテスト（docs/api.md 2.5節・9.5節、docs/backlog.md T-103）。
+// 盤のデータ（src/engine/boards.js）と、盤の道具（tools/boards.mjs）のテスト（docs/api.md 2.5節・9.5節、docs/backlog.md T-109）。
 // 入っている盤を全部、毎回確かめる。期待値の数は企画書4・6節から写したもので、config からは読まない。
 
 const test = require('node:test');
@@ -7,7 +7,7 @@ const assert = require('node:assert/strict');
 const fs = require('node:fs');
 const path = require('node:path');
 const { loadEngine, ENGINE_DIR } = require('../helpers/engine.js');
-const { data, freeze, plain } = require('../helpers/boards.js');
+const { data, freeze, plain, randomData } = require('../helpers/boards.js');
 
 const Dopa = loadEngine();
 const B = Dopa.board;
@@ -15,18 +15,29 @@ const boards = freeze(plain(Dopa.boards));
 const ALL = [...boards.normal.map((b) => ['normal', b]), ...boards.dopa.map((b) => ['dopa', b])];
 const tool = import('../../tools/boards.mjs');
 
-test('試作の6面：通常は 5×6・3色で3〜4手、5×6・4色で4〜6手、6×7・3色で5〜7手。ドパモードは 5×6・3色が3つ', () => {
-  const table = [[5, 6, 3, 3, 4], [5, 6, 4, 4, 6], [6, 7, 3, 5, 7]];
-  assert.equal(boards.normal.length, 3);
-  boards.normal.forEach((b, i) => {
-    const [w, h, colors, low, high] = table[i];
-    assert.deepEqual([b.w, b.h, b.exits.length], [w, h, colors], b.id);
-    assert.ok(b.par >= low && b.par <= high, `${b.id} の最短手数 ${b.par}`);
-  });
-  assert.deepEqual(boards.dopa.map((b) => [b.w, b.h, b.exits.length, b.par]), [[5, 6, 3, null], [5, 6, 3, null], [5, 6, 3, null]]);
+const run = (board, moves) => moves.reduce((now, m) => B.move(now, m.id, m.to).board, board);
+// 出さずに置いた手の数
+function putCount(board, moves) {
+  let now = board;
+  let puts = 0;
+  for (const m of moves) {
+    const r = B.move(now, m.id, m.to);
+    assert.equal(r.error, undefined);
+    if (!r.out) puts += 1;
+    now = r.board;
+  }
+  assert.equal(now.blocks.length, 0, '消し切る');
+  return puts;
+}
+const openIds = (board) => board.blocks.filter((b) => B.reach(board, b.id).some((p) => p.exit)).map((b) => b.id);
+
+test('試作の6面：通常は 5×6・3色、5×6・4色、6×7・3色で、下ごしらえは1・2・3手。ドパモードは 5×6・3色が3つ', () => {
+  assert.deepEqual(boards.normal.map((b) => [b.id, b.w, b.h, b.exits.length, b.setups]), [['n004', 5, 6, 3, 1], ['n005', 5, 6, 4, 2], ['n006', 6, 7, 3, 3]]);
+  assert.deepEqual(boards.dopa.map((b) => [b.id, b.w, b.h, b.exits.length, b.setups]), [['d006', 5, 6, 3, 0], ['d007', 5, 6, 3, 0], ['d008', 5, 6, 3, 0]]);
+  for (const [kind, b] of ALL) assert.equal(b.par, kind === 'normal' ? b.blocks.length + b.setups : null, b.id);
 });
 
-test('入っている盤は、全部が条件に合う（形・始めに出ない・つれだしなしで解ける・最短手数・ドパモードの条件）', async () => {
+test('入っている盤は、全部が条件に合う', async () => {
   const { checkAll } = await tool;
   const rows = checkAll(Dopa);
   assert.equal(rows.length, ALL.length);
@@ -34,83 +45,118 @@ test('入っている盤は、全部が条件に合う（形・始めに出な�
   for (const { data: b, problems } of rows) assert.deepEqual(problems, [], b.id);
 });
 
-test('つれだしなしの解き方を、Dopa.board.move に順に渡すと消し切れる', async () => {
-  const { solveAlone, startsMoving } = await tool;
-  for (const [, b] of ALL) {
-    let now = B.fromData(b);
-    assert.equal(startsMoving(Dopa, now), false, b.id);
-    const { ok, moves } = solveAlone(Dopa, now);
-    assert.equal(ok, true, b.id);
-    for (const m of moves) now = B.move(now, m.id, m.to, { alone: true }).board;
-    assert.equal(now.blocks.length, 0, b.id);
+test('通常の盤：始めに2個以上出せる。最少の下ごしらえで消し切れ、始めに済ませれば残りを途切れずに出し切れる', async () => {
+  const { findSetups, findFrontSetups } = await tool;
+  for (const b of boards.normal) {
+    const board = B.fromData(b);
+    assert.ok(openIds(board).length >= 2, b.id);
+    const best = findSetups(Dopa, board, { max: 5 });
+    assert.equal(best.setups, b.setups, b.id);
+    assert.equal(best.moves.length, b.par, b.id);
+    assert.equal(putCount(board, best.moves), b.setups, b.id);
+    const front = findFrontSetups(Dopa, board, b.setups);
+    assert.equal(front.moves.length, b.par, b.id);
+    assert.equal(putCount(board, front.moves), b.setups, b.id);
+    assert.equal(run(board, front.moves.slice(0, b.setups)).blocks.length, b.blocks.length, `${b.id}：始めの ${b.setups} 手は置くだけ`);
+    assert.equal(findFrontSetups(Dopa, board, b.setups - 1), null, b.id);
   }
 });
 
-test('通常の盤：最短手数より1手少ない手数では、全部の手を試しても消し切れない', async () => {
-  const { solveShort } = await tool;
-  // 盤が増えたら重くなるので、企画書の面1〜3の大きさ（最短手数が短い盤）だけ
-  for (const b of boards.normal.slice(0, 3)) {
-    assert.equal(solveShort(Dopa, B.fromData(b), { width: Infinity, maxMoves: b.par - 1 }), null, b.id);
+test('1×1 のブロックは、どの盤でも全体の4割まで（企画書4節、D-025）', () => {
+  for (const b of [...boards.normal, ...boards.dopa]) {
+    const tiny = b.blocks.filter(([, , , w, h]) => w === 1 && h === 1).length;
+    assert.ok(tiny <= b.blocks.length * 0.4, `${b.id}：${tiny}/${b.blocks.length}`);
   }
 });
 
-test('通常の盤：最短手数＋2手以内に、5個以上の連鎖を起こして消し切れる', async () => {
-  const { findBigChain, maxChainOf } = await tool;
-  for (const b of boards.normal.slice(0, 3)) {
-    const found = findBigChain(Dopa, B.fromData(b), { maxMoves: b.par + 2, width: 200 });
-    assert.ok(found.moves.length <= b.par + 2, b.id);
-    assert.equal(maxChainOf(Dopa, B.fromData(b), found.moves), found.maxChain, b.id);
-    assert.ok(found.maxChain >= 5, `${b.id} の最大の連鎖 ${found.maxChain}`);
-  }
-});
-
-test('ドパモードの盤：9個以上。タップだけで消し切れ、20回でたらめに押した最大の連鎖の平均が4個以上、タップの平均が5回以上', async () => {
-  const { tapsOut, randomTaps } = await tool;
+test('ドパモードの盤：12個以上、始めに4個以上。でたらめな順に100回出しても必ず消し切れ、出せるブロックが3個以上ある場面が8割以上', async () => {
+  const { clearsAll, randomOrders } = await tool;
   for (const b of boards.dopa) {
     const board = B.fromData(b);
-    assert.ok(b.blocks.length >= 9, b.id);
-    assert.equal(tapsOut(Dopa, board), true, b.id);
-    const taps = randomTaps(Dopa, board, { n: 20, seed: 1 });
-    assert.equal(taps.cleared, 20, b.id);
-    assert.ok(taps.meanMaxChain >= 4, `${b.id} の平均 ${taps.meanMaxChain}`);
-    assert.ok(taps.meanTaps >= 5, `${b.id} のタップの平均 ${taps.meanTaps}`);
-    assert.deepEqual(randomTaps(Dopa, board, { n: 20, seed: 1 }), taps, '同じシードなら同じ結果');
+    assert.ok(b.blocks.length >= 12, b.id);
+    assert.ok(openIds(board).length >= 4, b.id);
+    assert.equal(clearsAll(Dopa, board), true, b.id);
+    assert.ok(randomOrders(Dopa, board, { n: 20, seed: 1 }).manyShare >= 0.8, b.id);
+    // 道具とは別に、テストの側でも数える（別のシード）
+    let scenes = 0;
+    let many = 0;
+    for (let k = 0; k < 100; k += 1) {
+      const rng = Dopa.rng.create('boards.test:' + k);
+      let now = board;
+      for (let open = openIds(now); now.blocks.length; open = openIds(now)) {
+        assert.ok(open.length > 0, `${b.id}：途中で止まる`);
+        scenes += 1;
+        if (open.length >= 3) many += 1;
+        now = B.tap(now, rng.pick(open)).board;
+      }
+    }
+    assert.equal(scenes, 100 * b.blocks.length);
+    assert.ok(many / scenes >= 0.8, `${b.id}：${many / scenes}`);
   }
 });
 
-test('試作のドパモード3面（D-016）：1面めは大きい連鎖が1回。2・3面めは、どの順に押しても、タップの3つに2つ以上で3個以上出る', () => {
-  // どの順に押しても：残りのブロックの組ごとに1回だけ調べて、出た数の並びを全部集める
-  const orders = (b) => {
-    const memo = new Map([['', [[]]]]);
-    const go = (now) => {
-      const key = now.blocks.map((k) => k.id).join();
-      if (!memo.has(key)) {
-        const found = new Map();
-        for (const k of now.blocks) {
-          const r = B.tap(now, k.id);
-          if (r.blocked) continue;
-          for (const rest of go(r.board)) {
-            const list = [...rest, r.chain].sort((x, y) => y - x);
-            found.set(list.join(), list);
+// ---- 道具の関数 ----
+
+test('openBlocks・randomOrders：手で数えた小さい盤と同じ。同じシードなら同じ結果', async () => {
+  const { openBlocks, clearsAll, randomOrders } = await tool;
+  // 縦1列。0 → 1 → 2 の順にしか出せない
+  const queue = B.fromData(data(1, 4, [['red', 'top', 0, 1]], [['red', 0, 0, 1, 1], ['red', 0, 1, 1, 1], ['red', 0, 2, 1, 1]]));
+  assert.deepEqual(openBlocks(Dopa, queue), [0]);
+  assert.equal(clearsAll(Dopa, queue), true);
+  assert.deepEqual(randomOrders(Dopa, queue, { n: 4, seed: 1 }), { cleared: 4, manyShare: 0, meanOpen: 1 });
+  // どれもいつでも出せる4個：場面は 4・3・2・1
+  const free = B.fromData(data(5, 6, [['red', 'top', 0, 2]], [0, 1, 2, 3].map((x) => ['red', x, 3, 1, 1])));
+  assert.deepEqual(randomOrders(Dopa, free, { n: 6, seed: 1 }), { cleared: 6, manyShare: 0.5, meanOpen: 2.5 });
+  const board = B.fromData(boards.dopa[0]);
+  assert.deepEqual(randomOrders(Dopa, board, { n: 5, seed: 3 }), randomOrders(Dopa, board, { n: 5, seed: 3 }));
+  assert.notDeepEqual(randomOrders(Dopa, board, { n: 5, seed: 3 }), randomOrders(Dopa, board, { n: 5, seed: 30 }));
+});
+
+test('findSetups：道具とは別の、出す手も1手ずつ全部試す総当たりと、最少の数が一致する', async () => {
+  const { findSetups } = await tool;
+  const rng = Dopa.rng.create('boards.test:brute');
+  const name = (b) => b.blocks.map((v) => `${v.id}:${v.x},${v.y}`).join();
+  // 下ごしらえの数ごとに、行ける盤を全部集める。出す手は0、置く手は1と数える
+  const brute = (board, max) => {
+    const seen = new Set([name(board)]);
+    let layer = [board];
+    for (let puts = 0; puts <= max; puts += 1) {
+      const next = [];
+      for (let i = 0; i < layer.length; i += 1) {
+        if (!layer[i].blocks.length) return puts;
+        for (const b of layer[i].blocks) {
+          for (const p of B.reach(layer[i], b.id)) {
+            const r = B.move(layer[i], b.id, p);
+            if (r.error || seen.has(name(r.board))) continue;
+            // 置いた盤は次の段で見る。同じ盤に、先に少ない段で来ていれば見ない
+            if (r.out) {
+              seen.add(name(r.board));
+              layer.push(r.board);
+            } else next.push(r.board);
           }
         }
-        memo.set(key, [...found.values()]);
       }
-      return memo.get(key);
-    };
-    return go(B.fromData(b));
+      layer = next.filter((b) => !seen.has(name(b)) && seen.add(name(b)));
+    }
+    return null;
   };
-  const [first, ...steady] = boards.dopa;
-  assert.equal(first.id, 'd001');
-  for (const list of orders(first)) assert.ok(list[0] >= 10, `d001：${list}`);
-  assert.deepEqual(steady.map((b) => b.id), [...Dopa.config.boardGen.dopa.steady.boards]);
-  for (const b of steady) {
-    // いちばん運の悪い順でも3分の2。平均の下限（config の minTapShare）は checkBoard が見る
-    for (const list of orders(b)) assert.ok(list.filter((n) => n >= 3).length * 3 >= list.length * 2, `${b.id}：${list}`);
-    const start = B.fromData(b);
-    const open = start.blocks.filter((k) => B.tap(start, k.id).chain >= 3).length;
-    assert.ok(open / start.blocks.length >= 0.6, `${b.id}：始めに3個以上出るブロック ${open}/${start.blocks.length}`);
+  const seen = {};
+  for (let i = 0; i < 250; i += 1) {
+    const board = B.fromData(randomData(Dopa, rng, { w: 3, h: 4, colors: 2, fill: 0.85 }));
+    const found = findSetups(Dopa, board, { max: 2 });
+    const want = brute(board, 2);
+    assert.equal(found && found.setups, want, JSON.stringify(board));
+    if (found) assert.equal(putCount(board, found.moves), want);
+    seen[want] = (seen[want] || 0) + 1;
   }
+  assert.ok(seen[0] > 5 && seen[1] > 5 && seen[2] > 0 && seen.null > 5, JSON.stringify(seen));
+});
+
+test('findSetups：max 手以内にない、limit で打ち切ったときは、数を答えずに null', async () => {
+  const { findSetups } = await tool;
+  const board = B.fromData(boards.normal[1]);
+  assert.equal(findSetups(Dopa, board, { max: 1 }), null);
+  assert.equal(findSetups(Dopa, board, { max: 2, limit: 3 }), null);
 });
 
 // ---- 物差しの点検：だめな盤は、不合格になる ----
@@ -131,69 +177,44 @@ test('わざと1マスずらした盤は、不合格になる', async () => {
   }
 });
 
-test('解けない盤・始めに出てしまう盤・par のちがう盤は、不合格になる', async () => {
-  const { checkBoard, solveAlone, tapsOut } = await tool;
+test('解けない盤・下ごしらえの数のちがう盤・par のちがう盤は、不合格になる', async () => {
+  const { checkBoard, findSetups, clearsAll } = await tool;
   // すき間がなく、どの出口の前にも違う色がいるので、何も動かず何も出ない盤
   const colorAt = (x, y) => (y === 0 || x === 4 ? 'blue' : x === 0 && y >= 4 ? 'yellow' : 'red');
   const cells = Array.from({ length: 30 }, (_, i) => [colorAt(i % 5, Math.floor(i / 5)), i % 5, Math.floor(i / 5), 1, 1]);
-  const locked = { ...data(5, 6, [['red', 'top', 0, 2], ['blue', 'left', 4, 2], ['yellow', 'right', 0, 2]], cells), par: 4 };
+  const locked = { ...data(5, 6, [['red', 'top', 0, 2], ['blue', 'left', 4, 2], ['yellow', 'right', 0, 2]], cells), setups: 1, par: 31 };
   assert.deepEqual(plain(B.problems(locked)), []);
-  assert.equal(solveAlone(Dopa, B.fromData(locked)).ok, false);
-  assert.equal(tapsOut(Dopa, B.fromData(locked)), false);
-  assert.ok(checkBoard(Dopa, 'normal', locked).some((p) => /つれだしなしで解けない/.test(p)));
-  assert.ok(checkBoard(Dopa, 'dopa', { ...locked, par: null }).some((p) => /タップだけでは消し切れない/.test(p)));
-
-  const starts = plain(boards.normal[0]);
-  starts.blocks = [['red', 0, 0, 1, 1], ['blue', 2, 2, 1, 1], ['yellow', 4, 4, 1, 1]];
-  starts.exits = [['red', 'top', 0, 2], ['blue', 'left', 4, 2], ['yellow', 'right', 0, 2]];
-  assert.ok(checkBoard(Dopa, 'normal', starts).some((p) => /始めに/.test(p)));
-
+  assert.equal(findSetups(Dopa, B.fromData(locked), { max: 5 }), null);
+  assert.equal(clearsAll(Dopa, B.fromData(locked)), false);
+  for (const [kind, b] of [['normal', locked], ['dopa', { ...locked, setups: 0, par: null }]]) {
+    const problems = checkBoard(Dopa, kind, b);
+    for (const why of [/では解けない/, /始めに出せるブロックが 0個/]) assert.ok(problems.some((p) => why.test(p)), `${why} が ${problems}`);
+  }
   for (const b of boards.normal) {
-    for (const par of [b.par - 1, b.par + 1, null]) {
-      assert.ok(checkBoard(Dopa, 'normal', { ...b, par }).some((p) => /par が/.test(p)), `${b.id} par ${par}`);
-    }
+    const count = b.blocks.length;
+    const fails = (change, why) => assert.ok(checkBoard(Dopa, 'normal', { ...b, ...change }).some((p) => why.test(p)), `${b.id} ${JSON.stringify(change)}`);
+    fails({ setups: b.setups - 1, par: count + b.setups - 1 }, /では解けない/);
+    fails({ setups: b.setups + 1, par: count + b.setups + 1 }, /なのに、下ごしらえ/);
+    fails({ setups: undefined }, /では解けない/);
+    for (const par of [b.par - 1, b.par + 1, null]) fails({ par }, /par が/);
   }
 });
 
-test('つれだしがないと解けない盤は、不合格になる（企画の試算で実際に見つかった落とし穴。D-005）', async () => {
-  const { solveAlone, findPar, checkBoard } = await tool;
-  // でたらめに作った盤から見つけたもの。つれだしなしでは、動ける形を全部試しても1個も出ないところに行きつく
-  const b = data(5, 6, [['red', 'bottom', 0, 3], ['blue', 'top', 2, 3], ['yellow', 'right', 3, 2]], [
-    ['blue', 0, 0, 2, 2],
-    ['yellow', 1, 2, 2, 2],
-    ['blue', 3, 2, 2, 2],
-    ['red', 0, 4, 3, 1],
-    ['blue', 0, 5, 3, 1],
-    ['yellow', 2, 0, 1, 2],
-    ['yellow', 3, 0, 2, 2],
-    ['yellow', 0, 2, 1, 2],
-  ]);
-  assert.deepEqual(plain(B.problems(b)), []);
-  const board = B.fromData(b);
-  assert.ok(findPar(Dopa, board) !== null, '対照：つれだしがあれば解ける');
-  assert.equal(solveAlone(Dopa, board, { limit: Infinity }).ok, false);
-  assert.ok(checkBoard(Dopa, 'normal', { ...b, par: findPar(Dopa, board) }).some((p) => /つれだしなしで解けない/.test(p)));
-});
-
-test('ドパモードの条件：個数・平均の連鎖・par が合わないと、不合格になる', async () => {
+test('ドパモードの条件：個数・始めに出せる数・3個以上の割合・setups・par が合わないと、不合格になる', async () => {
   const { checkBoard } = await tool;
   const small = data(5, 6, [['red', 'top', 0, 2], ['blue', 'left', 4, 2], ['yellow', 'right', 0, 2]], [
     ['red', 3, 3, 1, 1],
     ['blue', 1, 1, 1, 1],
     ['yellow', 1, 3, 1, 1],
   ]);
-  const problems = checkBoard(Dopa, 'dopa', { ...small, par: 3 });
-  for (const why of [/3個（9個以上）/, /平均が 1\.00/, /par が null でない/]) assert.ok(problems.some((p) => why.test(p)), `${why} が ${problems}`);
-  assert.ok(problems.some((p) => /タップの平均が 3\.00回（5回以上）/.test(p)), `${problems}`);
-  assert.ok(checkBoard(Dopa, 'dopa', { ...small, w: 6, h: 7, par: null }).some((p) => /面がない/.test(p)));
-});
-
-test('「ほとんどのタップで3個以上」の盤の id で、そうでない盤を入れると、不合格になる（D-016）', async () => {
-  const { checkBoard } = await tool;
-  const [first] = boards.dopa;
-  assert.deepEqual(checkBoard(Dopa, 'dopa', first), []);
-  const problems = checkBoard(Dopa, 'dopa', { ...first, id: 'd004' });
-  for (const why of [/3個以上出るタップの割合/, /始めに押すと3個以上出る/]) assert.ok(problems.some((p) => why.test(p)), `${why} が ${problems}`);
+  const problems = checkBoard(Dopa, 'dopa', { ...small, setups: 0, par: 3 });
+  for (const why of [/ブロックが 3個（12個以上）/, /1×1 のブロックの割合が 1\.00（0\.4以下）/, /始めに出せるブロックが 3個（4個以上）/, /割合が 0\.33（0\.8以上）/, /par が 3（正しくは null）/]) {
+    assert.ok(problems.some((p) => why.test(p)), `${why} が ${problems}`);
+  }
+  assert.ok(checkBoard(Dopa, 'dopa', { ...small, w: 6, h: 7, setups: 0, par: null }).some((p) => /面がない/.test(p)));
+  const [normal] = boards.normal;
+  assert.ok(checkBoard(Dopa, 'dopa', { ...normal, setups: 0, par: null }).some((p) => /で消し切れたのが 0\/20回/.test(p)));
+  assert.ok(checkBoard(Dopa, 'dopa', { ...normal, par: null }).some((p) => /下ごしらえ 1手の面がない/.test(p)));
 });
 
 test('checkAll：id の形と重なりを見る', async () => {
@@ -203,9 +224,9 @@ test('checkAll：id の形と重なりを見る', async () => {
   assert.deepEqual(rows.map((r) => r.problems), [[], ['id が重なっている'], ['id の形が正しくない']]);
 });
 
-test('盤を解く計算が src/ に入っていない（D-011）', () => {
+test('盤を解く計算が src/ に入っていない', () => {
   for (const name of fs.readdirSync(ENGINE_DIR).filter((n) => n.endsWith('.js'))) {
     const code = fs.readFileSync(path.join(ENGINE_DIR, name), 'utf8');
-    assert.ok(!/solveAlone|findPar|findBigChain|tapsOut|randomTaps/.test(code), name);
+    assert.ok(!/openBlocks|clearsAll|findSetups|findFrontSetups|randomOrders/.test(code), name);
   }
 });

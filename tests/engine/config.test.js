@@ -23,19 +23,14 @@ test('企画書3節「盤」：ブロックは 1×1、1×2、2×1、2×2、1×3�
   assert.deepEqual(config.shapes, [[1, 1], [1, 2], [2, 1], [2, 2], [1, 3], [3, 1]]);
 });
 
-test('企画書3・4節：出口の幅は2〜3、盤は通常200とドパモード100、ドパモードは9個以上・20回押して平均4個以上・タップ5回以上（D-015）', () => {
+test('企画書3節・4節「盤の用意」：出口の幅は2〜3、盤は通常200とドパモード100、始めに出せる数・ブロックの数・でたらめな順の条件が表と同じ', () => {
   assert.deepEqual(config.boardGen, {
     exitLen: [2, 3],
     count: { normal: 200, dopa: 100 },
-    dopa: {
-      minBlocks: 9,
-      minMeanChain: 4,
-      tapRuns: 20,
-      tapSeed: 1,
-      minMeanTaps: 5,
-      // D-016「ほとんどのタップで3個以上」。割合の下限は、候補の分布を見て決めた
-      steady: { chain: 3, minTapShare: 0.75, minOpenShare: 0.6, boards: ['d004', 'd005'] },
-    },
+    maxTinyShare: 0.4, // 1×1 は全体の4割まで
+    normal: { minOpen: 2 },
+    // 12個以上、始めに4個以上、20回、3個以上ある場面が8割以上
+    dopa: { minBlocks: 12, minOpen: 4, orderRuns: 20, orderSeed: 1, manyOpen: 3, minManyShare: 0.8 },
   });
 });
 
@@ -55,34 +50,34 @@ test('企画書6節「言葉」：ドパモードで見せる名前は、ひら�
   }
 });
 
-test('企画書6・7節：連鎖5個以上で手数が1戻る、取り消しは1手、アイテムは3つまで', () => {
-  assert.deepEqual(config.rules, { bigChain: 5, refund: 1, undoDepth: 1, maxItems: 3 });
+test('企画書3・6・7節：れんぞくは5の倍数で祝い、手数が1戻る。取り消しは1手、アイテムは3つまで', () => {
+  assert.deepEqual(config.rules, { bigEvery: 5, refund: 1, undoDepth: 1, maxItems: 3 });
 });
 
-test('企画書6節「通常の8面」：盤の大きさ・色の数・最短手数の幅', () => {
+test('企画書6節「通常の8面」：盤の大きさ・色の数・下ごしらえの最少の数', () => {
   const table = [
-    // 横, 縦, 色, 最短手数
-    [5, 6, 3, 3, 4],
-    [5, 6, 4, 4, 6],
-    [6, 7, 3, 5, 7],
-    [6, 7, 4, 9, 11],
-    [5, 6, 3, 3, 4],
-    [6, 7, 4, 7, 9],
-    [6, 7, 4, 9, 11],
-    [6, 8, 4, 11, 14],
+    // 横, 縦, 色, 下ごしらえ
+    [5, 6, 3, 1, 1],
+    [5, 6, 4, 2, 2],
+    [6, 7, 3, 3, 3],
+    [6, 7, 4, 4, 4],
+    [5, 6, 3, 0, 0],
+    [6, 7, 4, 3, 3],
+    [6, 7, 4, 4, 4],
+    [6, 8, 4, 4, 5],
   ];
-  assert.deepEqual(config.runs.normal.stages.map((s) => [s.w, s.h, s.colors, ...s.par]), table);
+  assert.deepEqual(config.runs.normal.stages.map((s) => [s.w, s.h, s.colors, ...s.setups]), table);
   assert.equal(config.runs.normal.label, '通常');
 });
 
-test('企画書6節「持ち手数」・7節「アイテム」：最短手数の合計の1.5倍、始めはハンマー1つ', () => {
-  assert.equal(config.runs.normal.movesRate, 1.5);
+test('企画書6節「持ち手数」・7節「アイテム」：最短手数の合計の1.3倍、始めはハンマー1つ', () => {
+  assert.equal(config.runs.normal.movesRate, 1.3);
   assert.deepEqual(config.runs.normal.startItems, ['hammer']);
 });
 
-test('企画書6節「ドパモード」：5面とも 5×6・3色、アイテムは無限、6秒で誘う', () => {
+test('企画書6節「ドパモード」：5面とも 5×6・3色で下ごしらえは0、アイテムは無限、6秒で誘う', () => {
   assert.equal(config.runs.dopa.label, 'ドパモード');
-  assert.deepEqual(config.runs.dopa.stages.map((s) => [s.w, s.h, s.colors, s.par]), Array.from({ length: 5 }, () => [5, 6, 3, null]));
+  assert.deepEqual(config.runs.dopa.stages.map((s) => [s.w, s.h, s.colors, ...s.setups]), Array.from({ length: 5 }, () => [5, 6, 3, 0, 0]));
   assert.equal(config.runs.dopa.infiniteItems, true);
   assert.equal(config.hint.idleMs, 6000);
 });
@@ -97,7 +92,7 @@ test('企画書5節「ドパリール」：目・倍率・3段階の確率が表
     ['x10', 10, 1, 2, 5],
     ['item', 1, 6, 9, 10],
   ]);
-  assert.deepEqual(config.dopaReel.bands.map((b) => b.minChain), [0, 3, 5]);
+  assert.deepEqual(config.dopaReel.bands, [{ minStreak: 0 }, { minStreak: 3 }, { minStreak: 5 }]);
   assert.equal(config.dopaReel.itemFallback, 'x3');
 });
 
@@ -132,7 +127,7 @@ test('試作の面（M1）：通常とドパモードに3面ずつ。入って�
     const ids = config.trial[mode].boards;
     assert.equal(ids.length, 3, mode);
     assert.equal(new Set(ids).size, 3, mode);
-    for (const id of ids) assert.ok(boards[mode].some((b) => b.id === id), id);
+    assert.deepEqual(ids, Array.from(boards[mode], (b) => b.id), '試作で使わない盤は入れない');
   }
   assert.deepEqual(config.trial.normal.items, ['hammer', 'bomb']);
 });
