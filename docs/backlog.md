@@ -240,3 +240,4 @@ D-013 の順（ユーザーが早く触れるように、実装をまとめ、�
 | H-003 | 盤の条件の数の置き場と、`tools/boards.mjs` の持ち主。**PM の分は済み**（2026-12-24：`docs/api.md` 2節に `config.boardGen` の名前と、`items`・`runs`・`dopaReel`・`models[].unlock` の中の形を書いた）。**残り（PO）**：M1 の回4で、持ち場の表（`CLAUDE.md`、`docs/dev-plan.md` 2節、`.claude/agents/dev-engine.md`）の dev-engine に `tools/boards.mjs` を足す（ファイルができる前に足すと `tests/static/setup.test.js` が落ちる） | 2026-12-24 | 済み（2026-12-24） |
 | H-004 | 「見本のゲームの片付け」の表の抜け（T-004 の報告）を、片付けの表と、T-101 の完了条件6、T-104 の完了条件7、回11 の指示に入れた | 2026-12-24 | 済み（2026-12-24） |
 | H-005 | M2 の計画に入れる：次の面に入るときの持ち手数の下限（D-012(1)。`docs/api.md` 2・4・6節の `rules.minStageMoves` と `reason: 'refill'`）。ちょうど3手・2手・0手で `next` したときのテストを完了条件にする | 2026-12-24 | 未着手 |
+| H-006 | M2 の計画に入れる：アイテムの当たる範囲を返す `Dopa.board.area(item, at)`（ロケットで要る。いまはバクダンのねらいの四角を画面が `config.items` の `size` から描いている）と、`pointerup` も `pointercancel` も届かなかったときに古い指を捨てる守り（`docs/qa/log.md` の T-106） | 2026-12-24 | 未着手 |
