@@ -39,7 +39,7 @@ flowchart TD
 | PM | `.claude/agents/pm.md` | タスク分解、完了条件、割り当て表、エンジンとUIの約束、決定の記録、コミット | `docs/backlog.md`、`docs/decisions.md`、`docs/api.md` |
 | シニアPM | `.claude/agents/senior-pm.md` | PO（とPO経由のPM）が困ったときに、選択肢と推奨を返す | なし（読むだけ） |
 | PMO | `.claude/agents/pmo.md` | コマンドの出力とファイルから状況を集め、次のセッションが読める形にまとめる | `docs/status.md` |
-| dev-engine | `.claude/agents/dev-engine.md` | ゲームのルール、乱数、保存形式、バランス検証ツール | `src/engine/`、`tests/engine/`、`tests/helpers/`、`tests/index.js`、`tools/sim.mjs` |
+| dev-engine | `.claude/agents/dev-engine.md` | ゲームのルール、乱数、保存形式、バランス検証ツール | `src/engine/`、`tests/engine/`、`tests/helpers/`、`tests/index.js`、`tools/sim.mjs`、`tools/boards.mjs` |
 | dev-ui | `.claude/agents/dev-ui.md` | 画面、リール、ゲーム固有の演出、効果音、自己テストと見本、ビルド、スクリーンショット | `src/ui/`、`src/styles/`、`src/index.html`、`tools/build.mjs`、`tools/minify.mjs`、`tools/shot.mjs`、`tests/build/` |
 | qa | `.claude/agents/qa.md` | 検証、通しプレイの自動テスト、静的チェック、基準画像の変化の判定、合否の判定 | `tests/flow/`、`tests/static/`、`tools/check.mjs`、`tools/check-words.mjs`、`tools/gate.mjs`、`docs/qa/` |
 | e2e（テストエージェント） | `.claude/agents/e2e.md` | e2e を回す（全画面・全見本の自己テストと基準画像との比較）。落ちたら切り分け、テスト側の問題は直し、ゲームの不具合は差し戻す（S-01） | `tests/e2e/`（基準画像を含む）、`e2e.config.mjs`、`tools/e2e.mjs` |

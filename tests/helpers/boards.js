@@ -1,0 +1,49 @@
+'use strict';
+// 規則のテストで使う、盤を作る小道具。規則そのものは持たない（期待値はテストのほうに書く）。
+
+// 盤のデータ（docs/api.md 2.5節の形）。exits は [色, 辺, 始まり, 幅]、blocks は [色, x, y, w, h]
+function data(w, h, exits, blocks) {
+  return { w, h, exits, blocks };
+}
+
+// 中まで全部凍らせる。エンジンが引数を書き換えたら、その場で例外になる
+function freeze(value) {
+  if (value && typeof value === 'object' && !Object.isFrozen(value)) {
+    Object.freeze(value);
+    for (const key of Object.keys(value)) freeze(value[key]);
+  }
+  return value;
+}
+
+// vm の中で作られた値を、こちら側の素の値に写す（deepEqual で比べるため）
+const plain = (value) => structuredClone(value);
+
+// でたらめな「正しい盤」（形の条件だけ。解けるとは限らない）。rng は Dopa.rng.create の戻り値
+function randomData(Dopa, rng, { w, h, colors, fill }) {
+  const { shapes, boardGen } = Dopa.config;
+  const names = Dopa.config.colors.map((c) => c.key).slice(0, colors);
+  for (;;) {
+    const sides = rng.shuffle(['top', 'right', 'bottom', 'left']);
+    const exits = names.map((color, i) => {
+      const len = rng.between(boardGen.exitLen[0], boardGen.exitLen[1]);
+      const size = sides[i] === 'top' || sides[i] === 'bottom' ? w : h;
+      return [color, sides[i], rng.int(size - len + 1), len];
+    });
+    const used = new Set();
+    const blocks = [];
+    for (let miss = 0; miss < 60 && used.size < w * h * fill; miss += 1) {
+      const [bw, bh] = rng.pick(shapes);
+      const x = rng.int(w - bw + 1);
+      const y = rng.int(h - bh + 1);
+      const cells = [];
+      for (let cy = y; cy < y + bh; cy += 1) for (let cx = x; cx < x + bw; cx += 1) cells.push(cy * w + cx);
+      if (cells.some((c) => used.has(c))) continue;
+      for (const c of cells) used.add(c);
+      blocks.push([rng.pick(names), x, y, bw, bh]);
+    }
+    const out = data(w, h, exits, blocks);
+    if (!Dopa.board.problems(out).length) return out;
+  }
+}
+
+module.exports = { data, freeze, plain, randomData };

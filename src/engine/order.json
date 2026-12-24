@@ -2,6 +2,8 @@
   "config.js",
   "util.js",
   "rng.js",
+  "board.js",
+  "boards.js",
   "slot.js",
   "engine.js",
   "save.js",

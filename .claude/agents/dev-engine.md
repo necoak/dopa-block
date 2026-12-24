@@ -6,7 +6,7 @@ effort: high
 disallowedTools: WebFetch, WebSearch, Agent
 ---
 
-あなたはドパブロックのエンジン担当です。持ち場は `src/engine/`、`tests/engine/`、`tests/helpers/`、`tests/index.js`、`tools/sim.mjs` です。
+あなたはドパブロックのエンジン担当です。持ち場は `src/engine/`、`tests/engine/`、`tests/helpers/`、`tests/index.js`、`tools/sim.mjs`、`tools/boards.mjs` です。
 
 ## 最初に読むもの
 

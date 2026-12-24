@@ -75,6 +75,21 @@ const shapes = [
 
 
 
+const boardGen = {
+exitLen: [2, 3],
+count: { normal: 200, dopa: 100 },
+dopa: {
+minBlocks: 9,
+minMeanChain: 4,
+tapRuns: 20,
+tapSeed: 1,
+},
+};
+
+
+
+
+
 const items = [
 { key: 'hammer', label: 'ハンマー', labelKana: 'ハンマー' },
 { key: 'bomb', label: 'バクダン', labelKana: 'バクダン', size: 3 },
@@ -229,6 +244,7 @@ version,
 storage,
 colors,
 shapes,
+boardGen,
 items,
 rules,
 runs,
@@ -452,6 +468,725 @@ return rng;
 Dopa.rng = { create, toSeed };
 })(typeof globalThis !== 'undefined' ? globalThis : this);
 //# sourceURL=src/engine/rng.js
+</script>
+<script>
+/* ---- src/engine/board.js ---- */
+'use strict';
+
+
+
+
+
+
+
+
+
+
+
+(function (global) {
+const Dopa = (global.Dopa = global.Dopa || {});
+
+
+const DX = [0, 1, 0, -1];
+const DY = [-1, 0, 1, 0];
+
+const SIDES = ['top', 'right', 'bottom', 'left'];
+const FLIPPED = { top: 'top', right: 'left', bottom: 'bottom', left: 'right' };
+
+const isInt = Number.isInteger;
+
+
+
+
+function blockOf(board, id) {
+for (const b of board.blocks) if (b.id === id) return b;
+return null;
+}
+
+function exitOf(board, color) {
+for (const e of board.exits) if (e.color === color) return e;
+return null;
+}
+
+
+function isVertical(side) {
+return side === 'top' || side === 'bottom';
+}
+
+
+function gridOf(board, except) {
+const w = board.w;
+const grid = [];
+for (let i = w * board.h; i > 0; i -= 1) grid.push(null);
+for (const b of board.blocks) {
+if (b === except) continue;
+for (let y = b.y; y < b.y + b.h; y += 1) {
+for (let x = b.x; x < b.x + b.w; x += 1) grid[y * w + x] = b;
+}
+}
+return grid;
+}
+
+
+function isFree(board, grid, x, y, w, h) {
+if (x < 0 || y < 0 || x + w > board.w || y + h > board.h) return false;
+for (let cy = y; cy < y + h; cy += 1) {
+for (let cx = x; cx < x + w; cx += 1) if (grid[cy * board.w + cx] !== null) return false;
+}
+return true;
+}
+
+
+function inRange(exit, x, y, w, h) {
+const from = isVertical(exit.side) ? x : y;
+const size = isVertical(exit.side) ? w : h;
+return from >= exit.at && from + size <= exit.at + exit.len;
+}
+
+
+function outOf(board, exit, x, y, w, h) {
+if (exit.side === 'top') return { x, y: -h };
+if (exit.side === 'bottom') return { x, y: board.h };
+if (exit.side === 'left') return { x: -w, y };
+return { x: board.w, y };
+}
+
+
+function canExit(board, grid, exit, x, y, w, h) {
+if (!exit || !inRange(exit, x, y, w, h)) return false;
+if (exit.side === 'top') return isFree(board, grid, x, 0, w, y);
+if (exit.side === 'bottom') return isFree(board, grid, x, y + h, w, board.h - y - h);
+if (exit.side === 'left') return isFree(board, grid, 0, y, x, h);
+return isFree(board, grid, x + w, y, board.w - x - w, h);
+}
+
+
+function touches(a, b) {
+const overX = a.x < b.x + b.w && b.x < a.x + a.w;
+const overY = a.y < b.y + b.h && b.y < a.y + a.h;
+return (
+(overX && (a.y + a.h === b.y || b.y + b.h === a.y)) ||
+(overY && (a.x + a.w === b.x || b.x + b.w === a.x))
+);
+}
+
+const byId = (a, b) => a.id - b.id;
+
+
+
+
+function clumpOf(blocks, lead) {
+const out = [{ block: lead, via: null }];
+let rest = blocks.filter((b) => b !== lead && b.color === lead.color);
+let ring = [lead];
+while (ring.length && rest.length) {
+const next = [];
+const left = [];
+for (const b of rest) {
+const via = ring.find((r) => touches(r, b));
+if (via) next.push({ block: b, via: via.id });
+else left.push(b);
+}
+next.sort((a, b) => a.block.id - b.block.id);
+for (const item of next) out.push(item);
+ring = next.map((item) => item.block);
+rest = left;
+}
+return out;
+}
+
+
+function withBlocks(board, blocks) {
+return { w: board.w, h: board.h, exits: board.exits, blocks };
+}
+
+function moved(block, to) {
+return { id: block.id, color: block.color, x: to.x, y: to.y, w: block.w, h: block.h };
+}
+
+
+
+
+
+function flood(board, grid, block, from) {
+const seen = [];
+const found = [{ x: from.x, y: from.y, steps: 0, prev: -1 }];
+seen[from.y * board.w + from.x] = true;
+for (let i = 0; i < found.length; i += 1) {
+const at = found[i];
+for (let d = 0; d < 4; d += 1) {
+const x = at.x + DX[d];
+const y = at.y + DY[d];
+if (!isFree(board, grid, x, y, block.w, block.h) || seen[y * board.w + x]) continue;
+seen[y * board.w + x] = true;
+found.push({ x, y, steps: at.steps + 1, prev: i });
+}
+}
+return found;
+}
+
+function reach(board, id) {
+const block = blockOf(board, id);
+if (!block) return [];
+const grid = gridOf(board, block);
+const exit = exitOf(board, block.color);
+return flood(board, grid, block, block).map((p) => ({
+x: p.x,
+y: p.y,
+steps: p.steps,
+exit: canExit(board, grid, exit, p.x, p.y, block.w, block.h),
+}));
+}
+
+function path(board, id, to, from) {
+const block = blockOf(board, id);
+if (!block || !to) return null;
+const grid = gridOf(board, block);
+const start = from || block;
+if (!isFree(board, grid, start.x, start.y, block.w, block.h)) return null;
+const found = flood(board, grid, block, start);
+let at = found.find((p) => p.x === to.x && p.y === to.y);
+if (!at) return null;
+const out = [];
+for (; at; at = found[at.prev]) out.push({ x: at.x, y: at.y });
+return out.reverse();
+}
+
+function exitFrom(board, id, at) {
+const block = blockOf(board, id);
+if (!block) return null;
+const p = at || block;
+const grid = gridOf(board, block);
+const exit = exitOf(board, block.color);
+if (!isFree(board, grid, p.x, p.y, block.w, block.h)) return null;
+if (!canExit(board, grid, exit, p.x, p.y, block.w, block.h)) return null;
+return { side: exit.side, out: outOf(board, exit, p.x, p.y, block.w, block.h) };
+}
+
+
+
+
+
+function recorder(steps, left) {
+const rec = { steps, left, n: 0 };
+rec.out = function (block, wave, cause, lead, via, side, out) {
+rec.n += 1;
+rec.left -= 1;
+steps.push({
+type: 'blockOut',
+id: block.id,
+color: block.color,
+x: block.x,
+y: block.y,
+w: block.w,
+h: block.h,
+n: rec.n,
+wave,
+cause,
+lead,
+via,
+side,
+out,
+last: rec.left === 0,
+});
+};
+return rec;
+}
+
+
+
+function cascade(board, rec, wave, self, alone) {
+let blocks = board.blocks;
+for (;;) {
+const now = withBlocks(board, blocks);
+const grid = gridOf(now, null);
+const ready = [];
+for (const b of blocks) {
+const exit = exitOf(board, b.color);
+if (!canExit(now, grid, exit, b.x, b.y, b.w, b.h)) continue;
+const out = outOf(board, exit, b.x, b.y, b.w, b.h);
+ready.push({
+block: b,
+side: exit.side,
+out,
+self: wave === 1 && b.id === self,
+far: Math.abs(out.x - b.x) + Math.abs(out.y - b.y),
+});
+}
+if (!ready.length) return now;
+
+ready.sort((a, b) => Number(b.self) - Number(a.self) || a.far - b.far || a.block.id - b.block.id);
+const gone = new Set();
+for (const r of ready) {
+if (gone.has(r.block)) continue;
+gone.add(r.block);
+rec.out(r.block, wave, r.self ? 'self' : 'opened', null, null, r.side, r.out);
+if (alone) continue;
+const clump = clumpOf(blocks, r.block);
+for (let i = 1; i < clump.length; i += 1) {
+gone.add(clump[i].block);
+rec.out(clump[i].block, wave, 'carried', r.block.id, clump[i].via, r.side, null);
+}
+}
+blocks = blocks.filter((b) => !gone.has(b));
+wave += 1;
+}
+}
+
+const isAlone = (options) => Boolean(options && options.alone);
+
+function resolve(board, options) {
+const rec = recorder([], board.blocks.length);
+const after = cascade(board, rec, 1, null, isAlone(options));
+return { board: after, steps: rec.steps, chain: rec.n };
+}
+
+
+
+
+function move(board, id, to, options) {
+const block = blockOf(board, id);
+if (!block) return { error: 'unknownBlock' };
+if (to && to.x === block.x && to.y === block.y) return { error: 'samePlace' };
+const way = path(board, id, to);
+if (!way) return { error: 'unreachable' };
+const steps = [{ type: 'blockMoved', id, path: way, by: 'drag' }];
+const rec = recorder(steps, board.blocks.length);
+const placed = withBlocks(board, board.blocks.map((b) => (b === block ? moved(b, to) : b)));
+const after = cascade(placed, rec, 1, id, isAlone(options));
+return { board: after, steps, chain: rec.n };
+}
+
+function tap(board, id, options) {
+const pressed = blockOf(board, id);
+if (!pressed) return { error: 'unknownBlock' };
+const alone = isAlone(options);
+const clump = alone ? [pressed] : clumpOf(board.blocks, pressed).map((c) => c.block);
+
+
+let runner = null;
+let goal = null;
+for (const b of [pressed].concat(clump.slice(1).sort(byId))) {
+const found = reach(board, b.id).find((p) => p.exit);
+if (found && (!goal || found.steps < goal.steps)) {
+runner = b;
+goal = found;
+}
+if (b === pressed && goal) break;
+}
+if (!runner) return { blocked: true, blockers: blockersOf(board, clump) };
+
+
+const steps = [{ type: 'blockMoved', id: runner.id, path: path(board, runner.id, goal), by: 'tap' }];
+const rec = recorder(steps, board.blocks.length);
+const exit = exitOf(board, runner.color);
+const ran = moved(runner, goal);
+rec.out(ran, 1, 'self', null, null, exit.side, outOf(board, exit, ran.x, ran.y, ran.w, ran.h));
+if (!alone) {
+for (const c of clumpOf(board.blocks, runner).slice(1)) {
+rec.out(c.block, 1, 'carried', runner.id, c.via, exit.side, null);
+}
+}
+const rest = withBlocks(board, board.blocks.filter((b) => !clump.includes(b)));
+const after = cascade(rest, rec, 2, null, alone);
+return { board: after, steps, chain: rec.n };
+}
+
+
+
+
+
+const COST_MATE = 1e8;
+const COST_OTHER = 1e4;
+const COST_STEP = 1;
+
+
+function bestThrough(board, clump, block) {
+const exit = exitOf(board, block.color);
+if (!exit) return null;
+const w = board.w;
+const grid = gridOf(board, block);
+const cols = w - block.w + 1;
+const rows = board.h - block.h + 1;
+
+
+const over = [];
+for (let y = 0; y < rows; y += 1) {
+for (let x = 0; x < cols; x += 1) {
+const hit = [];
+for (let cy = y; cy < y + block.h; cy += 1) {
+for (let cx = x; cx < x + block.w; cx += 1) {
+const b = grid[cy * w + cx];
+if (b && !hit.includes(b)) hit.push(b);
+}
+}
+over[y * w + x] = hit.sort(byId);
+}
+}
+const fresh = (from, to) => over[to].filter((b) => !over[from].includes(b));
+const stepCost = (from, to) =>
+fresh(from, to).reduce((sum, b) => sum + (clump.includes(b) ? COST_MATE : COST_OTHER), COST_STEP);
+const neighbors = (x, y) => {
+const out = [];
+for (let d = 0; d < 4; d += 1) {
+const nx = x + DX[d];
+const ny = y + DY[d];
+if (nx >= 0 && ny >= 0 && nx < cols && ny < rows) out.push({ x: nx, y: ny, i: ny * w + nx });
+}
+return out;
+};
+
+
+const edge = { top: [null, 0], bottom: [null, rows - 1], left: [0, null], right: [cols - 1, null] }[exit.side];
+const cost = [];
+for (let y = 0; y < rows; y += 1) {
+for (let x = 0; x < cols; x += 1) {
+const atEdge = edge[0] === x || edge[1] === y;
+const ends = atEdge && inRange(exit, x, y, block.w, block.h);
+cost[y * w + x] = ends ? COST_STEP * (isVertical(exit.side) ? block.h : block.w) : Infinity;
+}
+}
+for (let changed = true; changed; ) {
+changed = false;
+for (let y = 0; y < rows; y += 1) {
+for (let x = 0; x < cols; x += 1) {
+const i = y * w + x;
+for (const n of neighbors(x, y)) {
+const c = cost[n.i] + (cost[n.i] < cost[i] ? stepCost(i, n.i) : Infinity);
+if (c < cost[i]) {
+cost[i] = c;
+changed = true;
+}
+}
+}
+}
+}
+
+let at = { x: block.x, y: block.y, i: block.y * w + block.x };
+const total = cost[at.i];
+if (total === Infinity) return null;
+const hits = [];
+for (;;) {
+
+const from = at;
+const next = neighbors(from.x, from.y).find((n) => cost[n.i] + stepCost(from.i, n.i) === cost[from.i]);
+if (!next) break;
+for (const b of fresh(from.i, next.i)) if (!hits.includes(b.id)) hits.push(b.id);
+at = next;
+}
+return { cost: total, hits };
+}
+
+
+function blockersOf(board, clump) {
+let best = null;
+for (const b of [clump[0]].concat(clump.slice(1).sort(byId))) {
+const found = bestThrough(board, clump, b);
+if (found && (!best || found.cost < best.cost)) best = found;
+}
+return best ? best.hits : [];
+}
+
+
+
+
+function hitArea(item, at) {
+if (item === 'hammer') return { x: at.x, y: at.y, w: 1, h: 1 };
+if (item === 'bomb') {
+const size = Dopa.config.items.find((i) => i.key === item).size;
+const side = (size - 1) / 2;
+return { x: at.x - side, y: at.y - side, w: size, h: size };
+}
+return null;
+}
+
+function targets(board, item, at) {
+if (!at || !isInt(at.x) || !isInt(at.y)) return [];
+if (at.x < 0 || at.y < 0 || at.x >= board.w || at.y >= board.h) return [];
+const area = hitArea(item, at);
+if (!area) return [];
+return board.blocks
+.filter((b) => b.x < area.x + area.w && area.x < b.x + b.w && b.y < area.y + area.h && area.y < b.y + b.h)
+.map((b) => b.id)
+.sort((a, b) => a - b);
+}
+
+function useItem(board, item, at) {
+if (!hitArea(item, { x: 0, y: 0 })) return { error: 'noItem' };
+const ids = targets(board, item, at);
+if (!ids.length) return { error: 'noTarget' };
+const steps = [];
+const rec = recorder(steps, board.blocks.length);
+for (const id of ids) {
+const b = blockOf(board, id);
+rec.left -= 1;
+steps.push({ type: 'blockBroken', id, color: b.color, x: b.x, y: b.y, w: b.w, h: b.h, last: rec.left === 0 });
+}
+const rest = withBlocks(board, board.blocks.filter((b) => !ids.includes(b.id)));
+const after = cascade(rest, rec, 1, null, false);
+return { board: after, steps, chain: rec.n };
+}
+
+
+
+
+function fromData(data, options) {
+const flip = Boolean(options && options.flip);
+const swap = (options && options.colors) || {};
+const colorOf = (color) => swap[color] || color;
+return {
+w: data.w,
+h: data.h,
+exits: data.exits.map(([color, side, at, len]) => ({
+color: colorOf(color),
+side: flip ? FLIPPED[side] : side,
+at: flip && isVertical(side) ? data.w - at - len : at,
+len,
+})),
+blocks: data.blocks.map(([color, x, y, w, h], id) => ({
+id,
+color: colorOf(color),
+x: flip ? data.w - x - w : x,
+y,
+w,
+h,
+})),
+};
+}
+
+
+function problems(data) {
+if (!data || !isInt(data.w) || !isInt(data.h) || data.w < 1 || data.h < 1) return ['盤の大きさ（w・h）が正しくない'];
+if (!Array.isArray(data.exits) || !Array.isArray(data.blocks)) return ['出口（exits）かブロック（blocks）の一覧がない'];
+const { colors, shapes, boardGen } = Dopa.config;
+const [minLen, maxLen] = boardGen.exitLen;
+const out = [];
+const known = (color) => colors.some((c) => c.key === color);
+
+const exits = [];
+data.exits.forEach((item, i) => {
+const name = '出口' + i;
+if (!Array.isArray(item)) return out.push(name + '：[色, 辺, 始まり, 幅] の形でない');
+const [color, side, at, len] = item;
+if (!known(color)) out.push(name + '：知らない色 ' + color);
+if (exits.some((e) => e.color === color)) out.push(name + '：' + color + ' の出口が2つある');
+if (!SIDES.includes(side)) return out.push(name + '：知らない辺 ' + side);
+if (!isInt(at) || !isInt(len)) return out.push(name + '：始まりか幅が整数でない');
+if (len < minLen || len > maxLen) out.push(name + '：幅 ' + len + ' が ' + minLen + '〜' + maxLen + ' でない');
+if (at < 0 || at + len > (isVertical(side) ? data.w : data.h)) out.push(name + '：辺からはみ出している');
+if (exits.some((e) => e.side === side && at < e.at + e.len && e.at < at + len)) out.push(name + '：同じ辺の出口と重なっている');
+return exits.push({ color, side, at, len });
+});
+
+const used = [];
+data.blocks.forEach((item, i) => {
+const name = 'ブロック' + i;
+if (!Array.isArray(item)) return out.push(name + '：[色, x, y, w, h] の形でない');
+const [color, x, y, w, h] = item;
+if (![x, y, w, h].every(isInt)) return out.push(name + '：位置か大きさが整数でない');
+if (!shapes.some((s) => s[0] === w && s[1] === h)) return out.push(name + '：大きさ ' + w + '×' + h + ' は使えない');
+if (x < 0 || y < 0 || x + w > data.w || y + h > data.h) out.push(name + '：盤からはみ出している');
+used.forEach((b) => {
+if (x < b.x + b.w && b.x < x + w && y < b.y + b.h && b.y < y + h) out.push(name + '：ブロック' + b.i + ' と重なっている');
+});
+const exit = exits.find((e) => e.color === color);
+if (!exit) out.push(name + '：' + color + ' の出口がない');
+else if ((isVertical(exit.side) ? w : h) > exit.len) out.push(name + '：' + color + ' の出口に収まらない大きさ');
+return used.push({ i, color, x, y, w, h });
+});
+for (const e of exits) if (!used.some((b) => b.color === e.color)) out.push(e.color + ' のブロックがない');
+return out;
+}
+
+Dopa.board = { fromData, problems, reach, path, exitFrom, resolve, move, tap, targets, useItem };
+})(typeof globalThis !== 'undefined' ? globalThis : this);
+//# sourceURL=src/engine/board.js
+</script>
+<script>
+/* ---- src/engine/boards.js ---- */
+'use strict';
+
+
+
+
+(function (global) {
+const Dopa = (global.Dopa = global.Dopa || {});
+
+Dopa.boards = {
+normal: [
+{
+id: 'n001',
+w: 5,
+h: 6,
+par: 3,
+exits: [
+['red', 'left', 0, 3],
+['blue', 'top', 2, 3],
+['yellow', 'bottom', 0, 2],
+],
+blocks: [
+['yellow', 0, 0, 2, 1],
+['red', 2, 5, 1, 1],
+['red', 2, 2, 2, 1],
+['red', 2, 1, 3, 1],
+['red', 1, 4, 3, 1],
+['yellow', 0, 2, 2, 1],
+['red', 4, 4, 1, 1],
+['red', 0, 3, 1, 1],
+['yellow', 4, 0, 1, 1],
+['blue', 4, 5, 1, 1],
+['red', 2, 3, 3, 1],
+['yellow', 1, 1, 1, 1],
+],
+},
+{
+id: 'n002',
+w: 5,
+h: 6,
+par: 4,
+exits: [
+['red', 'bottom', 1, 3],
+['blue', 'right', 4, 2],
+['yellow', 'left', 2, 2],
+['green', 'top', 0, 3],
+],
+blocks: [
+['red', 3, 2, 1, 3],
+['red', 2, 1, 1, 1],
+['yellow', 1, 4, 1, 1],
+['green', 0, 5, 1, 1],
+['green', 3, 1, 1, 1],
+['yellow', 3, 5, 1, 1],
+['blue', 0, 4, 1, 1],
+['red', 0, 3, 2, 1],
+['blue', 1, 5, 1, 1],
+['red', 4, 2, 1, 1],
+['red', 4, 4, 1, 2],
+['red', 2, 0, 3, 1],
+['red', 0, 0, 2, 1],
+['blue', 2, 4, 1, 1],
+],
+},
+{
+id: 'n003',
+w: 6,
+h: 7,
+par: 5,
+exits: [
+['red', 'bottom', 2, 2],
+['blue', 'top', 2, 2],
+['yellow', 'right', 4, 2],
+],
+blocks: [
+['red', 2, 1, 2, 2],
+['blue', 5, 4, 1, 2],
+['yellow', 2, 5, 1, 1],
+['red', 0, 4, 1, 1],
+['yellow', 3, 3, 2, 1],
+['red', 1, 3, 1, 2],
+['yellow', 2, 4, 1, 1],
+['yellow', 2, 6, 1, 1],
+['red', 5, 1, 1, 3],
+['red', 0, 2, 1, 1],
+['yellow', 3, 5, 2, 1],
+['red', 2, 0, 2, 1],
+['red', 1, 0, 1, 1],
+['yellow', 1, 1, 1, 2],
+['blue', 3, 6, 1, 1],
+['red', 4, 0, 1, 3],
+['yellow', 1, 5, 1, 2],
+],
+},
+],
+dopa: [
+{
+id: 'd001',
+w: 5,
+h: 6,
+par: null,
+exits: [
+['red', 'right', 2, 3],
+['blue', 'bottom', 2, 2],
+['yellow', 'top', 1, 3],
+],
+blocks: [
+['yellow', 3, 4, 1, 2],
+['yellow', 4, 0, 1, 1],
+['yellow', 2, 2, 2, 1],
+['yellow', 0, 1, 3, 1],
+['yellow', 2, 3, 1, 3],
+['red', 3, 0, 1, 1],
+['yellow', 4, 4, 1, 1],
+['yellow', 0, 4, 2, 1],
+['blue', 3, 3, 1, 1],
+['red', 0, 3, 2, 1],
+['blue', 0, 0, 1, 1],
+['red', 0, 5, 2, 1],
+['yellow', 0, 2, 1, 1],
+['yellow', 4, 3, 1, 1],
+['red', 1, 2, 1, 1],
+],
+},
+{
+id: 'd002',
+w: 5,
+h: 6,
+par: null,
+exits: [
+['red', 'right', 1, 2],
+['blue', 'top', 1, 3],
+['yellow', 'bottom', 2, 3],
+],
+blocks: [
+['yellow', 2, 2, 2, 2],
+['blue', 1, 1, 1, 1],
+['yellow', 0, 2, 1, 3],
+['red', 4, 5, 1, 1],
+['blue', 2, 4, 1, 1],
+['blue', 1, 4, 1, 2],
+['yellow', 1, 2, 1, 2],
+['yellow', 4, 2, 1, 1],
+['red', 3, 0, 1, 2],
+['yellow', 1, 0, 1, 1],
+['yellow', 2, 0, 1, 2],
+['yellow', 4, 4, 1, 1],
+['yellow', 4, 1, 1, 1],
+['blue', 0, 0, 1, 1],
+['blue', 2, 5, 1, 1],
+],
+},
+{
+id: 'd003',
+w: 5,
+h: 6,
+par: null,
+exits: [
+['red', 'left', 0, 2],
+['blue', 'right', 0, 2],
+['yellow', 'top', 0, 3],
+],
+blocks: [
+['yellow', 4, 2, 1, 2],
+['red', 0, 1, 1, 2],
+['red', 2, 1, 2, 2],
+['yellow', 2, 4, 2, 1],
+['yellow', 0, 3, 1, 1],
+['red', 1, 0, 1, 2],
+['red', 4, 0, 1, 2],
+['red', 2, 3, 2, 1],
+['yellow', 1, 4, 1, 1],
+['yellow', 1, 5, 1, 1],
+['red', 0, 4, 1, 1],
+['blue', 4, 5, 1, 1],
+['red', 3, 5, 1, 1],
+['red', 3, 0, 1, 1],
+['blue', 2, 5, 1, 1],
+],
+},
+],
+};
+})(typeof globalThis !== 'undefined' ? globalThis : this);
+//# sourceURL=src/engine/boards.js
 </script>
 <script>
 /* ---- src/engine/slot.js ---- */

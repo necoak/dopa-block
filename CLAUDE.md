@@ -71,7 +71,7 @@ GitHubへの `git push` と `git pull` 以外の外部通信はしない。
 
 | パス | 持ち主 |
 | --- | --- |
-| `src/engine/`、`tests/engine/`、`tests/helpers/`、`tests/index.js`、`tools/sim.mjs` | dev-engine |
+| `src/engine/`、`tests/engine/`、`tests/helpers/`、`tests/index.js`、`tools/sim.mjs`、`tools/boards.mjs` | dev-engine |
 | `src/ui/`、`src/styles/`、`src/index.html`、`tools/build.mjs`、`tools/minify.mjs`、`tools/shot.mjs`、`tests/build/` | dev-ui |
 | `tests/flow/`、`tests/static/`、`tools/check.mjs`、`tools/check-words.mjs`、`tools/gate.mjs`、`docs/qa/` | qa |
 | `tests/e2e/`（基準画像を含む）、`e2e.config.mjs`、`tools/e2e.mjs` | e2e（テストエージェント） |

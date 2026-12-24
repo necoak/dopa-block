@@ -26,6 +26,14 @@ test('企画書3節「盤」：ブロックは 1×1、1×2、2×1、2×2、1×3�
   assert.deepEqual(config.shapes, [[1, 1], [1, 2], [2, 1], [2, 2], [1, 3], [3, 1]]);
 });
 
+test('企画書3・4節：出口の幅は2〜3、盤は通常200とドパモード100、ドパモードは9個以上・20回押して平均4個以上', () => {
+  assert.deepEqual(config.boardGen, {
+    exitLen: [2, 3],
+    count: { normal: 200, dopa: 100 },
+    dopa: { minBlocks: 9, minMeanChain: 4, tapRuns: 20, tapSeed: 1 },
+  });
+});
+
 test('企画書7節「アイテム」：ハンマー・バクダン（3×3マス）・ロケット（横→縦）の3つ', () => {
   assert.deepEqual(config.items.map((i) => [i.key, i.label]), [
     ['hammer', 'ハンマー'],
