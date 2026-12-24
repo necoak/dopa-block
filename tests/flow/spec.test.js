@@ -5,8 +5,8 @@
 // 数字は企画書の表から写す（config.js から読まない。config と企画書が食い違ったら、ここが落ちて知らせる）。
 // 呼び方（関数の名前・引数・イベントの形）は docs/api.md 2.5節・3.1節・6節。
 //
-// いまは規則の層（Dopa.board）と盤のデータ（Dopa.boards）だけを確かめる。進行の層（手数・持ち手数・面・
-// リール・かけら）は、T-104 で Dopa.engine が入れ替わってから足す（T-101〜T-103 の時点の Dopa.engine は見本のまま）。
+// 前半は規則の層（Dopa.board）と盤のデータ（Dopa.boards）。末尾は進行の層（Dopa.engine）の M1 の範囲
+// （面、アイテムの残り、手数の数え方、ドパモードの決まり）。持ち手数・取り消し・リール・かけらは M2 で足す。
 
 const test = require('node:test');
 const assert = require('node:assert/strict');
@@ -489,4 +489,59 @@ test('4節：通常の盤の最短手数より少ない手数では、どう指�
       layer = next;
     }
   }
+});
+
+// ==========================================================================
+// 6節・7節：進行の層（M1 の範囲）
+// ==========================================================================
+const E = Dopa.engine;
+const types = (r) => plain(r.events).map((e) => e.type);
+
+test('6節：ドパモードは 5×6・3色の盤で、アイテムは何回使っても減らない。文字はひらがなとカタカナだけ', () => {
+  for (let stage = 1; stage <= 3; stage += 1) {
+    const v = E.view(E.create({ seed: 1, mode: 'dopa', from: { stage } }));
+    assert.deepEqual([v.board.w, v.board.h, v.board.exits.length], [5, 6, 3]);
+    for (const text of [v.modeLabel, ...v.items.map((i) => i.label)]) assert.match(text, /^[ぁ-んァ-ヶー]+$/, text);
+  }
+  let s = E.create({ seed: 1, mode: 'dopa' });
+  for (let i = 0; i < 3; i += 1) {
+    const [k] = E.view(s).board.blocks;
+    s = E.apply(s, { type: 'item', item: 'hammer', x: k.x, y: k.y }).state;
+    assert.ok(E.view(s).items.every((it) => it.infinite && it.usable));
+  }
+});
+
+test('D-017：ドパモードの試作は d004 → d005 → d001 の順', () => {
+  assert.deepEqual(plain(Dopa.config.trial.dopa.boards), ['d004', 'd005', 'd001']);
+});
+
+test('7節：通常のアイテムは数に限りがあり、使っても手数は増えない。壊れるものがなければ使ったことにしない', () => {
+  let s = E.create({ seed: 1, mode: 'normal' });
+  // M1 の始まりは、ハンマー1つとバクダン1つ（docs/backlog.md Q-4）
+  assert.deepEqual(plain(E.view(s).items).map((i) => [i.key, i.left]), [['hammer', 1], ['bomb', 1]]);
+  const v = E.view(s);
+  const covered = (x, y) => v.board.blocks.some((k) => x >= k.x && x < k.x + k.w && y >= k.y && y < k.y + k.h);
+  let empty = null;
+  for (let y = 0; y < v.board.h && !empty; y += 1) for (let x = 0; x < v.board.w && !empty; x += 1) if (!covered(x, y)) empty = { x, y };
+  const none = E.apply(s, { type: 'item', item: 'hammer', ...empty });
+  assert.deepEqual([types(none), none.state === s], [['rejected'], true]);
+  const [k] = v.board.blocks;
+  const r = E.apply(s, { type: 'item', item: 'hammer', x: k.x, y: k.y });
+  assert.equal(types(r)[0], 'itemUsed');
+  assert.deepEqual([E.view(r.state).moves.used, E.view(r.state).items[0].left], [0, 0]);
+  const [next] = E.view(r.state).board.blocks;
+  assert.deepEqual(types(E.apply(r.state, { type: 'item', item: 'hammer', x: next.x, y: next.y })), ['rejected']);
+});
+
+test('6節：ドパモードのタップで、塊のどれにも道がなければ出ない（盤は変わらず、じゃまなブロックが分かる）', () => {
+  const s = E.create({ seed: 1, mode: 'dopa' });
+  let blocked = 0;
+  for (const k of E.view(s).board.blocks) {
+    const r = E.apply(s, { type: 'tap', id: k.id });
+    if (types(r)[0] !== 'tapBlocked') continue;
+    blocked += 1;
+    assert.equal(r.state, s);
+    assert.ok(r.events[0].blockers.length > 0);
+  }
+  assert.ok(blocked > 0);
 });

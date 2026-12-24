@@ -4,11 +4,11 @@
 // - 通常（企画書3・4節）：どう動かし、アイテムで壊したあとでも、必ず解ける形が保たれる
 // - ドパモード（4節・6節）：でたらめな順のタップで、必ず消し切れる
 //
-// いまは規則の層（Dopa.board）だけで遊ぶ。手数・面・終わりまでの通しプレイは、T-104 で Dopa.engine が
-// 入れ替わってから足す（docs/backlog.md T-108 の2・4）。
+// 前半は規則の層（Dopa.board）だけで遊ぶ。後半は進行の層（Dopa.engine）で、面・アイテムの残り・終わりまで通す
+// （docs/backlog.md T-108 の2・4。config.trial の3面）。
 // 盤は、入っている盤と、ここででたらめに作った盤の両方を使う（決まりは、条件に合う盤ならどれでも成り立つはず）。
 // tools/boards.mjs の solveAlone は「つれだしなしの解き方」を見つけるのにだけ使う。見つけた解き方は、
-// Dopa.board に実際に指して確かめるので、道具が間違えていれば、ここが落ちる。
+// Dopa.board（か Dopa.engine）に実際に指して確かめるので、道具が間違えていれば、ここが落ちる。
 
 const test = require('node:test');
 const assert = require('node:assert/strict');
@@ -210,7 +210,8 @@ function tapRun(rng, start, label, itemRate) {
 }
 
 function tapTargets(rng) {
-  const targets = data.dopa.map((d) => ({ name: d.id, board: B.fromData(d), runs: 100 }));
+  // 入っている盤そのものは、下の進行の層の通しプレイ（タップだけ500回、でたらめ1,000回）でも数百回ずつ遊ぶ
+  const targets = data.dopa.map((d) => ({ name: d.id, board: B.fromData(d), runs: 20 }));
   for (const d of data.dopa) {
     targets.push({ name: `${d.id}-flip`, board: B.fromData(d, { flip: true, colors: { red: 'blue', blue: 'yellow', yellow: 'red' } }), runs: 30 });
   }
@@ -238,4 +239,146 @@ test('ドパモード：タップのあいだにアイテムを使っても、�
   for (const t of tapTargets(rng)) {
     for (let k = 0; k < Math.ceil(t.runs / 4); k += 1) tapRun(rng, t.board, `${t.name}#${k}`, 4);
   }
+});
+
+// ==========================================================================
+// 進行の層 Dopa.engine の通しプレイ（T-108 の2・4）
+// ==========================================================================
+const E = Dopa.engine;
+
+// 画面が読む形が壊れていないこと
+function checkView(v, label) {
+  checkShape(v.board, label);
+  assert.ok(['play', 'clear', 'result'].includes(v.phase), `${label}：phase ${v.phase}`);
+  assert.equal(v.blocksLeft, v.board.blocks.length, `${label}：残りの数`);
+  assert.equal(v.stages, 3, `${label}：面の数`);
+  assert.ok(v.stage >= 1 && v.stage <= 3, `${label}：面 ${v.stage}`);
+  assert.equal(v.moves.left, null, `${label}：M1 は持ち手数を数えない`);
+  assert.ok(Number.isInteger(v.moves.used) && v.moves.used >= 0, `${label}：つかった手数`);
+  for (const i of v.items) {
+    if (v.mode === 'dopa') assert.deepEqual([i.left, i.infinite], [null, true], `${label}：アイテムは無限`);
+    else assert.ok(i.left === 0 || i.left === 1, `${label}：${i.key} の残り ${i.left}`);
+  }
+  // 消し切ったら play でない。残っていれば play
+  assert.equal(v.phase === 'play', v.blocksLeft > 0, `${label}：${v.phase} で残り ${v.blocksLeft}`);
+}
+
+// でたらめな1操作。rate は [引く, タップ, アイテム]（残りは、おかしな操作）
+function anyAction(rng, v, rate) {
+  const block = v.board.blocks.length ? rng.pick(v.board.blocks) : { id: 0 };
+  const r = rng.int(100);
+  if (v.phase === 'clear' && r < 90) return { type: 'next' };
+  if (r < rate[0]) {
+    const spots = Dopa.board.reach(v.board, block.id);
+    const to = spots.length ? rng.pick(spots) : { x: 0, y: 0 };
+    return { type: 'move', id: block.id, to: { x: to.x, y: to.y } };
+  }
+  if (r < rate[0] + rate[1]) return { type: 'tap', id: block.id };
+  if (r < rate[0] + rate[1] + rate[2]) {
+    return { type: 'item', item: rng.pick(['hammer', 'bomb']), x: rng.int(v.board.w), y: rng.int(v.board.h) };
+  }
+  return rng.pick([
+    { type: 'undo' }, { type: 'giveUp' }, { type: 'next' }, { type: 'move', id: 999, to: { x: 0, y: 0 } },
+    { type: 'move', id: block.id, to: null }, { type: 'item', item: 'rocket', x: 0, y: 0, dir: 'row' },
+    { type: 'item', item: 'bomb', x: 1.5, y: -1 }, { type: 'tap', id: String(block.id) }, null, {},
+  ]);
+}
+
+// 断られた操作は state を変えない。同じ state を返すこと
+function play(state, action, label, tally) {
+  const r = E.apply(state, action);
+  const first = r.events[0].type;
+  if (first === 'rejected' || first === 'tapBlocked') assert.equal(r.state, state, `${label}：断ったのに state が変わった`);
+  tally[first] = (tally[first] || 0) + 1;
+  if (first !== 'rejected') assert.ok(!(action.type === 'tap' && r.events.some((e) => e.type === 'blockBroken')), `${label}：タップで壊れた`);
+  return r.state;
+}
+
+test('進行の層：ドパモードを、でたらめな操作で1,000回。例外がなく、ブロックが重ならず、必ず result に着く', () => {
+  const rng = Dopa.rng.create('engine-play-dopa');
+  const tally = {};
+  for (let game = 0; game < 1000; game += 1) {
+    let s = E.create({ seed: game, mode: 'dopa' });
+    for (let i = 0; E.view(s).phase !== 'result'; i += 1) {
+      const label = `dopa#${game} ${i}手め`;
+      assert.ok(i < 3000, `${label}：終わらない`);
+      const v = E.view(s);
+      s = play(s, anyAction(rng, v, [20, 62, 14]), label, tally);
+      if (game % 10 === 0 && E.view(s).phase !== 'result') checkView(E.view(s), label);
+    }
+    const end = E.view(s);
+    assert.deepEqual([end.result.cleared, end.result.stage, end.result.blocksLeft], [true, 3, 0]);
+    assert.deepEqual(Array.from(E.actions(s)), []);
+  }
+  assert.ok(tally.blockMoved > 3000 && tally.tapBlocked > 1000 && tally.itemUsed > 1000 && tally.rejected > 500, JSON.stringify(tally));
+});
+
+test('進行の層：ドパモードを、タップだけで500回。アイテムも引くのも使わず、必ず result に着く', () => {
+  const rng = Dopa.rng.create('engine-taps-only');
+  for (let game = 0; game < 500; game += 1) {
+    let s = E.create({ seed: game, mode: 'dopa' });
+    for (let i = 0; E.view(s).phase !== 'result'; i += 1) {
+      assert.ok(i < 1000, `taps#${game}：終わらない（残り ${E.view(s).blocksLeft}）`);
+      const v = E.view(s);
+      s = E.apply(s, v.phase === 'clear' ? { type: 'next' } : { type: 'tap', id: rng.pick(v.board.blocks).id }).state;
+    }
+    assert.equal(E.view(s).result.movesUsed, 0);
+  }
+});
+
+test('進行の層：通常を、でたらめな操作で1,000回。打ち切ったところの盤が、まだ解ける（詰みがない）', async () => {
+  const { solveAlone } = await tool;
+  const rng = Dopa.rng.create('engine-play-normal');
+  const tally = {};
+  let stopped = 0;
+  for (let game = 0; game < 1000; game += 1) {
+    let s = E.create({ seed: game, mode: 'normal', from: { stage: 1 + (game % 3), items: { hammer: 1, bomb: 1 } } });
+    const length = 1 + rng.int(60);
+    for (let i = 0; i < length && E.view(s).phase !== 'result'; i += 1) {
+      const label = `normal#${game} ${i}手め`;
+      s = play(s, anyAction(rng, E.view(s), [78, 4, 8]), label, tally);
+      if (game % 10 === 0 && E.view(s).phase !== 'result') checkView(E.view(s), label);
+    }
+    if (E.view(s).phase !== 'play') continue;
+    stopped += 1;
+    const solved = solveAlone(Dopa, E.view(s).board);
+    assert.ok(solved.ok, `normal#${game}：残った盤の解き方が見つからない`);
+    for (const { id, to } of solved.moves) {
+      // 先の手で出てしまったブロックの手は飛ばす
+      const block = E.view(s).board.blocks.find((k) => k.id === id);
+      if (!block || (block.x === to.x && block.y === to.y)) continue;
+      s = play(s, { type: 'move', id, to }, `normal#${game} 解き方`, tally);
+    }
+    assert.equal(E.view(s).phase, 'clear', `normal#${game}：解き方を指しても消し切れない（残り ${E.view(s).blocksLeft}）`);
+  }
+  assert.ok(stopped > 700 && tally.blockMoved > 10000 && tally.itemUsed > 200, JSON.stringify({ stopped, tally }));
+});
+
+// D-012(3)：引くと、互いの出口をふさいで、タップでは何も出ない形が作れる。それでも進めなくならないこと
+test('進行の層：ドパモードで、タップでは何も出ない形になっても、アイテムで必ず抜けられる', () => {
+  const rng = Dopa.rng.create('engine-dopa-stuck');
+  const noTap = (v) => v.phase === 'play' && v.board.blocks.every((k) => Dopa.board.tap(v.board, k.id).blocked);
+  let found = 0;
+  for (let game = 0; game < 1500 && found < 30; game += 1) {
+    let s = E.create({ seed: game, mode: 'dopa', from: { stage: 1 + (game % 3) } });
+    for (let i = 0; i < 60 && E.view(s).phase === 'play'; i += 1) {
+      const v = E.view(s);
+      if (noTap(v)) break;
+      s = E.apply(s, anyAction(rng, v, [70, 30, 0])).state;
+    }
+    if (!noTap(E.view(s))) continue;
+    found += 1;
+    // タップで出るものがあればタップ、なければハンマー。面の終わりまで必ず進む
+    for (let i = 0; E.view(s).phase === 'play'; i += 1) {
+      assert.ok(i < 40, `stuck#${game}：抜けられない`);
+      const v = E.view(s);
+      const open = v.board.blocks.find((k) => !Dopa.board.tap(v.board, k.id).blocked);
+      const [first] = v.board.blocks;
+      const r = E.apply(s, open ? { type: 'tap', id: open.id } : { type: 'item', item: 'hammer', x: first.x, y: first.y });
+      assert.notEqual(r.events[0].type, 'rejected', `stuck#${game}：ハンマーが使えない`);
+      assert.ok(E.view(r.state).blocksLeft < v.blocksLeft, `stuck#${game}：減らない`);
+      s = r.state;
+    }
+  }
+  assert.ok(found > 0, 'タップで何も出ない形が一度も作れない（この確かめが空回りしている）');
 });
