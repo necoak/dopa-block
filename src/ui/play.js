@@ -571,7 +571,7 @@
     dom.shout = null;
     if (!dom.root.classList.contains('note-later')) return;
     dom.root.classList.remove('note-later');
-    popStuck(dom.streak.querySelector('[data-stuck]'));
+    if (view.phase === 'stuck') popStuck(dom.streak.querySelector('[data-stuck]')); // 先に「もどす」などで進んでいたら、知らせも音も出さない
   }
 
   // ハートと星の絵（自作の形。24×24 の中）

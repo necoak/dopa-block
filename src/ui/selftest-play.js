@@ -1022,9 +1022,13 @@
     var seen = function (n) { return Boolean(n) && getComputedStyle(n).visibility === 'visible'; };
     var motions = ['normal', 'reduce'];
     var waits = [];
+    var log = [];
+    ui.sound.spy = function (name) { log.push(name); };
+    var rings = function () { return log.filter(function (n) { return n === 'stuck'; }).length; };
     for (var k = 0; k < 2; k++) {
       ui.motionOverride = motions[k];
       var T = ui.timing();
+      log.length = 0;
       begin('normal', { stage: 3, movesLeft: 11 });
       solve('n006', 12);
       var start = performance.now();
@@ -1042,15 +1046,19 @@
       var life = performance.now() - start;
       need(life >= T.shout - 20 && life < T.shout + 400, 'ほめ言葉が ' + Math.round(life) + 'ms で消えた');
       need(seen($('[data-stuck]')) && !seen($('[data-streak]')), 'ほめ言葉のあとに、知らせが出ない');
+      need(rings() === 1, '知らせの音が ' + rings() + ' 回鳴った');
       waits.push(Math.round(noted || life));
     }
     // ほめ言葉のあいだに、もどす
     begin('normal', { stage: 3, movesLeft: 11 });
     solve('n006', 12);
+    var early = Boolean($('.note-later')); // 低い画面：知らせはまだ出ていない
+    log.length = 0;
     click('[data-undo]');
     need(view().phase === 'play' && !$('[data-stuck]') && seen($('[data-streak]')), 'もどしたのに、知らせが残っている');
     need(await until(function () { return !$('.shout'); }, 1600), 'ほめ言葉が消えない');
     need(!$('[data-stuck]') && !$('.note-later') && seen($('[data-streak]')), 'もどしたあとに、知らせが出た');
+    need(log.indexOf('undo') >= 0 && rings() === 0, 'もどしたときの音が違う（' + log.join('・') + '）' + (early ? '。知らせを待っていた画面' : ''));
     return { ok: true, detail: '知らせが出るまで ' + waits.join('ms、') + 'ms' };
   });
 

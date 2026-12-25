@@ -3101,7 +3101,7 @@ if (dom.shout && dom.shout.parentNode) dom.shout.parentNode.removeChild(dom.shou
 dom.shout = null;
 if (!dom.root.classList.contains('note-later')) return;
 dom.root.classList.remove('note-later');
-popStuck(dom.streak.querySelector('[data-stuck]'));
+if (view.phase === 'stuck') popStuck(dom.streak.querySelector('[data-stuck]'));
 }
 
 
