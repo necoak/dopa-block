@@ -5,8 +5,8 @@
 規則の正は `docs/game-design.md`（企画書）で、この文書はそれを関数・操作・イベント・データの形に写したものです。食い違ったら企画書が正で、PM に知らせます。
 
 - **【M1】** の印は、手ざわりの試作（M1）で作った範囲。印のないものは M2 で作った。**【M3】** の印は M3 で作る（どのタスクで作るかは `docs/backlog.md` の M3 の節）
-- 2026-12-25 に、M2 のコードと突き合わせて細部を足し（H-012）、M3 の分（8節「画面とのつなぎ」、9節の目印）を足した。約束を変えたところはない
-- 2026-12-25 に、M2 の計画に合わせて直した（D-032 と、細部の D-033）
+- 2026-12-25 に、D-039（手数は面ごと、面の終わりは評価とスコア）に合わせて直した。**ドパリール・手数の戻り・次の面の下限3手はなくなった**（細部は D-041）。この分は「M2 の直し」（`docs/backlog.md` の T-207〜T-209）で作る
+- 2026-12-25 に、M2 のコードと突き合わせて細部を足し（H-012）、M3 の分（8節「画面とのつなぎ」、9節の目印）を足した
 - 2026-12-24 に、規則の変更（D-020〜D-023。1つの操作で出るのは、自分が動かしたブロック1個だけ）に合わせて書き直した。それより前の D-005・D-010〜D-017 と `docs/backlog.md` の Q-番号は、この文書と食い違うところでは効かない（細部は D-024）
 
 ## 1. 原則
@@ -24,7 +24,7 @@
 | 名前 | ファイル | 中身 | 持ち主 | いつ |
 | --- | --- | --- | --- | --- |
 | `Dopa.config` | `config.js` | ゲームの数値（下の表） | dev-engine | 【M1】 |
-| `Dopa.util` | `util.js` | 共通の小道具（丸め、深いコピー）。`bandOf(bands, れんぞく)` は、`config.dopaReel.bands` の何番めの段か（0から。`minStreak` 以上のうち、いちばんあとのもの）。エンジンと `Dopa.sim` が使う | dev-engine | 【M1】 |
+| `Dopa.util` | `util.js` | 共通の小道具（丸め、深いコピー） | dev-engine | 【M1】 |
 | `Dopa.rng` | `rng.js` | シード付き乱数 | dev-engine | 【M1】 |
 | `Dopa.boards` | `boards.js` | 盤のデータ（2.5節）。道具が書き出す | dev-engine | 【M1】 |
 | `Dopa.board` | `board.js` | **規則の層**：盤1つの上の規則だけ（3.1節） | dev-engine | 【M1】 |
@@ -38,7 +38,7 @@
 
 | | `Dopa.board`（規則） | `Dopa.engine`（進行） |
 | --- | --- | --- |
-| 知っていること | 盤、ブロック、出口、動ける行き先、出口の前か、じゃまなブロック、アイテムの当たる範囲 | モード、面、れんぞく、持ち手数、アイテムの数、取り消し、ドパリール、終わり |
+| 知っていること | 盤、ブロック、出口、動ける行き先、出口の前か、じゃまなブロック、アイテムの当たる範囲 | モード、面、れんぞく、面ごとの手数、連発、アイテムの数、取り消し、評価とスコア、終わり |
 | 知らないこと | モード、れんぞく、手数、数の残り、乱数、面 | マスの上の規則（必ず `Dopa.board` を呼ぶ） |
 | 使う人 | `Dopa.engine`、`Dopa.sim`、`tools/boards.mjs`、画面（引いているあいだの見せ方だけ） | 画面、`Dopa.sim` |
 
@@ -51,9 +51,10 @@
 | `shapes` | 使ってよいブロックの大きさ `[[w, h], …]` | 【M1】 |
 | `boardGen` | 盤の条件（2.5節）。道具とテストだけが読む：`{ exitLen: [2, 3], count: { normal: 200, dopa: 100 }, maxTinyShare: 0.4, normal: { minOpen: 2 }, dopa: { minBlocks: 12, minOpen: 4, orderRuns: 20, orderSeed: 1, manyOpen: 3, minManyShare: 0.8 } }`。`exitLen` は出口の幅の最小と最大、`count` は入れる盤の数、`maxTinyShare` は 1×1 のブロックの割合の上限（D-025）、`minOpen` は始めに出せるブロックの数の下限、`minBlocks` はブロックの数の下限、`orderRuns`・`orderSeed` はでたらめな順に出す回数とシード、`manyOpen`・`minManyShare` は「出せるブロックが3個以上ある場面が8割以上」の3個と8割 | 【M1】（`count` は M2 から効く） |
 | `items` | `[{ key, label, labelKana, stuckMoves, size, dirs }]`。`stuckMoves`（3。M2）は、持ち手数が0で止まったとき（`stuck`）に使うと増える持ち手数（D-032(1)）。`key` は `'hammer'`・`'bomb'`・`'rocket'`。`labelKana` はドパモードで見せる名前。`size` はバクダンだけ（`3`。`size` × `size` マス）、`dirs` はロケットだけ（`['row', 'col']`。ボタンを押すたびに変わる順） | 【M1】（ハンマーとバクダン。`stuckMoves` は M2） |
-| `rules` | `bigEvery`（5。れんぞくがこの倍数で祝う）、`maxItems`（3）、`refund`（1。`bigEvery` の倍数で戻る持ち手数）、`undoDepth`（1）、`minStageMoves`（3。`next` で面に入るときの持ち手数の下限。D-012(1)） | 【M1】は `bigEvery` だけ |
-| `runs` | `{ normal: { label, stages: [{ w, h, colors, setups: [lo, hi] }], movesRate, startItems: ['hammer'] }, dopa: { label, stages: [{ w, h, colors, setups: [0, 0] }], infiniteItems: true } }`。`stages` は面の順、`colors` は色の数、`setups` は下ごしらえの最少の数の幅（両端を含む）。`movesRate` は、始めの持ち手数 ＝ 8面の `par` の合計 × これ（切り上げ） | M2（`label`・`infiniteItems` と、盤を作るときの `stages` は M1 から） |
-| `dopaReel` | `{ bands: [{ minStreak }], symbols: [{ key, label, multiplier, percent: [a, b, c] }], itemFallback: 'x3' }`。`bands` はれんぞくの3段階（`minStreak` 以上で、いちばんあとのものを使う）。見るのは、その面のれんぞくの最高（`view.streak.stage`。D-032(2)）、`percent` は `bands` と同じ並びの確率（整数の%。段ごとの合計が100）、`itemFallback` はアイテムの目を置き換える先の `key` | M2 |
+| `rules` | `bigEvery`（5。れんぞくがこの倍数で祝う）、`maxItems`（3）、`undoDepth`（1）、`lowMoves`（3。残りの手数がこの数以下なら、画面が「少ない」印を付ける） | 【M1】は `bigEvery` だけ |
+| `runs` | `{ normal: { label, stages: [{ w, h, colors, setups: [lo, hi] }], movesRate, startItems: ['hammer'] }, dopa: { label, stages: [{ w, h, colors, setups: [0, 0] }], infiniteItems: true } }`。`stages` は面の順、`colors` は色の数、`setups` は下ごしらえの最少の数の幅（両端を含む）。`movesRate` は、**面の始めの手数 ＝ その盤の `par` × これ（切り上げ。先に小数の誤差を丸める）** | M2（`label`・`infiniteItems` と、盤を作るときの `stages` は M1 から） |
+| `rating` | `{ grades: [{ key, label, multiplier, normal, dopa }], itemFor: 'best' }`。企画書5節「評価」の表と同じ順で、**上から見て、はじめに当てはまるもの**。`key` は `'best'`・`'great'`・`'close'`・`'good'`・`'plain'`、`label` は「さいこー！」など（どちらのモードも同じ言葉）、`multiplier` はかけらの倍率。`normal`・`dopa` は条件で、`{ min }`（割合の下限。整数の%。通常は2つの割合の平均、ドパモードは連発の割合）、`{ maxLeft }`（残りの手数がこれ以下。Q-19 が「する」なら `orStuck: true` を付け、その面で1度でも手数が0で止まっていれば当てはまる）、`{}`（いつでも）、`null`（そのモードでは出ない）。`normal` の `best` だけ `noItem: true`（その面でアイテムを使っていない）も付く。`itemFor` は、通常でアイテムがもらえる評価 | M2 の直し |
+| `score` | `{ perOut: 10, perMove: 200 }`。連発の点（1個につき 10 × 連発の数）と、残った手数1つの点 | M2 の直し |
 | `models` | `[{ key, label, need, unlock }]`。作る順。`unlock` は、完成すると通常の始めのアイテムがどう変わるか：`{ choice: 'bomb' }`（選べるものが増える）／`{ count: 2 }`（選べる数がこうなる）／`null` | M2 |
 | `hint` | `idleMs`（ドパモードで誘うまでの時間） | 【M1】 |
 
@@ -166,9 +167,9 @@ Dopa.engine.actions(state) -> [action] // いま出せる操作（UI はこれ�
 | `mode` | `'normal'` / `'dopa'` | 【M1】 |
 | `startItems` | 通常の始めに持つアイテム `['bomb', …]`（8節の `startItems` から選んだもの。2つ選べるときは `['bomb', 'bomb']` のように同じものでもよい）。**ちょうど `count` 個**でなければ（足りない・多い・選べないものが混ざる）、全部を捨てて決まりの始めのアイテム（ハンマー1つ）になる。省いてもハンマー1つで、2つ選べるようになっても増えない。だから、画面は通常を始めるたびに、ちょうど `count` 個を必ず渡す（8節「画面とのつなぎ」） | M2 |
 | `progress` | 8節の `progress`。`startItems` が選んでよいものかを確かめるのに使う（違えば決まりの始めのアイテムにする）。省くと、模型が1つもできていないとみなす | M2 |
-| `from` | **見本と確認のためだけ**：`{ stage, movesLeft, items, boards }`。その面・その残りから始める。`movesLeft` は1以上の整数（省くと、決まりの始めの持ち手数）。`boards` は面の順の盤の id（`[null, null, 'n006']`。`null` と足りない分は、ふつうに選ぶ）で、名前を書いた盤は反転も色の入れ替えもせず、データのまま出す（乱数を引く回数は変えない）。名前を書いた盤は、ほかの面の候補から外す（同じ回に2度出ない）。知らない id と、ほかのモードの盤の id は**例外**を投げる（見本の書きまちがいに気づくため。`create` が例外を投げるのは、ここだけ）。`items` は `{ hammer: 99 }` のように数を直に決める（`maxItems` を見ない。結果の画面の見本を、ブロックを全部壊して作るため） | 【M1】は `stage` と `items`。`movesLeft`・`boards` は M2 |
+| `from` | **見本と確認のためだけ**：`{ stage, movesLeft, items, boards }`。その面・その残りから始める。`movesLeft` は1以上の整数で、**始めの面の、残りの手数だけ**を決める（`view.moves.start` は決まりの数のまま。次の面からは決まりの数。省くと決まりの数）。`boards` は面の順の盤の id（`[null, null, 'n006']`。`null` と足りない分は、ふつうに選ぶ）で、名前を書いた盤は反転も色の入れ替えもせず、データのまま出す（乱数を引く回数は変えない）。名前を書いた盤は、ほかの面の候補から外す（同じ回に2度出ない）。知らない id と、ほかのモードの盤の id は**例外**を投げる（見本の書きまちがいに気づくため。`create` が例外を投げるのは、ここだけ）。`items` は `{ hammer: 99 }` のように数を直に決める（`maxItems` を見ない。結果の画面の見本を、ブロックを全部壊して作るため） | 【M1】は `stage` と `items`。`movesLeft`・`boards` は M2 |
 
-乱数を引く順（変えると見本が全部変わる）：`create` で1面ずつ、盤 → 左右の反転 → 色の入れ替え（`config.colors` の4色を並べ替えて、もとの4色に当てる。3色の盤にも緑が出る）。そのあとは、面を消し切るたびにドパリール（目 → アイテムの種類。種類は、アイテムがもらえるときだけ引く）。ほかでは引かない。同じ回に同じ盤は2度出さない。面に出せる盤は、`w`・`h`・色の数が同じで、`setups` が幅に入るもの（通常の4面と7面は同じ50面から選ぶ）。
+乱数を引く順（`create` の分を変えると見本が全部変わる）：`create` で1面ずつ、盤 → 左右の反転 → 色の入れ替え（`config.colors` の4色を並べ替えて、もとの4色に当てる。3色の盤にも緑が出る）。そのあとは、評価でアイテムがもらえるときに、種類を1回だけ引く（3つとも同じ確率）。ほかでは引かない（評価に運はない）。同じ回に同じ盤は2度出さない。面に出せる盤は、`w`・`h`・色の数が同じで、`setups` が幅に入るもの（通常の4面と7面は同じ50面から選ぶ）。
 
 #### 引いているあいだに画面が呼ぶもの【M1】
 
@@ -193,7 +194,24 @@ Dopa.engine.actions(state) -> [action] // いま出せる操作（UI はこれ�
 
 `view.streak.best` は、この回でいちばん大きかった数。`create` で両方とも0から始まる。
 
-`view.streak.stage`（M2）は、**その面で出した `blockOut` の `n` のいちばん大きい数**（1個も出していなければ0）。面が変わるたびに0から始まるが、`n` は前の面から続いているので、続けた分も入る。ドパリールの段はこれで決まる。
+#### 連発・評価・スコア（M2 の直し。企画書5節）
+
+**連発**は、**その面の中だけ**で続けて出した数（`view.combo`）。`now` は、1個出すと1増え、`move` で置くと0に戻る。`best` はその面の最高、`outs` はその面で出した数（アイテムで壊した分は入らない）。れんぞくと同じ動きで、面が変わるたびに3つとも0から始まるところだけがちがう。
+
+面を消し切ると、その場で評価とスコアが決まり、`view.clear` と `stageRated` に入る：
+
+| 名前 | 中身 |
+| --- | --- |
+| `comboShare` | 連発の割合 ＝ `combo.best` ÷ `combo.outs`（0〜1。1個も出していなければ0） |
+| `movesShare` | 手数の割合 ＝ 残った手数 ÷（`moves.start` − 最短手数）。0〜1に収める。2つが同じなら1。ドパモードは `null` |
+| `grade` | `config.rating.grades` を上から見て決める。境目がずれないように、くらべる前に丸める（ちょうど80%は「80%以上」） |
+| `points` | `{ combo, moves }`。連発の点（`blockOut` の `points` の合計）と、残った手数の点（ドパモードは0） |
+| `score` | 面のスコア ＝ `points` の合計 |
+| `item` | もらったアイテムの `key`。通常で `itemFor` の評価のときだけ。合わせて `maxItems` 個持っていれば `null`（種類も引かない） |
+| `multiplier`・`gained` | かけらの倍率と、掛けたあとのかけら |
+
+- アイテムを使った面でも、手数の割合と点は、いまの残りの数でそのまま計算する（`stuck` の3手で増えた分も入る）。上限は1
+- 「アイテムを使った」は、その面で `item` が通ったか。ドパモードの評価には関係しない
 
 ## 4. 局面（phase）
 
@@ -201,7 +219,7 @@ Dopa.engine.actions(state) -> [action] // いま出せる操作（UI はこれ�
 | --- | --- | --- | --- |
 | `play` | `play` | `move`、`tap`（ドパモードだけ）、`item`、`undo`（通常だけ）、`giveUp`（両方のモード） | 【M1】は `move`・`tap`・`item` |
 | `stuck` | `play` | 通常だけ。持ち手数が0で、ブロックが残っている：`item`（あれば）、`undo`（使えれば）、`giveUp` | M2 |
-| `clear` | `clear`（M2 までは `play` の上に短く出すだけ。M3 で画面を分ける） | `next` | 【M1】 |
+| `clear` | `clear`（プレイ画面の上に重ねて出す。9節） | `next` | 【M1】 |
 | `result` | `result` | なし（次の回は `create`） | 【M1】 |
 
 回の外の画面：`title`（回がない。続きがあれば保存の `run` から）と `album`（`Dopa.progress` を見せるだけ）には、phase がない。
@@ -213,18 +231,18 @@ create → play ─（消し切った）→ clear ─ next → play（次の面�
           │
           ├（通常：持ち手数0・残りあり）→ stuck
           │     ├ undo → play
-          │     ├ item → play（持ち手数が3つ増える）／clear（消し切った）
+          │     ├ item → play（手数が3つ増える）／clear（消し切った）
           │     └ giveUp → result（cleared: false）
           └（両方のモード：giveUp）→ result（cleared: false）
 ```
 
 持ち手数が0になるのは `move` のあとだけで、その1手は必ず取り消せる。だから、持ち手数が0になったら必ず `stuck` で止まり、エンジンが勝手に `result` へ進めることはない（終わるのは `giveUp` だけ。企画書6節の「どちらも使えなければ、そのまま終わり」に当たる場面は起きない）。
 
-`stuck` で `item` を使うと、壊したあと、持ち手数が `config.items` の `stuckMoves`（3）だけ増えて `play` に戻る（D-032(1)）。イベントは `itemUsed` → `blockBroken`… → `movesChanged`（`reason: 'item'`、`delta: 3`）。それで消し切ったときも3手増やし、そのあと `stageCleared` へ進む（増えた分は次の面に残る）。`'noTarget'` のときは、アイテムも手数も変わらない。`play` で使ったアイテムでは増えない。
+`stuck` で `item` を使うと、壊したあと、持ち手数が `config.items` の `stuckMoves`（3）だけ増えて `play` に戻る（D-032(1)）。イベントは `itemUsed` → `blockBroken`… → `movesChanged`（`reason: 'item'`、`delta: 3`）。それで消し切ったときも3手増やし、そのあと `stageCleared` へ進む（増えた分は、その面の評価とスコアに入る）。`'noTarget'` のときは、アイテムも手数も変わらない。`play` で使ったアイテムでは増えない。
 
-`next` で次の面に入るとき（通常、M2）：持ち手数が `config.rules.minStageMoves`（3手）より少なければ、3手にする（D-012(1)）。イベントは `stageStarted` → `movesChanged`（`reason: 'refill'`、`delta` は足した数）。3手以上あれば変えず、`movesChanged` も出さない。だから、次の面に入った `next` のあとは必ず `play` になる（最後の面の `next` は `result`）。`create` で始めた面には当てない。
+**手数は面ごと**（D-039）。`next` で次の面に入ると、残りは捨てて、その面の決まりの手数から始まる（`stageStarted` の `moves`。`movesChanged` は出さない）。減るだけで、増えるのは `stuck` のアイテムだけ。
 
-1つの操作の中で決める順：盤の規則（動かす・出す・壊す）→ 手数を1引く（`move` だけ。`item` は引かない）→ れんぞくが5の倍数になったら1戻す → `stuck` で使ったアイテムなら、3手増やす → 消し切ったか（消し切ったらドパリール）→ 持ち手数が0なら `stuck`。消し切ったのが最後の1手なら `clear`（失敗にしない）。イベントもこの順（例は6節）。
+1つの操作の中で決める順：盤の規則（動かす・出す・壊す）→ れんぞくと連発 → 手数を1引く（`move` だけ。`item` は引かない）→ `stuck` で使ったアイテムなら、3手増やす → 消し切ったか（消し切ったら、評価とスコア）→ 手数が0なら `stuck`。消し切ったのが最後の1手なら `clear`（失敗にしない）。イベントもこの順（例は6節）。
 
 ## 5. 操作（action）
 
@@ -255,7 +273,7 @@ create → play ─（消し切った）→ clear ─ next → play（次の面�
 | `'noTarget'` | 壊れるブロックがない（アイテムは減らない） |
 | `'noUndo'` | 戻せる手がない |
 
-取り消し（M2）：`undo` は、直前の `move` の前の盤・持ち手数・つかった手数・かけら・れんぞく（`now`・`best`・`stage`）に戻す（途切れたれんぞくも、もとの数に戻る）。乱数は `move` では消し切ったときしか引かれず、面が終わったら取り消せないので、戻さなくてよい。持ち手数が0になった最後の1手も戻せる（`stuck` から `play` に戻る）。イベントは `undone` → `movesChanged`（`reason: 'undo'`、`delta` は戻った数）。れんぞくが5の倍数になって1手戻っていた手は、差し引き0なので `movesChanged` を出さない（`undone` だけ）。戻したあと、`item` を使ったあと、面が終わったあとは、次の `move` まで使えない。ドパモードにはない。
+取り消し（M2）：`undo` は、直前の `move` の前の盤・手数・つかった手数・かけら・れんぞく・連発・スコアに戻す（途切れたれんぞくも、もとの数に戻る）。乱数は `move` では消し切ったときしか引かれず、面が終わったら取り消せないので、戻さなくてよい。手数が0になった最後の1手も戻せる（`stuck` から `play` に戻る）。イベントは、いつも `undone` → `movesChanged`（`reason: 'undo'`、`delta: 1`）。戻したあと、`item` を使ったあと、面が終わったあとは、次の `move` まで使えない。ドパモードにはない。
 
 ## 6. イベント（events）
 
@@ -263,19 +281,19 @@ create → play ─（消し切った）→ clear ─ next → play（次の面�
 
 | type | 主な中身 | いつ |
 | --- | --- | --- |
-| `stageStarted` | `stage`、`stages`。`next` で次の面に入ったとき | 【M1】 |
+| `stageStarted` | `stage`、`stages`、`moves`（面の始めの手数。ドパモードは `null`）。`next` で次の面に入ったとき | 【M1】（`moves` は M2 の直し） |
 | `blockMoved` | `id`（引いた・押したブロック）、`path`（始めのマスから止まるマスまで。もう出口の前にいたら、いまのマス1つだけ）、`by`：`'drag'` ／ `'tap'` | 【M1】 |
 | `itemUsed` | `item`、`x`、`y`、`dir`、`left`（使ったあとの残り。無限なら `null`） | 【M1】 |
 | `blockBroken` | `id`、`color`、`x`、`y`、`w`、`h`、`last`（面の最後の1個なら `true`）。壊した1個につき1つ。`id` の小さい順 | 【M1】 |
 | `blockOut` | 出口から出た。1つの操作で多くても1つ（下の表） | 【M1】 |
 | `streakBroken` | `count`（途切れる前のれんぞくの数。2以上）。出さずに置いたときだけ | 【M1】 |
 | `tapBlocked` | `id`（押したブロック）、`blockers`（3.1節）。道がなくて出なかった（`state` は変わらない） | 【M1】 |
-| `movesChanged` | `left`、`delta`、`reason`：`'move'` ／ `'streak'` ／ `'item'`（`stuck` で使ったアイテムの3手） ／ `'undo'` ／ `'refill'`（次の面に入るときに3手まで足した。4節）。ドパモードでは出さない | M2 |
-| `undone` | — （このあとに `movesChanged(undo)` が続く。差が0なら続かない。5節） | M2 |
-| `stageCleared` | `stage`、`bestStreak`（この回の最高）、`stageStreak`（この面の最高。`view.streak.stage`）、`shards`（リールの前のかけら） | 【M1】（`stageStreak`・`shards` は M2） |
-| `reelSpun` | `symbol`（`'x1'`・`'x2'`・`'x3'`・`'x5'`・`'x10'`・`'item'`）、`multiplier`、`item`（なければ `null`）、`shards`（掛けたあと）。`stageCleared` のすぐあとに必ず1つ。アイテムの目を置き換えたときは、置き換えたあとの目（`'x3'`）だけを知らせる | M2 |
+| `movesChanged` | `left`、`delta`、`reason`：`'move'` ／ `'item'`（`stuck` で使ったアイテムの3手） ／ `'undo'`。ドパモードでは出さない | M2 |
+| `undone` | — （このあとに必ず `movesChanged(undo)` が続く） | M2 |
+| `stageCleared` | `stage`、`bestStreak`（この回のれんぞくの最高）、`shards`（倍率を掛ける前のかけら） | 【M1】（`shards` は M2） |
+| `stageRated` | `view.clear`（7節）と同じ中身。`stageCleared` のすぐあとに必ず1つ | M2 の直し |
 | `stuck` | `items`（残っているアイテムの `key` の配列。空のこともある）。取り消しは必ず使える | M2 |
-| `runEnded` | `cleared`、`stage`、`shards`（回の合計。下の「かけらの数え方」）、`reason`：`'allClear'` ／ `'noMoves'`（`stuck` で「おわる」を選んだ＝持ち手数がなくなって終わった） ／ `'giveUp'`（`play` で「おわる」を選んだ） | 【M1】は `'allClear'` だけ（`shards` は M2） |
+| `runEnded` | `cleared`、`stage`、`shards`（回の合計。下の「かけらの数え方」）、`score`（回のスコア）、`reason`：`'allClear'` ／ `'noMoves'`（`stuck` で「おわる」を選んだ＝手数がなくなって終わった） ／ `'giveUp'`（`play` で「おわる」を選んだ） | 【M1】は `'allClear'` だけ（`shards` は M2、`score` は M2 の直し） |
 | `rejected` | `reason`（5節） | 【M1】 |
 
 `blockOut` の中身【M1】：
@@ -287,6 +305,7 @@ create → play ─（消し切った）→ clear ─ next → play（次の面�
 | `last` | 面の最後の1個なら `true` |
 | `n` | 出たあとのれんぞくの数（音の高さと「○ れんぞく」に使う） |
 | `big` | `n` が `config.rules.bigEvery` の倍数なら `true`（大きく祝う） |
+| `combo`、`points` | 出たあとの連発の数（`view.combo.now`）と、この1個の点 ＝ `score.perOut` × `combo`（M2 の直し） |
 
 例（れんぞくが4のとき）：
 
@@ -295,12 +314,14 @@ create → play ─（消し切った）→ clear ─ next → play（次の面�
 タップで、面の最後の1個が出た  blockMoved(tap) → blockOut(n5, big, last) → stageCleared
 引いて置き直した   blockMoved(drag) → streakBroken(4)
 バクダンで2個壊した  itemUsed(bomb) → blockBroken → blockBroken（れんぞくは4のまま）
-通常で、面の最後の1個を出した  blockMoved(drag) → blockOut(n5, big, last) → movesChanged(move, -1) → movesChanged(streak, +1) → stageCleared → reelSpun
+通常で、面の最後の1個を出した  blockMoved(drag) → blockOut(n5, big, last) → movesChanged(move, -1) → stageCleared → stageRated
 通常で、最後の1手を置き直した  blockMoved(drag) → streakBroken(4) → movesChanged(move, -1) → stuck
 止まったところでハンマーを使った  itemUsed(hammer) → blockBroken → movesChanged(item, +3)
 ```
 
-かけらの数え方（M2。企画書7節。両方のモードで同じ）：消し切った面は、消したマスの数にドパリールの倍率を掛けて入る。途中で終わったとき（`'noMoves'`・`'giveUp'`）の面は、それまでに消したマスの数が、リールなしの等倍で入る。`runEnded.shards` と `view.result.shards` は、その両方を足した回の合計。
+かけらの数え方（M2。企画書7節。両方のモードで同じ）：消し切った面は、消したマスの数に評価の倍率を掛けて入る。途中で終わったとき（`'noMoves'`・`'giveUp'`）の面は、それまでに消したマスの数が、等倍で入る。`runEnded.shards` と `view.result.shards` は、その両方を足した回の合計。
+
+スコアの数え方（M2 の直し。両方のモードで同じ）：回のスコア ＝ 消し切った面の `score` の合計 ＋ 途中で終わった面の連発の点（手数の点は入らない）。
 
 ## 7. view（画面が読む形）
 
@@ -314,19 +335,25 @@ create → play ─（消し切った）→ clear ─ next → play（次の面�
     blocks: [{ id, color, mark, x, y, w, h }]
   },
   blocksLeft,                                                          // 【M1】残りのブロックの数（企画書 U9）
-  moves: { used, left },                                               // 【M1】left は、数えないとき（ドパモードと M1）null
+  moves: { used, left, start },                                        // 【M1】used はこの回で使った数。left はこの面の残り、start はこの面の始めの決まりの数（M2 の直し）。数えないとき（ドパモード）は left も start も null
   canUndo,                                                             // M2（M1 は false）
   items: [{ key, label, left, infinite, usable, addMoves }],           // 【M1】無限なら left は null。M2 で3種類とも入り（0個のものも）、addMoves（いま使うと増える持ち手数。stuck なら3、ほかは0）が付く
-  streak: { now, best, stage },                                        // 【M1】れんぞく。best はこの回の最高、stage はこの面の最高（M2）
-  shards: { stage, run },                                              // M2（M1 は 0）。stage はいまの面で消した分（リールの前）、run は回に入った分の合計
-  clear:  { stage, bestStreak, stageStreak, shards, reel } | null,     // 【M1】は stage と bestStreak。shards はリールの前、reel は { symbol, multiplier, item, shards }（reelSpun から type を除いたもの）
-  result: { cleared, reason, stage, stages, blocksLeft, bestStreak, movesUsed, shards } | null   // 【M1】（reason・shards は M2。reason は runEnded と同じ）
+  streak: { now, best },                                               // 【M1】れんぞく（面をまたいで続く）。best はこの回の最高
+  combo: { now, best, outs },                                          // M2 の直し。連発（この面の中だけ。3.2節）
+  score: { stage, run },                                               // M2 の直し。stage はこの面の点（clear までは連発の点だけ）、run は回の合計（いまの面の途中の分は、まだ入れない）
+  shards: { stage, run },                                              // M2（M1 は 0）。stage はいまの面で消した分（倍率の前）、run は回に入った分の合計
+  clear: {                                                             // M2 の直し。中身の決め方は3.2節
+    stage, bestStreak, grade, label, combo, outs, comboShare,          // combo はこの面の連発の最高（combo.best）、label は評価の言葉
+    movesLeft, movesStart, movesShare,                                 // ドパモードは3つとも null
+    points: { combo, moves }, score, item, shards, multiplier, gained  // gained ＝ shards × multiplier
+  } | null,
+  result: { cleared, reason, stage, stages, blocksLeft, bestStreak, movesUsed, shards, score, grades } | null   // 【M1】（reason・shards は M2。score と grades は M2 の直し。grades は消し切った面の順の評価の key）
 }
 ```
 
 - `modeLabel` と `items[].label` は、ドパモードではひらがなとカタカナだけの言葉を返す
 - `clear` は phase が `clear` のときだけ、`result` は `result` のときだけ入る。ほかは `null`。`phase` が `clear`・`result` のあいだも `board` は入る（消し切ったら `blocks` は空）
-- `shards.stage` と `streak.stage` は、`clear` と `result` でも、その面の数のまま残る（0に戻るのは、次の面に入ったとき）。`clear` に入った時点で、`shards.run` にはリールの倍率を掛けた分が、`items` には当たったアイテムが、もう入っている（画面が、リールが止まるまで見せないのは演出）
+- `shards.stage`・`combo`・`score.stage` は、`clear` と `result` でも、その面の数のまま残る（始めに戻るのは、次の面に入ったとき）。`clear` に入った時点で、`shards.run`・`score.run` にはこの面の分が、`items` にはもらったアイテムが、もう入っている（画面が、数え上げが終わるまで見せないのは演出）
 - `state` の中身（`rng`、面ごとの盤の割り当て、取り消しのための控えなど）は画面が読まない
 
 ## 8. 保存
@@ -336,9 +363,9 @@ M2 で形（`Dopa.save`・`Dopa.progress`）を作った。画面とつなぐの
 ```js
 data = {
   format: 1,
-  progress: { shards, records: { clears, bestStage, bestStreak } },   // かけらの合計と、通常の記録
+  progress: { shards, records: { clears, bestStage, bestStreak, bestScore: { normal, dopa } } },   // かけらの合計と、記録（bestScore だけがモードごと。ほかは通常だけ）
   sound: true,
-  startItems: ['bomb'],                                              // 【M3】タイトルで選んだ始めのアイテム。まだ選んでいなければ []（Q-18。いまのコードにはまだない）
+  startItems: ['bomb'],                                              // 【M3】タイトルで選んだ始めのアイテム。まだ選んでいなければ []（D-038）
   run: state | null                                                  // 途中の回（Dopa.engine の state をそのまま）
 }
 
@@ -346,7 +373,7 @@ Dopa.save.empty() -> data
 Dopa.save.serialize(data) -> string
 Dopa.save.parse(string) -> { data, broken }                          // 例外を投げない
 
-Dopa.progress.addRun(progress, state) -> { progress, gained, steps }  // 結果に着いた回を1回だけ足す
+Dopa.progress.addRun(progress, state) -> { progress, gained, steps, beats }  // 結果に着いた回を1回だけ足す
 Dopa.progress.view(progress) -> { shards, models: [{ key, label, need, have, done }], current, records }   // current は、いま作っている模型の key。全部できたら null
 Dopa.progress.startItems(progress) -> { count, choices: [key…] }      // 通常の始めに選べるアイテム（count 個。同じものを2つでもよい）
 ```
@@ -354,10 +381,11 @@ Dopa.progress.startItems(progress) -> { count, choices: [key…] }      // 通�
 - キーは `dopablock.v1`（`config.storage.key`）の1つだけ。全部を1つの文字列で書く
 - 模型は、かけらの合計（`shards`）から毎回計算する（できた模型を別に保存しない。二重の正を作らない）
 - `steps` は、模型の伸びを順に見せるための `[{ model, from, to, need, done }]`
-- 途中で終わった回（`cleared: false`。ドパモードの「おわる」も）も、同じように `addRun` で足す
+- 途中で終わった回（`cleared: false`。ドパモードの「おわる」も）も、同じように `addRun` で足す。`bestScore` も、途中で終わった回を入れて最高を残す
+- `beats` は、この回が前の記録を超えたもの（`'bestStage'`・`'bestStreak'`・`'bestScore'`。前が0のとき、つまりはじめての記録は入れない）。画面は「新記録」の印に使い、自分でくらべない（M2 の直し）
 - phase が `result` になったら、画面はすぐ `addRun` した `progress` と `run: null` を**いっしょに1回で**書く（閉じて開き直しても、2度足されない）
-- 途中の回は、`apply` のたびに書く。続きから始めたときも、ドパリールは引き直されない（`rng` が `run` に入っている）
-- `parse` は、読めなければ `empty()` と `broken: true` を返す。`run` だけが読めない・版（`state.v`）が違うときは、`run` だけを `null` にして `progress` を残す（`broken` は `false`）。記録や音だけが読めないときも、そこだけを始めの値（0、音あり）にする
+- 途中の回は、`apply` のたびに書く。続きから始めたときも、もらえるアイテムは引き直されない（`rng` が `run` に入っている）
+- `parse` は、読めなければ `empty()` と `broken: true` を返す。`run` だけが読めない・版（`state.v`）が違う・色の割り当てが4色の並べ替えでない（H-016）ときは、`run` だけを `null` にして `progress` を残す（`broken` は `false`）。記録や音だけが読めないときも、そこだけを始めの値（0、音あり）にする（`bestScore` のない前の形も同じ）
 - `parse(null)`（まだ保存がない）は `empty()` と `broken: false`、空の文字列は `broken: true`
 - 読み書きは UI 側（`src/ui/storage.js`）で必ず try/catch に包む。使えなくても遊べる（`CLAUDE.md`）
 - `?seed=`・`?screen=`・`?preset=`・`?selftest` で開いたときは保存しない
@@ -415,13 +443,18 @@ Dopa.progress.startItems(progress) -> { count, choices: [key…] }      // 通�
 | `[data-item="hammer"]` など | アイテムのボタン。持っているあいだ `aria-pressed="true"`。ロケット（M2）は、持っているあいだ `data-dir` に `row` ／ `col` |
 | `[data-blocker]` | じゃまをしていて光っているブロック（`tapBlocked` の `blockers`） |
 | `[data-streak]` | れんぞくの表示。値は `view.streak.now`。2以上のときだけ見せる。盤（`[data-board]`）に重ねない |
-| `[data-shout]`・`.play[data-call]` | かけ声の字と、盤のうしろの光。値は `Dopa.ui.callOf(n).look`（`heart`・`firework`・`rainbow`）。れんぞく9以上のときだけ。字は盤に重ねない（D-029） |
+| `[data-shout]`・`.play[data-call]`（M2 の直しで変わる） | かけ声の字と、盤のうしろの光。値は `Dopa.ui.callOf(n).look`（`heart`・`firework`・`rainbow`）。れんぞく9以上のときだけ。字は画面の幅いっぱいに出て、盤には一瞬だけ、透けて重なる（D-039。D-029 の「盤に重ねない」を変える） |
 | `#app[data-phase]` | `view.phase` |
-| `[data-moves]`（M2） | 持ち手数の表示。値は `view.moves.left`。ドパモードでは出さない。`config.rules.minStageMoves` 以下のときは、少ない印（class の `low`）を付ける |
+| `[data-moves]`（M2） | 持ち手数の表示。値は `view.moves.left`（この面の残り）。ドパモードでは出さない。`config.rules.lowMoves` 以下のときは、少ない印（class の `low`）を付ける |
 | `[data-undo]`（M2） | 「1手もどす」のボタン。通常だけ、アイテムの並びの右端に置く。`view.canUndo` が `false` なら `disabled` |
 | `[data-giveup]`（M2） | 「おわる」のボタン。上の帯に置き、`data-confirm`（2回押し）も付ける |
 | `[data-stuck]`（M2） | 持ち手数がなくなって止まったときの知らせ。`phase` が `stuck` のあいだだけ。れんぞくの数字の場所に出し、盤に重ねない |
-| `[data-reel]`（M2） | ドパリールの表示。止まったら値が `view.clear.reel.symbol` |
+| `[data-grade]`（M2 の直し） | 面の終わりの札。値は `view.clear.grade`。中に `[data-combo]`（`clear.combo`）・`[data-left]`（`clear.movesLeft`。ドパモードは作らない）・`[data-score]`（`clear.score`）があり、数え上げが終わったら値が `view.clear` と同じになる |
+| `[data-show]`（M2 の直し） | 画面全体の演出の層（`#app` いっぱい。ほめ言葉と評価の言葉、花火など）。`pointer-events: none` で、出ているあいだだけ作る |
+
+面の終わり（`clear`）は、別の画面に移らず、プレイ画面の上に重ねて出す。`listScreens()` には `clear` を入れ、`?screen=clear&preset=…` で開いたときの `#app[data-screen]` は `clear`。遊んでいる途中は `play` のままで、`data-phase` で見分ける。
+
+結果の `[data-score]` は `view.result.score`、`[data-grades]` の子の `[data-grade]` は `view.result.grades` の順（M2 の直し）。
 
 回の外の画面の目印【M3】：
 
@@ -507,13 +540,13 @@ Dopa.sim.stats(rows) -> { n, clearRate, bestStreakMean, movesMean, stageMean, un
   - `'ahead'`（2手先まで読む）：置いて続けて出せる数と、そのあともう1手置いて続けて出せる数のいちばん大きいもの、の合計がいちばん多い手（1手めで消し切れるなら、その手）
   - `'random'`（でたらめ。ドパモードはタップだけで、出られないブロックも押す）
   - 同点は乱数で選ぶ。その面で1度なった形に戻る手は、ほかに手があれば選ばない
-- `ended` は `runEnded` の `reason`。置き直しの上限で打ち切った回は `'unfinished'`。`log` は面ごとの記録 `[{ stage, setups, stuck, left, streak }]`（置き直した数、手数がなくなって止まった回数、消し切ったあとの持ち手数と、その面の最高のれんぞく。消し切れなかった面の `left`・`streak` は `null`）
+- `ended` は `runEnded` の `reason`。置き直しの上限で打ち切った回は `'unfinished'`。`log` は面ごとの記録 `[{ stage, setups, stuck, left, grade, combo, score }]`（置き直した数、手数がなくなって止まった回数、残った手数、評価、連発、面のスコア。消し切れなかった面の後ろの4つは `null`）
 - アイテムは `stuck` のときだけ使い、壊したあとに出せるブロックがいちばん多くなるところをねらう
-- `playOne` は必ず `Dopa.engine.apply` を通して遊ぶ（手数・戻り・リールの計算を `sim.js` でやり直さない）
+- `playOne` は必ず `Dopa.engine.apply` を通して遊ぶ（手数・評価・スコアの計算を `sim.js` でやり直さない）
 - 1面の置き直しが上限（`sim.js` の定数。60手くらい）を超えたら `giveUp` し、`unfinished` に数える
-- `bestStreakMean` は回の最高のれんぞくの平均。`stats` には、ドパリールの3段階がそれぞれ何割出たか（`bandShares`。消し切った面の全部で数えた割合の配列）も入れる
+- `bestStreakMean` は回の最高のれんぞくの平均。`stats` には、評価がそれぞれ何割出たか（`gradeShares: { best, great, close, good, plain }`。消し切った面の全部で数える）、回のスコアの平均（`scoreMean`）、回のかけらの平均（`shardsMean`）も入れる
 - 自動プレイは `undo` を使わない。`stuck` で使うアイテムがなければ `giveUp` する（通常の失敗。`clearRate` では、消し切れなかった回に数える）
-- `tools/sim.mjs` は、I1・I2 を `tools/boards.mjs` の関数で、I3〜I5 を `Dopa.sim` で測る。M0・M1 では5つとも「未測定」と出し、終了コード1で終わる（D-006）。M2 からは全部測る。`--quick`（粗く早く）、`--n`（回数）、`--only I1,I3`（出すものだけ選ぶ。測るのは全部）、`--rate 1.15`（持ち手数の倍率を仮に変えて測る。`config.js` は変えない）、`--workers N`（並べて回す数。結果は変わらない）
+- `tools/sim.mjs` は、I1・I2 を `tools/boards.mjs` の関数で、I3〜I6 を `Dopa.sim` で測る。M0・M1 では5つとも「未測定」と出し、終了コード1で終わる（D-006）。M2 からは全部測る。`--quick`（粗く早く）、`--n`（回数）、`--only I1,I3`（出すものだけ選ぶ。測るのは全部）、`--rate 1.15`（面の手数の倍率を仮に変えて測る。`config.js` は変えない）、`--workers N`（並べて回す数。結果は変わらない）
 
 ## 10. 変えるとき
 
