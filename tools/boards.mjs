@@ -1,30 +1,35 @@
 #!/usr/bin/env node
-// ドパブロック 盤の道具：盤を作り、機械で解き、条件に合うものを選んで src/engine/boards.js に書き出す。
+// ドパブロック 盤の道具：盤を作り、機械で解き、条件に合うものを選んで src/engine/boards.js に書き出す（docs/api.md 9.5節）。
 //
 //   node tools/boards.mjs --check            入っている全部の盤を条件（docs/api.md 2.5節）で確かめ、盤ごとに1行出す
 //                                            （通常の盤は、いちばん少ない手数の解き方 [[id, x, y], …] も1行）
-//   node tools/boards.mjs --make --seed N    盤を作って選び、src/engine/boards.js に書き出す（--seed を省くと 1）
-//       --workers N                          並べて回す数（省くと CPU の数）。いくつでも結果は同じ
-//       --only 名前,…                        その面だけを作って候補の表を出す（通常1 など、SETS の name）。書き出さない
-//       --dry                                候補の表だけを出し、書き出さない
+//   node tools/boards.mjs --make --only 面 --part k/K --work フォルダ
+//                                            1つの面（SETS の name）の盤探しを K 個に分けたうちの k 番めだけを回し、
+//                                            候補をフォルダに書く。もう書いてあれば飛ばす。フォルダはリポジトリの外にする
+//                                            （--part を省くと、その面の全部。--only も省くと、全部の面を回して --merge まで行う）
+//   node tools/boards.mjs --merge --work フォルダ
+//                                            候補を集めて面ごとに選び、src/engine/boards.js に書き出す
+//       --seed N      乱数のシード（省くと 1）
+//       --workers N   並べて回す数（省くと CPU の数）
+//       --dry         --merge で、選んだ結果の表だけを出し、書き出さない
 //
 // 終了コード: 0 合格・書き出した / 1 条件に合わない盤がある・候補が足りない / 2 使い方の間違い
 //
 // - 盤を解く計算は、ここにだけ置く（src/ に入れない。遊んでいる端末では解かない）
-// - 規則は Dopa.board を呼び、ここではやり直さない
-// - 同じシードなら同じファイルになる。探すのを打ち切るのは回数で決め、時間では決めない
+// - どこへ動けるか・出口の前かは、必ず Dopa.board に聞く。見つけた解き方は Dopa.board.move で指し直して確かめる
+// - 同じシードなら同じファイルになる。i 番めの盤は i だけで決まるので、分け方・並べる数・回す順は結果に関係しない。
+//   探すのを打ち切るのは回数で決め、時間では決めない
 //
 // 下ごしらえ ＝ 出さずに置き直す手（企画書4節「盤の用意」）。いま出せるブロックを出して損をすることはない
 // （消えると場所が空くだけ）ので、出せるものは、いつでも先に全部出してよい。
 //
-// M1 は、手ざわりの試作の6面（通常は面の表の1〜3、ドパモードは3つ）だけを作る。
-// export の関数は、テストと tools/sim.mjs も使う（docs/api.md 9.5節）。
+// export の関数は、テストと tools/sim.mjs も使う。
 
 import { createRequire } from 'node:module';
-import { availableParallelism } from 'node:os';
+import { availableParallelism, tmpdir } from 'node:os';
 import { join, dirname } from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
-import { writeFileSync } from 'node:fs';
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, renameSync, writeFileSync } from 'node:fs';
 import { Worker, isMainThread, parentPort, workerData } from 'node:worker_threads';
 
 const HERE = dirname(fileURLToPath(import.meta.url));
@@ -35,19 +40,44 @@ const loadEngine = () => createRequire(import.meta.url)('../tests/helpers/engine
 // 探す手間の数（ゲームの数値ではない。盤の条件の数は config.boardGen と config.runs）
 // ---------------------------------------------------------------------------
 const LIMIT = 200000; // 下ごしらえを探すとき、調べる盤の数の上限（超えたら、数を答えずに null）
-const ROUGH = 4000; // 作った盤をふるいにかけるときの上限（多くの盤を速く見る）
+const ROUGH = 4000; // 作った盤をふるいにかけるときの上限（多くの盤を速く見る。超えた盤は捨てる）。SETS の limit で面ごとに変えられる
 
 // ---------------------------------------------------------------------------
 // 盤を解く小道具
 // ---------------------------------------------------------------------------
-// 同じ形の盤を1つにまとめるための名前（同じ色・同じ大きさのブロックは入れ替わっても同じ盤）
-function keyOf(board) {
-  return board.blocks.map((b) => b.color + b.w + b.h + '@' + (b.y * board.w + b.x)).sort().join('|');
+// 同じ形の盤を1つにまとめるための名前を作る関数（同じ色・同じ大きさのブロックは入れ替わっても同じ盤）。
+// 1回の探索で、始めの盤から1つ作る
+function keyMaker({ w, blocks }) {
+  const names = blocks.map((b) => b.color + b.w + b.h);
+  const kinds = []; // id → 色と大きさの種類の番号
+  blocks.forEach((b, i) => (kinds[b.id] = names.indexOf(names[i])));
+  return (board) => {
+    const codes = new Uint16Array(board.blocks.length);
+    let n = 0;
+    for (const b of board.blocks) {
+      codes[n] = kinds[b.id] * 256 + b.y * w + b.x;
+      n += 1;
+    }
+    return String.fromCharCode.apply(null, codes.sort());
+  };
 }
 
 const cell = (p) => ({ x: p.x, y: p.y });
 // 出口の前まで行けるなら、そのいちばん近いマス
 const frontOf = (Dopa, board, id) => Dopa.board.reach(board, id).find((p) => p.exit);
+// reach で行けると分かっているところへ動かした盤（道を探し直さないので速い。解き方は、あとで replay で確かめる）
+const without = (board, id) => ({ ...board, blocks: board.blocks.filter((b) => b.id !== id) });
+const withPlaced = (board, block, p) => ({ ...board, blocks: board.blocks.map((b) => (b === block ? { ...block, x: p.x, y: p.y } : b)) });
+
+// 解き方を規則どおりに指していく。指せなければ null
+export function replay(Dopa, board, moves) {
+  let now = board;
+  for (const m of moves) {
+    now = Dopa.board.move(now, m.id, m.to).board;
+    if (!now) return null;
+  }
+  return now;
+}
 
 // いま出せるブロック
 export function openBlocks(Dopa, board) {
@@ -63,7 +93,7 @@ function outAll(Dopa, board) {
     for (const { id } of before.blocks) {
       const to = frontOf(Dopa, now, id);
       if (!to) continue;
-      now = Dopa.board.move(now, id, to).board;
+      now = without(now, id);
       moves.push({ id, to: cell(to) });
     }
   }
@@ -75,13 +105,59 @@ export function clearsAll(Dopa, board) {
   return !outAll(Dopa, board).board.blocks.length;
 }
 
-// 下ごしらえの1手の全部（出口の前でないマスに置き直す）。[{ board, move }]
-function setupMoves(Dopa, board) {
+// ブロックが (x, y) にいるときのマスを、マスの集まり（24マスずつの2つの整数）に足す
+function addCells(set, board, { w, h }, x, y) {
+  for (let cy = y; cy < y + h; cy += 1) {
+    for (let cx = x; cx < x + w; cx += 1) {
+      const at = cy * board.w + cx;
+      set[at < 24 ? 0 : 1] |= 1 << at % 24;
+    }
+  }
+  return set;
+}
+
+// 行ける範囲を1マス広げた範囲のマスの集まり。ここが1つも空かなければ、そのブロックの行ける範囲は広がらない
+const AROUND = [[0, 0], [0, -1], [1, 0], [0, 1], [-1, 0]];
+function rimOf(board, block, spots) {
+  const set = [0, 0];
+  for (const p of spots) {
+    for (const [dx, dy] of AROUND) {
+      const x = p.x + dx;
+      const y = p.y + dy;
+      if (x >= 0 && y >= 0 && x + block.w <= board.w && y + block.h <= board.h) addCells(set, board, block, x, y);
+    }
+  }
+  return set;
+}
+
+// 下ごしらえの1手の全部（出口の前でないマスに置き直す）。[{ board, move, wakes, near }]
+// - wakes は、その手で出せるようになるかもしれないブロックの id：動かしたブロックが盤になければ出せるもの
+//   （board に出せるブロックがないとき、ほかのブロックは出せるようにならない）
+// - near は、置いたあとの盤でまた setupMoves を呼ぶときに渡すと、行ける範囲の変わらないブロックを調べ直さない（速さのためだけ）
+function setupMoves(Dopa, board, near) {
+  const meets = (set, other) => set[0] & other[0] || set[1] & other[1];
+  const views = [];
+  for (const b of board.blocks) {
+    const old = near && near.views[b.id];
+    if (old && b.id !== near.id && !meets(old.rim, near.touched)) {
+      views[b.id] = old;
+      continue;
+    }
+    const spots = Dopa.board.reach(board, b.id);
+    views[b.id] = { spots, rim: rimOf(board, b, spots) };
+  }
   const out = [];
-  for (const { id } of board.blocks) {
-    for (const p of Dopa.board.reach(board, id)) {
-      if (p.steps === 0 || p.exit) continue;
-      out.push({ board: Dopa.board.move(board, id, p).board, move: { id, to: cell(p) } });
+  for (const block of board.blocks) {
+    const { id } = block;
+    const { spots } = views[id];
+    if (spots.length < 2) continue;
+    const left = addCells([0, 0], board, block, block.x, block.y);
+    const gone = without(board, id);
+    const wakes = gone.blocks.filter((b) => meets(views[b.id].rim, left) && frontOf(Dopa, gone, b.id)).map((b) => b.id);
+    for (const p of spots) {
+      if (!p.steps || p.exit) continue;
+      const touched = addCells([...left], board, block, p.x, p.y);
+      out.push({ board: withPlaced(board, block, p), move: { id, to: cell(p) }, wakes, near: { id, views, touched } });
     }
   }
   return out;
@@ -98,21 +174,27 @@ function trail(node) {
 export function findSetups(Dopa, board, { max, limit = LIMIT }) {
   const start = { ...outAll(Dopa, board), from: null };
   if (!start.board.blocks.length) return { setups: 0, moves: start.moves };
+  const keyOf = keyMaker(board);
   const seen = new Set([keyOf(start.board)]);
   let layer = [start];
   for (let setups = 1; setups <= max && layer.length; setups += 1) {
     const found = [];
     for (const from of layer) {
-      for (const { board: placed, move } of setupMoves(Dopa, from.board)) {
-        const key = keyOf(placed);
-        if (seen.has(key)) continue;
-        if (seen.size >= limit) return null;
-        seen.add(key);
-        const rest = outAll(Dopa, placed);
-        const node = { board: rest.board, moves: [move, ...rest.moves], from };
+      // from の盤には出せるブロックがないので、置いたあとに出せるのは、まず wakes の中のどれか
+      for (const { board: placed, move, wakes, near } of setupMoves(Dopa, from.board, from.near)) {
+        if (setups === max && !wakes.length) continue;
+        if (setups < max) {
+          const key = keyOf(placed);
+          if (seen.has(key)) continue;
+          if (seen.size >= limit) return null;
+          seen.add(key);
+        }
+        const opens = wakes.some((id) => frontOf(Dopa, placed, id));
+        const rest = opens ? outAll(Dopa, placed) : { board: placed, moves: [] };
+        const node = { board: rest.board, moves: [move, ...rest.moves], from, near: opens ? null : near };
         if (!rest.board.blocks.length) return { setups, moves: trail(node) };
         if (setups === max) continue;
-        if (rest.moves.length) {
+        if (opens) {
           const after = keyOf(rest.board);
           if (seen.has(after)) continue;
           seen.add(after);
@@ -127,17 +209,18 @@ export function findSetups(Dopa, board, { max, limit = LIMIT }) {
 
 // 始めに setups 手だけ続けて置き直せば、残りを途切れずに全部出せる解き方。{ moves } か null
 export function findFrontSetups(Dopa, board, setups, { limit = LIMIT } = {}) {
+  const keyOf = keyMaker(board);
   const seen = new Set([keyOf(board)]);
   let layer = [{ board, moves: [], from: null }];
   for (let k = 1; k <= setups; k += 1) {
     const found = [];
     for (const from of layer) {
-      for (const { board: placed, move } of setupMoves(Dopa, from.board)) {
+      for (const { board: placed, move, near } of setupMoves(Dopa, from.board, from.near)) {
         const key = keyOf(placed);
         if (seen.has(key)) continue;
         if (seen.size >= limit) return null;
         seen.add(key);
-        const node = { board: placed, moves: [move], from };
+        const node = { board: placed, moves: [move], from, near };
         if (k < setups) found.push(node);
         else if (clearsAll(Dopa, placed)) return { moves: trail(node).concat(outAll(Dopa, placed).moves) };
       }
@@ -199,6 +282,10 @@ export function checkBoard(Dopa, kind, data) {
   const found = findSetups(Dopa, board, { max: Number.isInteger(data.setups) ? data.setups : 0 });
   if (!found) out.push('下ごしらえ ' + data.setups + '手では解けない（決めた数まで探して見つからない）');
   else if (found.setups !== data.setups) out.push('setups が ' + data.setups + ' なのに、下ごしらえ ' + found.setups + '手で解ける');
+  else {
+    const end = replay(Dopa, board, found.moves);
+    if (!end || end.blocks.length) out.push('見つけた解き方を指し直しても消し切れない');
+  }
   const par = kind === 'normal' ? data.blocks.length + data.setups : null;
   if (data.par !== par) out.push('par が ' + data.par + '（正しくは ' + par + '）');
   if (kind === 'normal') return out;
@@ -211,16 +298,35 @@ export function checkBoard(Dopa, kind, data) {
   return out;
 }
 
-// 入っている盤の全部。[{ kind, data, problems }]
-export function checkAll(Dopa, boards = Dopa.boards) {
+// 左右の反転と色の入れ替えで同じになる盤は、同じ名前になる。色は、その色の出口の場所で書く（同じ色の出口は1つ）
+export function lookOf({ w, h, exits, blocks }) {
+  const looks = [false, true].map((flip) => {
+    const place = {};
+    for (const [color, side, at, len] of exits) {
+      const upright = side === 'left' || side === 'right';
+      const where = flip && upright ? (side === 'left' ? 'right' : 'left') : side;
+      place[color] = where + (flip && !upright ? w - at - len : at) + len;
+    }
+    const list = blocks.map(([color, x, y, bw, bh]) => place[color] + ':' + (flip ? w - x - bw : x) + y + bw + bh);
+    return Object.values(place).sort().join() + '|' + list.sort().join();
+  });
+  return w + 'x' + h + '|' + looks.sort()[0];
+}
+
+// 入っている盤の全部。[{ kind, data, problems }]。problemsOf は盤1つの確かめ方（省くと checkBoard）
+export function checkAll(Dopa, boards = Dopa.boards, problemsOf = (kind, data) => checkBoard(Dopa, kind, data)) {
   const rows = [];
-  const seen = new Set();
+  const ids = new Set();
+  const looks = new Map();
   for (const kind of ['normal', 'dopa']) {
     for (const data of boards[kind]) {
-      const problems = checkBoard(Dopa, kind, data);
+      const problems = [...problemsOf(kind, data)];
       if (!ID_FORM[kind].test(data.id)) problems.push('id の形が正しくない');
-      if (seen.has(data.id)) problems.push('id が重なっている');
-      seen.add(data.id);
+      if (ids.has(data.id)) problems.push('id が重なっている');
+      ids.add(data.id);
+      const look = lookOf(data);
+      if (looks.has(look)) problems.push('左右の反転と色の入れ替えで ' + looks.get(look) + ' と同じ盤');
+      else looks.set(look, data.id);
       rows.push({ kind, data, problems });
     }
   }
@@ -230,19 +336,31 @@ export function checkAll(Dopa, boards = Dopa.boards) {
 // ---------------------------------------------------------------------------
 // 盤を作る（--make）
 // ---------------------------------------------------------------------------
-// M1 で作る面。fill はブロックの割合、tries は作ってみる盤の数、chunk は1回にまとめて回す数（結果には関係しない）、
-// ids は選んだ盤に付ける id（この数だけ選ぶ。1度使った id を別の盤に使い回さない）
+// 作る面。1行が1つの盤の形（大きさ・色の数・下ごしらえの数。stage は config.runs の何番めの面か。0から）
+//   keep       そのまま残す盤（試作の6面。id も中身も変えない）
+//   count      keep を入れた盤の数（通常の4面と7面は条件が同じなので、合わせて50）
+//   fill       マスのうちブロックが占める割合の幅
+//   tries      作ってみる盤の数、parts はそれをいくつに分けて回すか（1つが4並列で1分くらい）
+//   minBlocks  ブロックの数の下限（docs/backlog.md T-201 の4。始めの盤の感じを保つ）
+//   minFlow    出せるブロックが3個以上ある場面の割合の下限。通常は、始めに下ごしらえを全部済ませたあとの割合
+//              （済ませれば残りを途切れずに出し切れる盤だけを選ぶ）
+//   limit      ふるいの上限（省くと ROUGH）。いちばん大きい盤は、広く探さないと見つからない
 const SETS = [
-  { name: '通常1', kind: 'normal', stage: 0, fill: [0.75, 0.9], tries: 200000, chunk: 2000, ids: ['n004'] },
-  { name: '通常2', kind: 'normal', stage: 1, fill: [0.75, 0.9], tries: 160000, chunk: 2000, ids: ['n005'] },
-  { name: '通常3', kind: 'normal', stage: 2, fill: [0.7, 0.85], tries: 40000, chunk: 400, ids: ['n006'] },
-  { name: 'ドパモード', kind: 'dopa', stage: 0, fill: [0.75, 0.9], tries: 600000, chunk: 5000, ids: ['d006', 'd007', 'd008'] },
+  { name: '通常1', key: 'n1', kind: 'normal', stage: 0, keep: ['n004'], count: 25, fill: [0.75, 0.9], tries: 1200000, parts: 2, minBlocks: 12, minFlow: 0.75 },
+  { name: '通常2', key: 'n2', kind: 'normal', stage: 1, keep: ['n005'], count: 25, fill: [0.75, 0.9], tries: 6400000, parts: 8, minBlocks: 12, minFlow: 0.75 },
+  { name: '通常3', key: 'n3', kind: 'normal', stage: 2, keep: ['n006'], count: 25, fill: [0.75, 0.9], tries: 540000, parts: 9, minBlocks: 15, minFlow: 0.7 },
+  { name: '通常4', key: 'n4', kind: 'normal', stage: 3, keep: [], count: 50, fill: [0.8, 0.92], tries: 600000, parts: 15, minBlocks: 15, minFlow: 0.5 },
+  { name: '通常5', key: 'n5', kind: 'normal', stage: 4, keep: [], count: 25, fill: [0.75, 0.9], tries: 200000, parts: 1, minBlocks: 12, minFlow: 0.75 },
+  { name: '通常6', key: 'n6', kind: 'normal', stage: 5, keep: [], count: 25, fill: [0.75, 0.9], tries: 200000, parts: 4, minBlocks: 15, minFlow: 0.6 },
+  { name: '通常8', key: 'n8', kind: 'normal', stage: 7, keep: [], count: 25, fill: [0.82, 0.94], tries: 240000, parts: 16, minBlocks: 16, minFlow: 0.5, limit: 8000 },
+  { name: 'ドパモード', key: 'd', kind: 'dopa', stage: 0, keep: ['d006', 'd007', 'd008'], count: 100, fill: [0.75, 0.9], tries: 2000000, parts: 4, minBlocks: 12, minFlow: 0.8 },
 ];
-const MIN_CANDIDATES = 30; // 面ごとに、条件に合う盤がこれだけ集まってから選ぶ（T-109 の完了条件9）
-const FINALISTS = 2000; // 通常で、始めに下ごしらえを済ませる解き方を探す盤の数（ブロックの多い順）
-const MIN_FLOW = 0.75; // 通常で、下ごしらえのあと、出せるブロックが3個以上ある場面の割合の下限（スイスイ出せる盤から選ぶ）
-const IMPROVED = 28; // ドパモードで、少しずつ直す盤の数（よい順）
+const FIRST_ID = { normal: 7, dopa: 9 }; // 新しい盤に付ける id の始まり（n007〜・d009〜）。SETS の順に続けて付ける
+const CHUNK = 500; // 1回にまとめて回す数（結果には関係しない）
 const MISSES = 40; // ブロックを置く場所が続けて見つからなければ、あきらめて作り直す
+const STEADY = { runs: 200, margin: 0.02 }; // 選ぶ前に、別のシードで runs 回数え直し、minFlow ＋ margin 以上の盤だけを残す
+const ALIKE = 0.5; // 同じ場所に同じ大きさのブロックがある割合がこれを超える2つの盤は、似すぎているので両方は選ばない
+const MAX_ONE_COLOR = 0.5; // いちばん多い色のブロックの割合の上限（これを超える新しい盤は選ばない）
 
 // 盤のデータを1つ作る（置けなければ null）。出口は、色ごとに別の辺に置く
 function makeData(Dopa, rng, { w, h, colors }, fill) {
@@ -282,44 +400,37 @@ const stageOf = (Dopa, set) => Dopa.config.runs[set.kind].stages[set.stage];
 function tryOne(Dopa, set, seed, i) {
   const rng = Dopa.rng.create('boards:' + seed + ':' + set.name + ':' + i);
   const data = makeData(Dopa, rng, stageOf(Dopa, set), set.fill);
-  return data && measure(Dopa, set, { i, data });
+  const found = data && measure(Dopa, set, { i, data });
+  return found && set.kind === 'dopa' ? improve(Dopa, set, found) : found;
 }
 
-// 条件に合えば、測った数を付けて返す
+// 始めに下ごしらえを全部済ませた盤（済ませても途中で途切れるなら null）
+function readyBoard(Dopa, board, setups) {
+  const front = findFrontSetups(Dopa, board, setups);
+  return front && replay(Dopa, board, front.moves.slice(0, setups));
+}
+
+// 条件に合えば、測った数を付けて返す。軽い条件から見る
 function measure(Dopa, set, { i, data }) {
   const stage = stageOf(Dopa, set);
-  const rule = Dopa.config.boardGen[set.kind];
-  if (tinyShare(data) > Dopa.config.boardGen.maxTinyShare) return null;
-  if (data.blocks.length < (rule.minBlocks || 0) || Dopa.board.problems(data).length) return null;
+  const { boardGen } = Dopa.config;
+  if (data.blocks.length < set.minBlocks || tinyShare(data) > boardGen.maxTinyShare || Dopa.board.problems(data).length) return null;
   const board = Dopa.board.fromData(data);
   const open = openBlocks(Dopa, board).length;
-  if (open < rule.minOpen) return null;
-  const found = findSetups(Dopa, board, { max: stage.setups[1], limit: ROUGH });
+  if (open < boardGen[set.kind].minOpen) return null;
+  const found = findSetups(Dopa, board, { max: stage.setups[1], limit: set.limit || ROUGH });
   if (!found || found.setups < stage.setups[0]) return null;
-  const { cleared, manyShare, meanOpen } = ordersOf(Dopa, board);
-  if (set.kind === 'dopa' && (cleared < rule.orderRuns || manyShare < rule.minManyShare)) return null;
+  // 始めに下ごしらえを済ませたところから、でたらめな順に出したときの数（ドパモードは下ごしらえがない）
+  const ready = readyBoard(Dopa, board, found.setups);
+  if (!ready) return null;
+  const { cleared, manyShare, meanOpen } = ordersOf(Dopa, ready);
+  if (manyShare < set.minFlow || cleared < boardGen.dopa.orderRuns) return null;
   return { i, data, setups: found.setups, open, manyShare, meanOpen };
 }
 
-// 通常の候補に、始めに下ごしらえを済ませる解き方を付ける（なければ null）。
-// manyShare・meanOpen は、下ごしらえを済ませたところから、でたらめな順に出したときの数に置き換える
-function withFront(Dopa, c) {
-  const board = Dopa.board.fromData(c.data);
-  const front = findFrontSetups(Dopa, board, c.setups);
-  if (!front) return null;
-  const ready = front.moves.slice(0, c.setups).reduce((now, m) => Dopa.board.move(now, m.id, m.to).board, board);
-  const { manyShare, meanOpen } = ordersOf(Dopa, ready);
-  return manyShare < MIN_FLOW ? null : { ...c, moves: front.moves, manyShare, meanOpen };
-}
-
-// 並べ方（T-109 の完了条件9）。ドパモードは、出せるブロックが3個以上ある場面の割合 → 出せるブロックの数の平均 → ブロックの数。
-// 通常は、ブロックの数 → 下ごしらえのあとの割合 → その平均。最後は作った順
-const more = (a, b) => b.data.blocks.length - a.data.blocks.length;
-const flows = (a, b) => b.manyShare - a.manyShare || b.meanOpen - a.meanOpen;
-const RANK = {
-  normal: (a, b) => more(a, b) || flows(a, b) || a.i - b.i,
-  dopa: (a, b) => flows(a, b) || more(a, b) || a.i - b.i,
-};
+// 並べ方：下ごしらえのあと（ドパモードは始めから）の、出せるブロックが3個以上ある場面の割合 → 出せるブロックの数の平均 →
+// ブロックの数 → 作った順
+const better = (a, b) => b.manyShare - a.manyShare || b.meanOpen - a.meanOpen || b.data.blocks.length - a.data.blocks.length || a.i - b.i;
 
 // 1か所だけ変えた盤の全部：ブロックの色を変える・取る、空いたマスに 1×1 を足す
 function variants({ w, h, exits, blocks }) {
@@ -335,13 +446,13 @@ function variants({ w, h, exits, blocks }) {
   return out.map((list) => ({ w, h, exits, blocks: list }));
 }
 
-// 1か所ずつ、いちばんよくなるように変えていく。よくなるところがなくなったら終わり（乱数は使わない）
+// ドパモードの候補を、1か所ずつ、いちばんよくなるように変えていく。よくなるところがなくなったら終わり（乱数は使わない）
 function improve(Dopa, set, start) {
   for (let now = start; ; ) {
     let best = now;
     for (const data of variants(now.data)) {
       const c = measure(Dopa, set, { i: now.i, data });
-      if (c && RANK[set.kind](c, best) < 0) best = c;
+      if (c && better(c, best) < 0) best = c;
     }
     if (best === now) return now;
     now = best;
@@ -349,11 +460,10 @@ function improve(Dopa, set, start) {
 }
 
 function runJob(Dopa, job) {
-  if (job.improve) return [improve(Dopa, SETS[job.set], job.improve)];
-  if (job.finalist) return [withFront(Dopa, job.finalist)].filter(Boolean);
+  if (job.check) return checkBoard(Dopa, job.check.kind, job.check.data);
   const out = [];
   for (let i = job.from; i < job.to; i += 1) {
-    const found = tryOne(Dopa, SETS[job.set], job.seed, i);
+    const found = tryOne(Dopa, job.set, job.seed, i);
     if (found) out.push(found);
   }
   return out;
@@ -390,103 +500,223 @@ function runJobs(jobs, workers) {
   });
 }
 
-async function make({ seed, workers, dry, only }) {
-  const Dopa = loadEngine();
-  const picked = { normal: [], dopa: [] };
-  let short = false;
-  for (const [index, set] of SETS.entries()) {
-    if (only && !only.includes(set.name)) continue;
-    const jobs = [];
-    for (let from = 0; from < set.tries; from += set.chunk) {
-      jobs.push({ set: index, seed, from, to: Math.min(from + set.chunk, set.tries) });
-    }
-    let found = (await runJobs(jobs, workers)).flat().sort(RANK[set.kind]);
-    const count = found.length;
-    console.log('\n' + set.name + '：' + set.tries + '盤を作り、条件に合う候補は ' + count + '盤');
-    if (set.kind === 'normal') {
-      const finalists = found.slice(0, FINALISTS).map((finalist) => ({ finalist }));
-      found = (await runJobs(finalists, workers)).flat().sort(RANK.normal);
-      console.log('（ブロックの多い ' + finalists.length + '盤のうち、始めに下ごしらえを済ませれば、スイスイ出し切れるのは ' + found.length + '盤）');
-    }
-    if (set.kind === 'dopa') {
-      console.log(candidateTable(found.slice(0, 10)));
-      const starts = found.slice(0, IMPROVED).map((c) => ({ set: index, improve: c }));
-      found = (await runJobs(starts, workers)).flat().sort(RANK.dopa);
-    }
-    console.log(candidateTable(found.slice(0, 10)));
-    if (count < MIN_CANDIDATES || found.length < set.ids.length) {
-      console.log('不合格：候補が ' + MIN_CANDIDATES + '盤に届かないか、選べる盤が足りない');
-      short = true;
-      continue;
-    }
-    for (const [i, id] of set.ids.entries()) {
-      const { data, setups } = found[i];
-      const { w, h, exits, blocks } = data;
-      const par = set.kind === 'normal' ? blocks.length + setups : null;
-      picked[set.kind].push({ id, w, h, setups, par, exits, blocks });
-      console.log('選んだ盤 ' + id + '\n' + drawBoard(Dopa.board.fromData(data)));
+// 1つの面の盤探しを of 個に分けたうちの part 番め（1から）を回す。work があれば、候補をそこに書く（もう書いてあれば読むだけ）
+export async function searchPart({ set, seed, part, of, work, workers }) {
+  const from = Math.floor((set.tries * (part - 1)) / of);
+  const to = Math.floor((set.tries * part) / of);
+  const file = work && join(work, [set.key, part, of].join('-') + '.json');
+  const made = file && existsSync(file) && JSON.parse(readFileSync(file, 'utf8'));
+  if (made && made.rule === ruleOf(set, seed) && made.from === from && made.to === to) return made;
+  const start = Date.now();
+  const jobs = [];
+  for (let at = from; at < to; at += CHUNK) jobs.push({ set, seed, from: at, to: Math.min(at + CHUNK, to) });
+  const list = (await runJobs(jobs, workers)).flat();
+  const out = { key: set.key, rule: ruleOf(set, seed), from, to, seconds: (Date.now() - start) / 1000, list };
+  if (file) {
+    // 書きかけのファイルが残らないように、書き終えてから名前を付ける
+    mkdirSync(work, { recursive: true });
+    writeFileSync(file + '.tmp', JSON.stringify(out));
+    renameSync(file + '.tmp', file);
+  }
+  return out;
+}
+
+// 候補を左右する決まり。作業フォルダの、ちがう決まりで探した候補を混ぜないために書いておく
+const ruleOf = ({ name, kind, stage, fill, minBlocks, minFlow, limit = ROUGH }, seed) =>
+  JSON.stringify([seed, name, kind, stage, fill, minBlocks, minFlow, limit]);
+
+// 作業フォルダの、その面の候補を集める。{ list, seconds, missing }。missing は、まだ回していない盤の番号
+function gather(set, seed, work) {
+  const parts = readdirSync(work)
+    .filter((name) => name.startsWith(set.key + '-') && name.endsWith('.json'))
+    .map((name) => JSON.parse(readFileSync(join(work, name), 'utf8')))
+    .filter((p) => p.rule === ruleOf(set, seed))
+    .sort((a, b) => a.from - b.from || b.to - a.to);
+  const list = [];
+  let seconds = 0;
+  let next = 0; // ここより前の番号は、集め終わった
+  for (const p of parts) {
+    if (p.from > next) break;
+    if (p.to <= next) continue;
+    list.push(...p.list.filter((c) => c.i >= next && c.i < set.tries));
+    seconds += p.seconds;
+    next = p.to;
+  }
+  return { list, seconds, missing: next < set.tries ? next + '〜' + (set.tries - 1) : null };
+}
+
+// 似ている度合い：同じ場所に同じ大きさのブロックがある割合（色は見ない。左右を反転したほうとも比べる）
+function likeness(a, b) {
+  if (a.w !== b.w || a.h !== b.h) return 0;
+  const spots = new Set(a.blocks.map(([, x, y, w, h]) => [x, y, w, h].join()));
+  const same = b.blocks.filter(([, x, y, w, h]) => spots.has([x, y, w, h].join())).length;
+  const flipped = b.blocks.filter(([, x, y, w, h]) => spots.has([a.w - x - w, y, w, h].join())).length;
+  return Math.max(same, flipped) / Math.min(a.blocks.length, b.blocks.length);
+}
+
+const bigCount = (data) => data.blocks.filter((b) => b[3] * b[4] >= 3).length; // 3マス以上のブロックの数
+const topColorShare = ({ exits, blocks }) => Math.max(...exits.map(([color]) => blocks.filter((b) => b[0] === color).length)) / blocks.length;
+
+// 候補を選ぶ順。ドパモードは、続けてたくさん出せるように、ブロックの多い盤を先にする（出せる数の割合は minFlow が守る）
+const PICK_ORDER = { normal: better, dopa: (a, b) => b.data.blocks.length - a.data.blocks.length || better(a, b) };
+
+// 候補の割合と平均を、別のシードで多めに数え直したものに替える。20回だけの数でよい順に選ぶと、たまたまよかった盤が混ざるため。
+// 足りなければ null
+function steady(Dopa, set, c) {
+  const { orderSeed, orderRuns } = Dopa.config.boardGen.dopa;
+  const ready = readyBoard(Dopa, Dopa.board.fromData(c.data), c.setups);
+  const { manyShare, meanOpen } = randomOrders(Dopa, ready, { n: STEADY.runs, seed: orderSeed + orderRuns });
+  return manyShare < set.minFlow + STEADY.margin ? null : { ...c, manyShare, meanOpen };
+}
+
+// 候補から count 個を選ぶ。出せる数だけで選ぶと、小さいブロックばかりで、ほとんど1色の盤に寄るので、
+// 3マス以上のブロックの数ごとに分けて、多いほうから順に1つずつ、その中でいちばんよい盤を取っていく。
+// 3マス以上が1つもない盤、1色が多すぎる盤と、もう選んだ盤（taken。残した盤も）に似た盤は選ばない
+function choose(Dopa, set, list, count, taken) {
+  const groups = [];
+  for (const c of [...list].sort(PICK_ORDER[set.kind])) {
+    if (topColorShare(c.data) <= MAX_ONE_COLOR) (groups[bigCount(c.data)] = groups[bigCount(c.data)] || []).push(c);
+  }
+  const turns = groups.slice(1).filter(Boolean).reverse();
+  const out = [];
+  const fresh = (c) => [...taken, ...out.map((o) => o.data)].every((d) => likeness(d, c.data) <= ALIKE);
+  while (out.length < count && turns.some((group) => group.length)) {
+    for (const group of turns) {
+      let found = null;
+      while (group.length && !found && out.length < count) {
+        const c = group.shift();
+        found = fresh(c) && steady(Dopa, set, c);
+      }
+      if (found) out.push(found);
     }
   }
-  if (short) return 1;
-  if (dry || only) return 0;
-  writeFileSync(OUT_FILE, sourceOf(picked, '--make --seed ' + seed));
-  console.log('\n書き出した：src/engine/boards.js');
+  return out;
+}
+
+// 作業フォルダの候補から選んで、boards.js の中身を作る。{ source, boards, rows, short }（short は足りない面の説明）
+export function mergeParts(Dopa, { sets, seed, work }) {
+  const boards = { normal: [], dopa: [] };
+  const next = { ...FIRST_ID };
+  const rows = [];
+  const short = [];
+  for (const set of sets) {
+    const kept = set.keep.map((id) => Dopa.boards[set.kind].find((d) => d.id === id));
+    const { list, seconds, missing } = gather(set, seed, work);
+    const chosen = choose(Dopa, set, list, set.count - kept.length, [...kept, ...boards.normal, ...boards.dopa]);
+    if (missing) short.push(set.name + '：' + missing + ' 番めの盤をまだ回していない');
+    if (kept.length + chosen.length < set.count) short.push(set.name + '：' + set.count + '個のうち ' + (kept.length + chosen.length) + '個しか選べない');
+    const made = chosen.map(({ data: { w, h, exits, blocks }, setups }) => {
+      const id = set.kind[0] + String(next[set.kind]++).padStart(3, '0');
+      return { id, w, h, setups, par: set.kind === 'normal' ? blocks.length + setups : null, exits, blocks };
+    });
+    boards[set.kind].push(...kept, ...made);
+    rows.push({ set, found: list.length, seconds, kept, made, chosen });
+  }
+  for (const kind of ['normal', 'dopa']) boards[kind].sort((a, b) => (a.id < b.id ? -1 : 1));
+  return { boards, rows, short, source: sourceOf(boards, seed) };
+}
+
+const setsNamed = (only) => SETS.filter((s) => !only || only === s.name);
+
+async function make({ seed, workers, dry, only, part, work }) {
+  const folder = work || mkdtempSync(join(tmpdir(), 'dopa-boards-'));
+  for (const set of setsNamed(only)) {
+    const [from, to, of] = part ? [part[0], part[0], part[1]] : [1, set.parts, set.parts];
+    for (let k = from; k <= to; k += 1) {
+      const { list, seconds } = await searchPart({ set, seed, part: k, of, work: folder, workers });
+      console.log(set.name + ' ' + k + '/' + of + '：候補 ' + list.length + '盤（' + seconds.toFixed(0) + '秒）');
+    }
+  }
+  if (only) return 0;
+  return merge({ seed, work: folder, dry });
+}
+
+function merge({ seed, work, dry }) {
+  const Dopa = loadEngine();
+  const { source, rows, short } = mergeParts(Dopa, { sets: SETS, seed, work });
+  console.log(mergeTable(Dopa, rows));
+  for (const why of short) console.log('不合格：' + why);
+  if (short.length) return 1;
+  if (dry) return 0;
+  writeFileSync(OUT_FILE, source);
+  console.log('\n書き出した：src/engine/boards.js（' + Buffer.byteLength(source) + ' バイト）');
   return 0;
 }
 
-// 割合と平均は、通常では下ごしらえを済ませたあとの数
-function candidateTable(list) {
-  const head = '| 順 | 番号 | ブロック | 下ごしらえ | 始めに出せる | 3個以上の割合 | 出せる数の平均 |';
-  const rows = list.map((c, i) => {
-    const cells = [i + 1, c.i, c.data.blocks.length, c.setups, c.open, c.manyShare.toFixed(3), c.meanOpen.toFixed(2)];
-    return '| ' + cells.join(' | ') + ' |';
+// 面ごとの表。割合と平均は、選んだ盤（残した盤も）の数。「出せる」の2つは、残した盤を入れない
+function mergeTable(Dopa, rows) {
+  const head = '| 面 | 盤 | 候補 | 秒 | ブロックの数 | 平均 | 1×1 | 3マス以上（1盤） | 始めに出せる | 3個以上の割合 | 出せる数の平均 |';
+  const mean = (list, digits) => Dopa.util.average(list).toFixed(digits);
+  const lines = rows.map(({ set, found, seconds, kept, made, chosen }) => {
+    const all = [...kept, ...made];
+    const sizes = all.map((d) => d.blocks.length);
+    const tiny = all.map((d) => tinyShare(d) * 100);
+    const big = all.map(bigCount);
+    const open = all.map((d) => openBlocks(Dopa, Dopa.board.fromData(d)).length);
+    const cells = [set.name, all.length, found, seconds.toFixed(0), Math.min(...sizes) + '〜' + Math.max(...sizes), mean(sizes, 1), mean(tiny, 0) + '%', mean(big, 1), mean(open, 1)];
+    return '| ' + [...cells, mean(chosen.map((c) => c.manyShare * 100), 0) + '%', mean(chosen.map((c) => c.meanOpen), 1)].join(' | ') + ' |';
   });
-  return [head, head.replace(/[^|]+/g, ' --- ')].concat(rows).join('\n');
+  return [head, head.replace(/[^|]+/g, ' --- '), ...lines].join('\n');
 }
 
-// 盤を文字で描く（色の頭文字＋id。空きは ・）
-function drawBoard(board) {
-  const rows = Array.from({ length: board.h }, () => new Array(board.w).fill(' ・'));
-  for (const b of board.blocks) {
-    for (let y = b.y; y < b.y + b.h; y += 1) for (let x = b.x; x < b.x + b.w; x += 1) rows[y][x] = b.color[0] + String(b.id).padStart(2, '0');
+// boards.js の中での書き方（1盤1行の短い文字列。書き方の説明は boards.js の先頭に書き出す）
+const initials = (items) => items.map(([color, side, ...rest]) => color[0] + (typeof side === 'string' ? side[0] : side) + rest.join('')).join('');
+export const packBoard = (b) => [b.id, '' + b.w + b.h + b.setups, initials(b.exits), initials(b.blocks)].join(' ');
+
+function sourceOf(boards, seed) {
+  const lines = (kind) => boards[kind].map((b) => "    '" + packBoard(b) + "',\n").join('');
+  return `'use strict';
+// 盤のデータ（docs/api.md 2.5節）。Dopa.boards = { normal, dopa }。
+// 手で書き換えない。node tools/boards.mjs --make --seed ${seed} が書き出したもの（確かめるのは --check）。
+//
+// 1行が1つの盤。空白で分けた4つを並べる：
+//   id
+//   横・縦・下ごしらえの最少の数（1けたずつ）
+//   出口：1つが4文字。色の頭文字・辺の頭文字・始まり・幅
+//   ブロック：1つが5文字。色の頭文字・x・y・横・縦（並べた順が、盤の中での id）
+// 読み込むときに docs/api.md の形へ広げる。par は、通常ではブロックの数 ＋ 下ごしらえ、ドパモードでは null。
+
+(function (global) {
+  const Dopa = (global.Dopa = global.Dopa || {});
+
+  const NORMAL = [
+${lines('normal')}  ];
+
+  const DOPA = [
+${lines('dopa')}  ];
+
+  const SIDES = ['top', 'right', 'bottom', 'left'];
+  const colorOf = (initial) => Dopa.config.colors.find((c) => c.key[0] === initial).key;
+
+  function unpack(line, hasPar) {
+    const [id, size, exits, blocks] = line.split(' ');
+    const [w, h, setups] = Array.from(size, Number);
+    const list = blocks.match(/.{5}/g).map((b) => [colorOf(b[0]), ...Array.from(b.slice(1), Number)]);
+    return {
+      id,
+      w,
+      h,
+      setups,
+      par: hasPar ? list.length + setups : null,
+      exits: exits.match(/.{4}/g).map((e) => [colorOf(e[0]), SIDES.find((side) => side[0] === e[1]), Number(e[2]), Number(e[3])]),
+      blocks: list,
+    };
   }
-  const exits = board.exits.map((e) => e.color + ' ' + e.side + ' ' + e.at + '〜' + (e.at + e.len - 1)).join('、');
-  return '  出口：' + exits + '\n' + rows.map((r) => '  ' + r.join(' ')).join('\n');
+
+  Dopa.boards = {
+    normal: NORMAL.map((line) => unpack(line, true)),
+    dopa: DOPA.map((line) => unpack(line, false)),
+  };
+})(typeof globalThis !== 'undefined' ? globalThis : this);
+`;
 }
 
-function sourceOf(boards, command) {
-  const row = (item) => '[' + item.map((v) => (typeof v === 'string' ? "'" + v + "'" : v)).join(', ') + ']';
-  const list = (items) => items.map((v) => '          ' + row(v) + ',\n').join('');
-  const one = (b) =>
-    '      {\n' +
-    "        id: '" + b.id + "',\n" +
-    '        w: ' + b.w + ',\n        h: ' + b.h + ',\n        setups: ' + b.setups + ',\n        par: ' + b.par + ',\n' +
-    '        exits: [\n' + list(b.exits) + '        ],\n' +
-    '        blocks: [\n' + list(b.blocks) + '        ],\n' +
-    '      },\n';
-  return (
-    "'use strict';\n" +
-    '// 盤のデータ（docs/api.md 2.5節）。Dopa.boards。\n' +
-    '// 手で書き換えない。node tools/boards.mjs ' + command + ' が書き出したもの（確かめるのは --check）。\n' +
-    '// exits は [色, 辺, 始まり, 幅]、blocks は [色, x, y, w, h]（並べた順が、盤の中での id）。\n\n' +
-    '(function (global) {\n' +
-    '  const Dopa = (global.Dopa = global.Dopa || {});\n\n' +
-    '  Dopa.boards = {\n' +
-    ['normal', 'dopa'].map((kind) => '    ' + kind + ': [\n' + boards[kind].map(one).join('') + '    ],\n').join('') +
-    '  };\n' +
-    "})(typeof globalThis !== 'undefined' ? globalThis : this);\n"
-  );
-}
-
-// いちばん少ない手数の解き方。できれば、下ごしらえを先に済ませるもの
-function solutionOf(Dopa, data) {
-  const board = Dopa.board.fromData(data);
-  return (findFrontSetups(Dopa, board, data.setups) || findSetups(Dopa, board, { max: data.setups })).moves;
-}
-
-function check() {
+async function check({ workers }) {
   const Dopa = loadEngine();
-  const rows = checkAll(Dopa);
+  const jobs = ['normal', 'dopa'].flatMap((kind) => Dopa.boards[kind].map((data) => ({ check: { kind, data } })));
+  const results = await runJobs(jobs, workers);
+  const rows = checkAll(Dopa, Dopa.boards, (kind, data) => results[jobs.findIndex((j) => j.check.data === data)]);
+  let fronts = 0;
   for (const { kind, data, problems } of rows) {
     const cells = [data.id, data.w + '×' + data.h, data.exits.length + '色', data.blocks.length + '個', '下ごしらえ ' + data.setups, 'par ' + data.par];
     if (!problems.length) {
@@ -498,33 +728,48 @@ function check() {
       }
     }
     console.log(cells.join('  ') + '  ' + (problems.length ? '不合格：' + problems.join('、') : '合格'));
-    if (kind === 'normal' && !problems.length) console.log('  解き方 ' + JSON.stringify(solutionOf(Dopa, data).map((m) => [m.id, m.to.x, m.to.y])));
+    if (kind === 'dopa' || problems.length) continue;
+    // いちばん少ない手数の解き方。できれば、下ごしらえを先に済ませるもの
+    const board = Dopa.board.fromData(data);
+    const front = findFrontSetups(Dopa, board, data.setups);
+    if (front) fronts += 1;
+    const { moves } = front || findSetups(Dopa, board, { max: data.setups });
+    console.log('  解き方 ' + JSON.stringify(moves.map((m) => [m.id, m.to.x, m.to.y])));
   }
+  console.log('始めに下ごしらえを全部済ませれば、残りを途切れずに出し切れる通常の盤：' + fronts + '/' + Dopa.boards.normal.length);
+  const { count } = Dopa.config.boardGen;
+  const short = ['normal', 'dopa'].filter((kind) => Dopa.boards[kind].length !== count[kind]);
+  for (const kind of short) console.log('不合格：' + kind + ' の盤が ' + Dopa.boards[kind].length + '個（' + count[kind] + '個）');
   const passed = rows.filter((r) => !r.problems.length).length;
   console.log('結果: ' + passed + '/' + rows.length + ' 合格');
-  return rows.length && passed === rows.length ? 0 : 1;
+  return !short.length && passed === rows.length ? 0 : 1;
 }
 
 // ---------------------------------------------------------------------------
 // 入口
 // ---------------------------------------------------------------------------
-const USAGE = '使い方: node tools/boards.mjs --check ／ node tools/boards.mjs --make [--seed N] [--workers N] [--only 名前,…] [--dry]';
+const USAGE =
+  '使い方: node tools/boards.mjs --check ／ --make [--only 面 [--part k/K]] [--work フォルダ] ／ --merge --work フォルダ\n' +
+  '        どれにも [--seed N] [--workers N] [--dry]。面は ' + SETS.map((s) => s.name).join('・');
 
 function parseArgs(argv) {
-  const out = { mode: null, seed: 1, workers: availableParallelism(), only: null, dry: false };
+  const out = { mode: null, seed: 1, workers: availableParallelism(), only: null, part: null, work: null, dry: false };
   for (let i = 0; i < argv.length; i += 1) {
     const a = argv[i];
-    if (a === '--check' || a === '--make') {
+    if (a === '--check' || a === '--make' || a === '--merge') {
       if (out.mode) return null;
       out.mode = a.slice(2);
     } else if (a === '--dry') out.dry = true;
     else if (a === '--seed' || a === '--workers') out[a.slice(2)] = Number(argv[(i += 1)]);
-    else if (a === '--only') out.only = String(argv[(i += 1)]).split(',');
+    else if (a === '--part') out.part = String(argv[(i += 1)]).split('/').map(Number);
+    else if (a === '--only' || a === '--work') out[a.slice(2)] = argv[(i += 1)] || '';
     else return null;
   }
-  if (out.only && !out.only.every((name) => SETS.some((s) => s.name === name))) return null;
-  const ok = out.mode && Number.isInteger(out.seed) && out.seed >= 0 && Number.isInteger(out.workers) && out.workers >= 1;
-  return ok ? out : null;
+  const { mode, seed, workers, only, part, work } = out;
+  if (only !== null && !setsNamed(only).length) return null;
+  if (part && !(only && work && part.length === 2 && part.every(Number.isInteger) && part[0] >= 1 && part[0] <= part[1])) return null;
+  if (work === '' || (mode === 'merge' && !(work && existsSync(work)))) return null;
+  return mode && Number.isInteger(seed) && seed >= 0 && Number.isInteger(workers) && workers >= 1 ? out : null;
 }
 
 if (!isMainThread && workerData && workerData.boardsWorker) {
@@ -539,6 +784,6 @@ if (!isMainThread && workerData && workerData.boardsWorker) {
     console.error(USAGE);
     process.exitCode = 2;
   } else {
-    process.exitCode = opts.mode === 'check' ? check() : await make(opts);
+    process.exitCode = await { check, make, merge }[opts.mode](opts);
   }
 }

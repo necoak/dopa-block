@@ -49,7 +49,7 @@
   // 盤の道具（tools/boards.mjs）とテスト、Dopa.board.problems だけが読む
   const boardGen = {
     exitLen: [2, 3], // 出口の幅の最小と最大
-    count: { normal: 200, dopa: 100 }, // 入れる盤の数（M2 から効く）
+    count: { normal: 200, dopa: 100 }, // 入れる盤の数（企画書4節「盤の用意」の表）
     maxTinyShare: 0.4, // 1×1 のブロックの割合の上限（大きなブロックを動かす手ごたえを残す。D-025）
     normal: {
       minOpen: 2, // 始めに出せるブロックの数の下限
