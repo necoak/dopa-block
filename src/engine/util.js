@@ -32,13 +32,6 @@
     return null;
   };
 
-  // 段の番号。bands は [{ minStreak }] の並びで、minStreak 以上のうち、いちばんあとのもの（config.dopaReel.bands）
-  util.bandOf = function (bands, streak) {
-    let at = 0;
-    for (let i = 0; i < bands.length; i += 1) if (streak >= bands[i].minStreak) at = i;
-    return at;
-  };
-
   util.keyed = function (list) {
     const out = {};
     for (const item of list) out[item.key] = item;

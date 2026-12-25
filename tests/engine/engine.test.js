@@ -1,14 +1,15 @@
 'use strict';
-// 進行の層 Dopa.engine（docs/api.md 3.2節〜7節、企画書3・5・6・7節、docs/backlog.md T-202）のテスト。
+// 進行の層 Dopa.engine（docs/api.md 3.2節〜7節、企画書3・5・6・7節、docs/backlog.md T-202・T-207）のテスト。
 // 盤の上の規則そのものは board.test.js が見る。ここは、面・れんぞく・手数・取り消し・アイテムの残り・
-// ドパリール・かけら・局面・イベントの並び・view。期待値は企画書の表から写し、config からは読まない。
+// 連発・評価・スコア・かけら・やり直し・局面・イベントの並び・view。期待値は企画書の表から写し、config からは読まない
+// （手数の倍率と、評価の区切り・かけらの倍率は、企画書から読む。tests/helpers/design.js）。
 
 const test = require('node:test');
 const assert = require('node:assert/strict');
 const fs = require('node:fs');
 const path = require('node:path');
 const { loadEngine, ENGINE_DIR } = require('../helpers/engine.js');
-const { RATE, startMovesOf } = require('../helpers/design.js');
+const { RATE, GRADES, startMovesOf } = require('../helpers/design.js');
 const { freeze, plain, randomAction: randomActionOf } = require('../helpers/boards.js');
 
 const Dopa = loadEngine();
@@ -20,7 +21,7 @@ const start = (options) => freeze(E.create(options));
 // 盤を名前で決めて始める（反転も色の入れ替えもしない。始めの3面だけ）
 const BOARDS = { normal: ['n004', 'n005', 'n006'], dopa: ['d006', 'd007', 'd008'] };
 const fixed = (mode, from) => start({ mode, from: { boards: BOARDS[mode], ...from } });
-// state の一部だけを入れ替える（リールの段やシードを直に決めるため）
+// state の一部だけを入れ替える（評価の境目の数やシードを直に決めるため）
 const patch = (state, changes) => freeze({ ...plain(state), ...changes });
 
 // 渡した state を凍らせて呼ぶ（書き換えたら、その場で例外になる）
@@ -85,6 +86,23 @@ function smash(state, n) {
   return now;
 }
 const cellsOf = (list) => list.reduce((sum, b) => sum + b.w * b.h, 0);
+const parOf = (id) => Dopa.boards.normal.find((d) => d.id === id).par;
+
+// 企画書5節の決まりを、割り算をしないで写したもの。面を消し切ったときの評価の key
+const KEYS = ['best', 'great', 'close', 'good', 'plain'];
+const [, GREAT, , GOOD] = GRADES;
+const timesOf = (key) => GRADES[KEYS.indexOf(key)].multiplier;
+function gradeOf(mode, { best, outs, left, par, usedItem, saved }) {
+  const o = outs || 1;
+  if (mode === 'dopa') return best === outs && outs ? 'best' : best * 100 >= GREAT.dopa * o ? 'great' : best * 100 >= GOOD.dopa * o ? 'good' : 'plain';
+  const spare = startMovesOf(par) - par;
+  const [kept, room] = spare > 0 ? [Math.min(left, spare), spare] : [1, 1];
+  const atLeast = (percent) => 100 * (best * room + kept * o) >= percent * 2 * o * room; // 2つの割合の平均が percent% 以上
+  if (outs && best === outs && kept === room && !usedItem) return 'best';
+  if (atLeast(GREAT.normal)) return 'great';
+  if (left <= 1 || saved) return 'close';
+  return atLeast(GOOD.normal) ? 'good' : 'plain';
+}
 
 // ---- create ----
 
@@ -120,12 +138,11 @@ const STAGES = {
   dopa: Array.from({ length: 5 }, () => [5, 6, 3, 0, 0]),
 };
 
-test(`create：面の順に、表の条件に合う盤を選ぶ。同じ盤は2度出ず、反転と色の入れ替えがある。持ち手数は最短手数の合計の${RATE.text}倍`, () => {
+test(`create：面の順に、表の条件に合う盤を選ぶ。同じ盤は2度出ず、反転と色の入れ替えがある。手数は、どの面もその盤の最短手数の${RATE.text}倍`, () => {
   for (const mode of ['normal', 'dopa']) {
     const seen = { ids: new Set(), flip: 0, green: 0, total: 0 };
     for (let seed = 1; seed <= 60; seed += 1) {
       const ids = new Set();
-      let par = 0;
       STAGES[mode].forEach(([w, h, colors, min, max], i) => {
         const v = E.view(start({ seed, mode, from: { stage: i + 1 } }));
         assert.deepEqual([v.phase, v.mode, v.stage, v.stages], ['play', mode, i + 1, STAGES[mode].length]);
@@ -134,7 +151,8 @@ test(`create：面の順に、表の条件に合う盤を選ぶ。同じ盤は2�
         assert.ok(data.setups >= min && data.setups <= max, data.id);
         assert.equal(new Set(Object.values(map)).size, colors, '色が混ざらない');
         ids.add(data.id);
-        par += data.blocks.length + data.setups;
+        const moves = mode === 'normal' ? startMovesOf(data.blocks.length + data.setups) : null;
+        assert.deepEqual(plain(v.moves), { used: 0, left: moves, start: moves });
         seen.ids.add(data.id);
         seen.total += 1;
         if (flip) seen.flip += 1;
@@ -142,7 +160,6 @@ test(`create：面の順に、表の条件に合う盤を選ぶ。同じ盤は2�
       });
       assert.equal(ids.size, STAGES[mode].length, `${mode} ${seed}：同じ盤が2度出た`);
       const v = E.view(start({ seed, mode }));
-      assert.equal(v.moves.left, mode === 'normal' ? startMovesOf(par) : null);
       assert.deepEqual(plain(v.items).map((i) => [i.key, i.left]), [
         ['hammer', mode === 'normal' ? 1 : null], ['bomb', mode === 'normal' ? 0 : null], ['rocket', mode === 'normal' ? 0 : null],
       ]);
@@ -168,15 +185,15 @@ test('create：乱数を引く順（盤 → 反転 → 色）が変わってい�
   ]);
 });
 
-test('create の from：面・持ち手数・アイテムの数を直に決める（書かなかったアイテムは0）。範囲の外の面は端に寄せる', () => {
+test('create の from：面・その面の残りの手数・アイテムの数を直に決める（書かなかったアイテムは0）。範囲の外の面は端に寄せる', () => {
   const v = E.view(start({ mode: 'normal', from: { stage: 3, movesLeft: 7, items: { hammer: 99 } } }));
   assert.deepEqual([v.stage, v.board.w, v.board.h, v.moves.left], [3, 6, 7, 7]);
   assert.deepEqual(plain(v.items).map((i) => [i.key, i.left]), [['hammer', 99], ['bomb', 0], ['rocket', 0]]);
   assert.deepEqual([0, 9, 'x'].map((stage) => E.view(start({ from: { stage } })).stage), [1, 8, 1]);
   assert.deepEqual(plain(E.view(start({ from: { stage: 2 } })).items).map((i) => i.left), [1, 0, 0], 'items を省けば決まりの始めの数');
   const usual = E.view(start({})).moves.left;
-  assert.ok(usual > 100);
-  for (const movesLeft of [undefined, 0, -1, 2.5, '9']) assert.equal(E.view(start({ from: { stage: 4, movesLeft } })).moves.left, usual, String(movesLeft));
+  for (const movesLeft of [undefined, 0, -1, 2.5, '9']) assert.equal(E.view(start({ from: { movesLeft } })).moves.left, usual, String(movesLeft));
+  assert.deepEqual(plain(E.view(start({ from: { movesLeft: 2 } })).moves), { used: 0, left: 2, start: usual }, 'start は決まりの数のまま');
   assert.equal(E.view(start({ mode: 'dopa', from: { movesLeft: 7 } })).moves.left, null);
 });
 
@@ -189,14 +206,12 @@ test('create の from.boards：名前を書いた面はデータのまま出る�
     const ids = STAGES.normal.map((_, i) => identify('normal', boardAt(seed, i + 1, [null, null, null, null, 'n004'])).data.id);
     assert.equal(new Set(ids).size, 8);
     assert.equal(ids[4], 'n004');
-    // 乱数を引く回数は同じなので、ほかの面の盤も、リールに渡る乱数も変わらない（取り合いがなければ）
+    // 乱数を引く回数は同じなので、ほかの面の盤も、そのあとの乱数も変わらない（取り合いがなければ）
     assert.equal(E.create({ seed, from: { boards: ['n004', 'n005'] } }).rng, E.create({ seed }).rng);
     assert.deepEqual(plain(boardAt(seed, 8, ['n004', 'n005'])), plain(boardAt(seed, 8)));
   }
-  // 持ち手数は、名前を書いた盤の最短手数で数える（1・2・3面めだけがちがう）
-  const parOf = (id) => Dopa.boards.normal.find((d) => d.id === id).par;
-  const rest = STAGES.normal.slice(3).reduce((sum, _, i) => sum + identify('normal', boardAt(1, i + 4, BOARDS.normal)).data.par, 0);
-  assert.equal(E.view(fixed('normal')).moves.left, startMovesOf(BOARDS.normal.reduce((sum, id) => sum + parOf(id), 0) + rest));
+  // 手数は、名前を書いた盤の最短手数で数える
+  BOARDS.normal.forEach((id, i) => assert.equal(E.view(fixed('normal', { stage: i + 1 })).moves.left, startMovesOf(parOf(id))));
 });
 
 test('H-013：from.boards に知らない id やほかのモードの盤を書いたら例外にする（null と足りない分は、ふつうに選ぶ）', () => {
@@ -230,44 +245,64 @@ test('create の startItems：できた模型で選べるものだけ。選べ�
 
 // ---- 通しで遊ぶ ----
 
-test('通常：解き方どおりに指すと、8面を消し切って result（cleared: true）に着く。決まりの持ち手数で足りる', async () => {
+test('通常：解き方どおりに指すと、8面を消し切って result（cleared: true）に着く。面ごとの決まりの手数で足りる', async () => {
   let s = start({ seed: 1, mode: 'normal' });
-  const want = { used: 0, best: 0, shards: 0, left: E.view(s).moves.left };
+  const want = { used: 0, best: 0, shards: 0, score: 0, grades: [], items: 1 };
   for (let stage = 1; stage <= 8; stage += 1) {
     const before = E.view(s);
+    const par = identify('normal', before.board).data.par;
+    const first = startMovesOf(par);
+    assert.deepEqual(plain(before.moves), { used: want.used, left: first, start: first }, '前の面の残りは続かない');
     const solved = await solveStage(s);
     s = solved.state;
     const v = plain(E.view(s));
-    const outs = solved.events.filter((e) => e.type === 'blockOut').map((e) => e.n);
+    const out = solved.events.filter((e) => e.type === 'blockOut');
+    const outs = out.map((e) => e.n);
+    const combos = out.map((e) => e.combo);
+    const best = Math.max(...combos);
     want.used += solved.count;
-    want.left += outs.filter((n) => n % 5 === 0).length - solved.count;
     want.best = Math.max(want.best, ...outs);
+    const left = first - solved.count;
     const cells = cellsOf(before.board.blocks);
-    const reel = solved.events.at(-1);
-    assert.deepEqual([v.phase, v.stage, v.blocksLeft, v.moves], ['clear', stage, 0, { used: want.used, left: want.left }]);
-    assert.deepEqual(v.streak, { now: outs.at(-1), best: want.best, stage: Math.max(...outs) });
-    assert.deepEqual(solved.events.at(-2), { type: 'stageCleared', stage, bestStreak: want.best, stageStreak: Math.max(...outs), shards: cells });
-    assert.deepEqual([reel.type, reel.shards], ['reelSpun', cells * reel.multiplier]);
-    want.shards += reel.shards;
-    const { type, ...shown } = reel;
-    assert.deepEqual(v.clear, { stage, bestStreak: want.best, stageStreak: Math.max(...outs), shards: cells, reel: shown });
-    assert.deepEqual([v.shards, v.result], [{ stage: cells, run: want.shards }, null]);
+    const points = { combo: combos.reduce((sum, n) => sum + 10 * n, 0), moves: 200 * left };
+    const grade = gradeOf('normal', { best, outs: out.length, left, par });
+    const item = v.clear.item;
+    assert.equal(item !== null, grade === 'best' && want.items < 3);
+    if (item) want.items += 1;
+    want.shards += cells * timesOf(grade);
+    want.score += points.combo + points.moves;
+    want.grades.push(grade);
+    assert.deepEqual([v.phase, v.stage, v.blocksLeft, v.moves], ['clear', stage, 0, { used: want.used, left, start: first }]);
+    assert.deepEqual(v.streak, { now: outs.at(-1), best: want.best });
+    assert.deepEqual(v.combo, { now: combos.at(-1), best, outs: out.length });
+    assert.deepEqual(solved.events.at(-2), { type: 'stageCleared', stage, bestStreak: want.best, shards: cells });
+    assert.deepEqual(v.clear, {
+      stage, bestStreak: want.best, grade, label: GRADES[KEYS.indexOf(grade)].label, combo: best, outs: out.length, comboShare: best / out.length,
+      movesLeft: left, movesStart: first, movesShare: left / (first - par), points, score: points.combo + points.moves, item,
+      shards: cells, multiplier: timesOf(grade), gained: cells * timesOf(grade),
+    });
+    assert.deepEqual(solved.events.at(-1), { type: 'stageRated', ...v.clear });
+    assert.deepEqual([v.shards, v.score, v.result], [{ stage: cells, run: want.shards }, { stage: v.clear.score, run: want.score }, null]);
+    assert.equal(v.items.reduce((sum, i) => sum + i.left, 0), want.items);
     const r = step(s, { type: 'next' });
     s = r.state;
+    const after = plain(E.view(s));
     if (stage < 8) {
-      assert.deepEqual(plain(r.events), [{ type: 'stageStarted', stage: stage + 1, stages: 8 }]);
-      assert.deepEqual([E.view(s).phase, E.view(s).stage, E.view(s).clear], ['play', stage + 1, null]);
-      assert.deepEqual(plain(E.view(s).streak), { now: outs.at(-1), best: want.best, stage: 0 }, 'れんぞくは面をまたいで続き、面の最高は0から');
-      assert.deepEqual(plain(E.view(s).shards), { stage: 0, run: want.shards });
+      assert.deepEqual(plain(r.events), [{ type: 'stageStarted', stage: stage + 1, stages: 8, moves: after.moves.start }]);
+      assert.deepEqual([after.phase, after.stage, after.clear], ['play', stage + 1, null]);
+      assert.deepEqual([after.streak, after.combo], [{ now: outs.at(-1), best: want.best }, { now: 0, best: 0, outs: 0 }], 'れんぞくは面をまたいで続き、連発は0から');
+      assert.deepEqual([after.shards, after.score], [{ stage: 0, run: want.shards }, { stage: 0, run: want.score }]);
     } else {
-      assert.deepEqual(plain(r.events), [{ type: 'runEnded', cleared: true, stage: 8, shards: want.shards, reason: 'allClear' }]);
+      assert.deepEqual(plain(r.events), [{ type: 'runEnded', cleared: true, stage: 8, shards: want.shards, score: want.score, reason: 'allClear' }]);
     }
   }
   const v = E.view(s);
   assert.equal(v.phase, 'result');
   assert.deepEqual(plain(v.result), {
     cleared: true, reason: 'allClear', stage: 8, stages: 8, blocksLeft: 0, bestStreak: want.best, movesUsed: want.used, shards: want.shards,
+    score: want.score, grades: want.grades,
   });
+  assert.ok(want.grades.includes('best'), '下ごしらえを先に済ませて出し切れば「さいこー！」');
   assert.equal(v.clear, null);
   assert.deepEqual(plain(E.actions(s)), []);
 });
@@ -278,17 +313,24 @@ test('ドパモード：でたらめのタップだけで、5面を消し切っ�
     let s = start({ seed, mode: 'dopa' });
     const seen = new Set();
     let total = 0;
+    let score = 0;
     for (let guard = 0; E.view(s).phase !== 'result'; guard += 1) {
       assert.ok(guard < 5000, '終わらない');
       const v = E.view(s);
       const r = step(s, v.phase === 'clear' ? { type: 'next' } : { type: 'tap', id: rng.pick(v.board.blocks).id });
       types(r.events).forEach((t) => seen.add(t));
       total += r.events.filter((e) => e.type === 'blockOut').length;
+      for (const e of r.events.filter((k) => k.type === 'stageRated')) {
+        assert.deepEqual([e.grade, e.combo, e.comboShare, e.movesLeft, e.movesStart, e.movesShare, e.item], ['best', e.outs, 1, null, null, null, null]);
+        assert.deepEqual([e.points.combo, e.points.moves], [5 * e.outs * (e.outs + 1), 0]);
+        score += e.score;
+      }
       s = r.state;
     }
     const { result, moves, streak } = E.view(s);
     assert.deepEqual([streak.now, streak.best, result.bestStreak], [total, total, total], 'タップだけなら、一度も途切れない');
-    assert.deepEqual([result.cleared, result.stage, result.blocksLeft, moves.used, moves.left], [true, 5, 0, 0, null]);
+    assert.deepEqual([result.cleared, result.stage, result.blocksLeft, moves.used, moves.left, result.score], [true, 5, 0, 0, null, score]);
+    assert.deepEqual(plain(result.grades), Array(5).fill('best'));
     for (const t of ['blockBroken', 'rejected', 'streakBroken', 'movesChanged', 'stuck']) assert.ok(!seen.has(t), t);
   }
 });
@@ -309,12 +351,12 @@ test('同じシードと同じ操作の並びなら同じ結果。途中で JSON
       types(ra.events).forEach((t) => seen.add(t));
       [a, b] = [ra.state, rb.state];
     }
-    const want = ['blockMoved', 'blockOut', 'blockBroken', 'itemUsed', 'streakBroken', 'stageCleared', 'reelSpun'];
+    const want = ['blockMoved', 'blockOut', 'blockBroken', 'itemUsed', 'streakBroken', 'stageCleared', 'stageRated'];
     for (const t of mode === 'normal' ? [...want, 'undone', 'movesChanged'] : want) assert.ok(seen.has(t), `${mode} ${t}`);
   }
 });
 
-test('でたらめに遊んでも、変わるのは1個だけで、れんぞく・手数・かけら・アイテムの記録が、企画書の決まりどおりに自分で数えた数と合う', () => {
+test('でたらめに遊んでも、変わるのは1個だけで、れんぞく・連発・手数・評価・スコア・かけら・アイテムの記録が、企画書の決まりどおりに自分で数えた数と合う', () => {
   const seen = {};
   const count = (key) => {
     seen[key] = (seen[key] || 0) + 1;
@@ -322,10 +364,13 @@ test('でたらめに遊んでも、変わるのは1個だけで、れんぞく�
   for (const mode of ['normal', 'dopa']) {
     for (let seed = 1; seed <= 60; seed += 1) {
       const rng = Dopa.rng.create('engine-count:' + mode + seed);
-      // 半分は、残り少ない手数で始める（止まるところと、3手の下限を見る）
-      let s = start({ seed, mode, from: seed % 2 ? { movesLeft: 12, items: { hammer: 1, bomb: 1, rocket: 1 } } : undefined });
+      // 半分は、残り少ない手数で始める（止まるところを見る）
+      let s = start({ seed, mode, from: seed % 2 ? { movesLeft: 9, items: { hammer: 1, bomb: 1, rocket: 1 } } : undefined });
       const first = plain(E.view(s));
-      let want = { left: first.moves.left, used: 0, now: 0, best: 0, stage: 0, cells: 0, run: 0, items: first.items.map((i) => i.left) };
+      const fresh = { combo: { now: 0, best: 0, outs: 0 }, points: 0, cells: 0, usedItem: false, saved: false };
+      let want = { ...fresh, left: first.moves.left, used: 0, now: 0, best: 0, run: 0, score: 0, grades: [], items: first.items.map((i) => i.left) };
+      const parNow = () => identify(mode, E.view(s).board).data.par;
+      let par = parNow();
       let back = null; // 1手前の { want, board }
       for (let i = 0; i < 200 && E.actions(s).length; i += 1) {
         let go = randomAction(rng, s);
@@ -355,15 +400,18 @@ test('でたらめに遊んでも、変わるのは1個だけで、れんぞく�
           if (go.type === 'move') changes.push([-1, 'move']);
           if (outs.length) {
             want.now += 1;
+            const now = want.combo.now + 1;
+            want.combo = { now, best: Math.max(want.combo.best, now), outs: want.combo.outs + 1 };
+            want.points += 10 * now;
             assert.deepEqual([outs.length, outs[0].id, outs[0].n, outs[0].big], [1, go.id, want.now, want.now % 5 === 0]);
-            if (want.now % 5 === 0) changes.push([1, 'streak']);
+            assert.deepEqual([outs[0].combo, outs[0].points], [now, 10 * now]);
           } else {
             assert.deepEqual(events.filter((e) => e.type === 'streakBroken'), want.now >= 2 ? [{ type: 'streakBroken', count: want.now }] : []);
             if (want.now >= 2) count('broken');
             want.now = 0;
+            want.combo.now = 0;
           }
           want.best = Math.max(want.best, want.now);
-          want.stage = Math.max(want.stage, want.now);
           back = { want: old, board: before.board };
         }
         if (go.type === 'item') {
@@ -371,6 +419,8 @@ test('でたらめに遊んでも、変わるのは1個だけで、れんぞく�
           assert.deepEqual(v.board.blocks, before.board.blocks.filter((b) => !gone.some((g) => g.id === b.id)));
           if (mode === 'normal') want.items[index] -= 1;
           if (before.phase === 'stuck') changes.push([3, 'item']);
+          want.usedItem = true;
+          want.saved = want.saved || before.phase === 'stuck';
           back = null;
         }
         want.cells += cellsOf(gone);
@@ -379,15 +429,18 @@ test('でたらめに遊んでも、変わるのは1個だけで、れんぞく�
           assert.equal(list[0], 'undone');
           assert.deepEqual(v.board, back.board);
           want = back.want;
-          if (want.left !== old.left) changes.push([want.left - old.left, 'undo']);
+          changes.push([1, 'undo']);
           back = null;
         }
         if (go.type === 'next' && v.phase === 'play') {
-          want.stage = 0;
-          want.cells = 0;
-          if (mode === 'normal' && want.left < 3) changes.push([3 - want.left, 'refill']);
+          par = parNow();
+          want = { ...want, ...structuredClone(fresh), left: mode === 'normal' ? startMovesOf(par) : null };
+          assert.deepEqual(events, [{ type: 'stageStarted', stage: v.stage, stages: v.stages, moves: want.left }]);
         }
-        if (go.type === 'giveUp') want.run += want.cells;
+        if (go.type === 'giveUp') {
+          want.run += want.cells;
+          want.score += want.points;
+        }
         if (mode === 'dopa') assert.ok(!list.includes('movesChanged') && !list.includes('stuck'));
         else {
           if (go.type !== 'undo') want.left += changes.reduce((sum, [delta]) => sum + delta, 0);
@@ -400,30 +453,41 @@ test('でたらめに遊んでも、変わるのは1個だけで、れんぞく�
           assert.equal(v.blocksLeft, before.blocksLeft - gone.length);
           assert.equal(v.blocksLeft === 0, v.phase === 'clear');
         }
-        const reel = events.find((e) => e.type === 'reelSpun');
-        assert.equal(Boolean(reel), v.phase === 'clear');
-        if (reel) {
+        const rated = events.find((e) => e.type === 'stageRated');
+        assert.equal(Boolean(rated), v.phase === 'clear');
+        let stageScore = want.points;
+        if (rated) {
           back = null;
           assert.equal(list.at(-2), 'stageCleared');
-          assert.equal(reel.shards, want.cells * reel.multiplier);
-          want.run += reel.shards;
-          if (reel.item) want.items[first.items.findIndex((k) => k.key === reel.item)] += 1;
+          const { usedItem, saved, left } = want;
+          const grade = gradeOf(mode, { ...want.combo, left, par, usedItem, saved });
+          stageScore += mode === 'normal' ? 200 * left : 0;
+          assert.deepEqual([rated.grade, rated.score, rated.gained], [grade, stageScore, want.cells * timesOf(grade)]);
+          assert.equal(rated.item !== null, mode === 'normal' && grade === 'best' && want.items.reduce((a, b) => a + b, 0) < 3);
+          want.run += rated.gained;
+          want.score += stageScore;
+          want.grades.push(grade);
+          if (rated.item) want.items[first.items.findIndex((k) => k.key === rated.item)] += 1;
+          count('rated');
         }
         assert.equal(v.phase === 'stuck', mode === 'normal' && v.blocksLeft > 0 && want.left === 0 && v.phase !== 'result');
         if (v.phase === 'stuck') count('stuck');
         if (v.phase === 'result') {
           assert.deepEqual([v.result.shards, events.at(-1).shards, v.result.reason], [want.run, want.run, events.at(-1).reason]);
+          assert.deepEqual([v.result.score, events.at(-1).score, v.result.grades], [want.score, want.score, want.grades]);
           count(v.result.reason);
         }
-        assert.deepEqual(v.moves, { used: want.used, left: want.left });
-        assert.deepEqual(v.streak, { now: want.now, best: want.best, stage: want.stage });
+        assert.deepEqual(v.moves, { used: want.used, left: want.left, start: mode === 'normal' ? startMovesOf(par) : null });
+        assert.deepEqual([v.streak, v.combo], [{ now: want.now, best: want.best }, want.combo]);
+        assert.equal(v.score.run, want.score);
+        if (v.phase !== 'result') assert.equal(v.score.stage, stageScore);
         assert.deepEqual(v.shards, { stage: want.cells, run: want.run });
         assert.deepEqual(v.items.map((k) => k.left), want.items);
         assert.equal(v.canUndo, mode === 'normal' && back !== null && v.phase !== 'result');
       }
     }
   }
-  for (const [key, least] of Object.entries({ move: 2000, tap: 300, item: 100, undo: 100, next: 100, broken: 100, streak: 100, stuck: 20, refill: 3, noMoves: 3, giveUp: 5 })) {
+  for (const [key, least] of Object.entries({ move: 2000, tap: 300, item: 100, undo: 100, next: 100, broken: 100, rated: 100, stuck: 20, noMoves: 3, giveUp: 5 })) {
     assert.ok(seen[key] >= least, `${key}：${JSON.stringify(seen)}`);
   }
 });
@@ -438,7 +502,8 @@ test('れんぞく：引いて出してもタップで出しても、1個ごと�
     assert.deepEqual(types(r.events), ['blockMoved', 'blockOut']);
     assert.deepEqual([r.events[0].by, r.events[1].id, r.events[1].n, r.events[1].big], [n % 2 ? 'drag' : 'tap', go.id, n, n === 5 || n === 10]);
     s = r.state;
-    assert.deepEqual(plain(E.view(s).streak), { now: n, best: n, stage: n });
+    assert.deepEqual([r.events[1].combo, r.events[1].points], [n, 10 * n]);
+    assert.deepEqual(plain(E.view(s).streak), { now: n, best: n });
   }
 });
 
@@ -448,17 +513,18 @@ test('れんぞく：出さずに置くと0に戻る。streakBroken は、戻る
     const r = step(before, findMove(before, false));
     assert.deepEqual(types(r.events), [...(count >= 2 ? ['blockMoved', 'streakBroken'] : ['blockMoved']), 'movesChanged'], `${count}`);
     if (count >= 2) assert.deepEqual(plain(r.events[1]), { type: 'streakBroken', count });
-    assert.deepEqual(plain(E.view(r.state).streak), { now: 0, best: count, stage: count });
+    assert.deepEqual(plain([E.view(r.state).streak, E.view(r.state).combo]), [{ now: 0, best: count }, { now: 0, best: count, outs: count }]);
     const again = outTimes(r.state, 1);
     assert.equal(again.events[1].n, 1, 'また1から数える');
-    assert.deepEqual(plain(E.view(again.state).streak), { now: 1, best: Math.max(1, count), stage: Math.max(1, count) });
+    const best = Math.max(1, count);
+    assert.deepEqual(plain([E.view(again.state).streak, E.view(again.state).combo]), [{ now: 1, best }, { now: 1, best, outs: count + 1 }]);
   }
 });
 
-test('れんぞく：アイテム・出られないタップ・断られた操作・次の面では変わらない', () => {
+test('れんぞくと連発：アイテム・出られないタップ・断られた操作では変わらない。次の面では、れんぞくは続き、連発は0から', () => {
   let s = outTimes(fixed('dopa'), 3).state;
-  const same = (r, why, stage = 3) => {
-    assert.deepEqual(plain(E.view(r.state).streak), { now: 3, best: 3, stage }, why);
+  const same = (r, why, combo = { now: 3, best: 3, outs: 3 }) => {
+    assert.deepEqual(plain([E.view(r.state).streak, E.view(r.state).combo]), [{ now: 3, best: 3 }, combo], why);
     return r;
   };
   const { board } = E.view(s);
@@ -470,13 +536,12 @@ test('れんぞく：アイテム・出られないタップ・断られた操�
     const [b] = E.view(s).board.blocks;
     s = same(step(s, { type: 'item', item: 'bomb', x: b.x, y: b.y }), 'アイテム').state;
   }
-  assert.deepEqual([E.view(s).clear.bestStreak, E.view(s).clear.stageStreak], [3, 3]);
-  s = same(step(s, { type: 'next' }), '次の面', 0).state;
-  // 面の最高は、前の面から続いた分も入る。面の始めに置き直して切れたら入らない
-  assert.deepEqual(plain(E.view(outTimes(s, 1).state).streak), { now: 4, best: 4, stage: 4 });
-  const cut = step(s, findMove(s, false)).state;
-  assert.deepEqual(plain(E.view(cut).streak), { now: 0, best: 3, stage: 0 });
-  assert.deepEqual(plain(E.view(outTimes(cut, 1).state).streak), { now: 1, best: 3, stage: 1 });
+  assert.deepEqual([E.view(s).clear.bestStreak, E.view(s).clear.combo, E.view(s).clear.outs], [3, 3, 3]);
+  s = same(step(s, { type: 'next' }), '次の面', { now: 0, best: 0, outs: 0 }).state;
+  const next = E.view(outTimes(s, 1).state);
+  assert.deepEqual(plain([next.streak, next.combo]), [{ now: 4, best: 4 }, { now: 1, best: 1, outs: 1 }]);
+  const cut = E.view(outTimes(step(s, findMove(s, false)).state, 1).state);
+  assert.deepEqual(plain([cut.streak, cut.combo]), [{ now: 1, best: 3 }, { now: 1, best: 1, outs: 1 }]);
 });
 
 // ---- 出せない操作 ----
@@ -558,7 +623,7 @@ test('ドパモード：引くこともできる（1手と数える）', () => {
   const s = start({ mode: 'dopa' });
   const r = step(s, findMove(s, true));
   assert.equal(r.events[0].by, 'drag');
-  assert.deepEqual(plain(E.view(r.state).moves), { used: 1, left: null });
+  assert.deepEqual(plain(E.view(r.state).moves), { used: 1, left: null, start: null });
   assert.deepEqual([types(r.events), E.view(r.state).canUndo], [['blockMoved', 'blockOut'], false]);
 });
 
@@ -573,7 +638,7 @@ test('通常のアイテム：始めはハンマー1つ。使うと減り、0な
   assert.deepEqual(plain(r.events[0]), { type: 'itemUsed', item: 'hammer', x: b.x, y: b.y, dir: null, left: 0 });
   assert.deepEqual([types(r.events), r.events[1].id], [['itemUsed', 'blockBroken'], b.id]);
   s = r.state;
-  assert.deepEqual(plain(E.view(s).moves), { used: 0, left });
+  assert.deepEqual(plain(E.view(s).moves), { used: 0, left, start: left });
   assert.deepEqual(plain(E.view(s).items[0]), { key: 'hammer', label: 'ハンマー', left: 0, infinite: false, usable: false, addMoves: 0 });
   assert.deepEqual(plain(E.actions(s)), [{ type: 'move' }, { type: 'giveUp' }]);
   const c = E.view(s).board.blocks[0];
@@ -628,14 +693,14 @@ test('ドパモードのアイテム：何回使っても減らない（left: nu
   assert.equal(E.view(s).moves.used, 0);
 });
 
-test('イベントの並び（docs/api.md 6節の例）：itemUsed → blockBroken …。面が終わったら最後に stageCleared', () => {
+test('イベントの並び（docs/api.md 6節の例）：itemUsed → blockBroken …。面が終わったら最後に stageCleared → stageRated', () => {
   for (let seed = 1; seed <= 30; seed += 1) {
     const rng = Dopa.rng.create('engine-order:' + seed);
     let s = start({ mode: 'dopa' });
     while (E.view(s).phase === 'play') {
       const { state, events } = step(s, { type: 'item', item: rng.pick(['hammer', 'bomb', 'rocket']), dir: rng.pick(['row', 'col']), x: rng.int(5), y: rng.int(6) });
       const cleared = E.view(state).phase === 'clear';
-      assert.match(types(events).join(' '), cleared ? /^itemUsed( blockBroken)+ stageCleared reelSpun$/ : /^(rejected|itemUsed( blockBroken)+)$/);
+      assert.match(types(events).join(' '), cleared ? /^itemUsed( blockBroken)+ stageCleared stageRated$/ : /^(rejected|itemUsed( blockBroken)+)$/);
       assert.deepEqual(plain(events).filter((e) => e.last), cleared ? [plain(events.at(-3))] : []);
       s = state;
     }
@@ -645,53 +710,42 @@ test('イベントの並び（docs/api.md 6節の例）：itemUsed → blockBrok
   s = outTimes(s, E.view(s).blocksLeft - 1).state;
   const [b] = E.view(s).board.blocks;
   const r = step(s, { type: 'tap', id: b.id });
-  assert.deepEqual(types(r.events), ['blockMoved', 'blockOut', 'stageCleared', 'reelSpun']);
+  assert.deepEqual(types(r.events), ['blockMoved', 'blockOut', 'stageCleared', 'stageRated']);
   assert.equal(r.events[1].last, true);
 });
 
 // ---- 持ち手数（企画書6節、docs/api.md 4節） ----
 
-test('持ち手数：1手で1減り、れんぞくが5の倍数なら続けて1戻る', () => {
+test('手数：1手で1減るだけ。れんぞくが5の倍数でも戻らない', () => {
   let s = fixed('normal', { movesLeft: 50 });
   let left = 50;
   let big = 0;
   while (findMove(s, true) && E.view(s).blocksLeft > 1) {
     const r = step(s, findMove(s, true));
-    const changed = plain(r.events).filter((e) => e.type === 'movesChanged');
-    const n = r.events[1].n;
-    const want = [{ type: 'movesChanged', left: left - 1, delta: -1, reason: 'move' }];
-    if (n % 5 === 0) want.push({ type: 'movesChanged', left, delta: 1, reason: 'streak' });
-    if (n % 5 === 0) big += 1;
-    else left -= 1;
-    assert.deepEqual(changed, want, `${n}`);
+    left -= 1;
+    assert.deepEqual(plain(r.events).filter((e) => e.type === 'movesChanged'), [{ type: 'movesChanged', left, delta: -1, reason: 'move' }]);
     assert.equal(E.view(r.state).moves.left, left);
+    if (r.events[1].big) big += 1;
     s = r.state;
   }
   assert.ok(big > 0);
+  // 残り1手で5個めを出しても、止まる
+  const last = patch(outTimes(fixed('normal', { stage: 2, boards: [null, 'n007'] }), 4).state, { movesLeft: 1 });
+  const r = step(last, findMove(last, true));
+  assert.deepEqual([r.events[1].n, E.view(r.state).phase, E.view(r.state).moves.left], [5, 'stuck', 0]);
 });
 
-test('最後の1手でも、5の倍数で1戻れば止まらない', () => {
-  const s = patch(outTimes(fixed('normal', { stage: 2, boards: [null, 'n007'] }), 4).state, { movesLeft: 1 });
-  const r = step(s, findMove(s, true));
-  assert.equal(r.events[1].n, 5);
-  assert.deepEqual([E.view(r.state).phase, E.view(r.state).moves.left], ['play', 1]);
-});
-
-test('H-005：3手より少なく消し切って next すると3手になり、足したときだけ movesChanged(refill) が出る', async () => {
-  const LOT = 90;
-  const boards = ['n007']; // 12個。最後の1個で手数が戻らない盤
-  const spent = LOT - E.view((await solveStage(fixed('normal', { boards, movesLeft: LOT }))).state).moves.left;
-  for (const [rest, after] of [[4, 4], [3, 3], [2, 3], [1, 3], [0, 3]]) {
-    const { state, events } = await solveStage(fixed('normal', { boards, movesLeft: spent + rest }));
-    assert.deepEqual([E.view(state).phase, E.view(state).moves.left], ['clear', rest], '最後の1手で消し切ったら clear');
+test('手数は面ごと：何手残しても、次の面は決まりの手数から。最後の1手で消し切ったら clear。from.movesLeft は始めの面だけ', async () => {
+  const [first, second] = BOARDS.normal;
+  for (const rest of [0, 1, 5]) {
+    const { state, events } = await solveStage(fixed('normal', { movesLeft: parOf(first) + rest }));
+    assert.deepEqual([E.view(state).phase, E.view(state).moves.left], ['clear', rest]);
     assert.ok(!types(events).includes('stuck'));
     const r = step(state, { type: 'next' });
-    const refill = after > rest ? [{ type: 'movesChanged', left: 3, delta: 3 - rest, reason: 'refill' }] : [];
-    assert.deepEqual(plain(r.events), [{ type: 'stageStarted', stage: 2, stages: 8 }, ...refill]);
-    assert.deepEqual([E.view(r.state).phase, E.view(r.state).moves.left], ['play', after]);
+    const moves = startMovesOf(parOf(second));
+    assert.deepEqual(plain(r.events), [{ type: 'stageStarted', stage: 2, stages: 8, moves }]);
+    assert.deepEqual(plain(E.view(r.state).moves), { used: parOf(first), left: moves, start: moves });
   }
-  // 始めた面には当てない
-  assert.equal(E.view(fixed('normal', { movesLeft: 1 })).moves.left, 1);
 });
 
 test('stuck：手数が0で残りがあれば必ず止まる（アイテムがなくても）。できるのはアイテム・もどす・おわるだけ', () => {
@@ -734,8 +788,8 @@ test('stuck のアイテムで消し切ったときも3手増え、そのあと�
   assert.equal(E.view(s).phase, 'stuck');
   const [b] = E.view(s).board.blocks;
   const r = step(s, { type: 'item', item: 'hammer', x: b.x, y: b.y });
-  assert.deepEqual(types(r.events), ['itemUsed', 'blockBroken', 'movesChanged', 'stageCleared', 'reelSpun']);
-  assert.deepEqual([E.view(r.state).phase, E.view(r.state).moves.left], ['clear', 3]);
+  assert.deepEqual(types(r.events), ['itemUsed', 'blockBroken', 'movesChanged', 'stageCleared', 'stageRated']);
+  assert.deepEqual([E.view(r.state).phase, E.view(r.state).moves.left, E.view(r.state).clear.points.moves], ['clear', 3, 600], '増えた3手も、残った手数に数える');
   assert.deepEqual(types(step(r.state, { type: 'next' }).events), ['stageStarted']);
 });
 
@@ -744,11 +798,11 @@ test('おわる：play からは giveUp、stuck からは noMoves。両方のモ
     const s = outTimes(fixed(mode, { stage: 2 }), 2).state;
     const v = plain(E.view(s));
     const r = step(s, { type: 'giveUp' });
-    assert.deepEqual(plain(r.events), [{ type: 'runEnded', cleared: false, stage: 2, shards: v.shards.stage, reason: 'giveUp' }]);
+    assert.deepEqual(plain(r.events), [{ type: 'runEnded', cleared: false, stage: 2, shards: v.shards.stage, score: 30, reason: 'giveUp' }], '途中で終わった面は、連発の点（10＋20）だけ');
     assert.ok(v.shards.stage >= 2);
     assert.deepEqual(plain(E.view(r.state).result), {
       cleared: false, reason: 'giveUp', stage: 2, stages: mode === 'normal' ? 8 : 5, blocksLeft: v.blocksLeft, bestStreak: 2,
-      movesUsed: 2, shards: v.shards.stage,
+      movesUsed: 2, shards: v.shards.stage, score: 30, grades: [],
     });
     assert.deepEqual([E.view(r.state).canUndo, plain(E.actions(r.state))], [false, []]);
   }
@@ -759,23 +813,22 @@ test('おわる：play からは giveUp、stuck からは noMoves。両方のモ
 
 // ---- 取り消し（企画書6節、docs/api.md 5節） ----
 
-test('もどす：盤・手数・つかった手数・かけら・れんぞくの3つの数が、1手前と全部同じ。続けて2回は noUndo', () => {
+test('もどす：盤・手数・つかった手数・かけら・れんぞく・連発・スコアが、1手前と全部同じ。続けて2回は noUndo', () => {
   const look = (state) => {
     const { canUndo, ...rest } = plain(E.view(state));
     return rest;
   };
   const cases = [
-    ['置く', 0, false, 1], ['出す', 0, true, 1], ['れんぞくを切る', 3, false, 1], ['続けて出す', 2, true, 1], ['5の倍数で戻った手', 4, true, 0],
+    ['置く', 0, false], ['出す', 0, true], ['れんぞくを切る', 3, false], ['続けて出す', 2, true], ['5の倍数', 4, true],
   ];
-  for (const [why, outs, exit, delta] of cases) {
+  for (const [why, outs, exit] of cases) {
     const before = outTimes(fixed('normal', { boards: ['n007'], movesLeft: 20 }), outs).state;
     const after = step(before, findMove(before, exit)).state;
     assert.equal(E.view(after).canUndo, true);
     const r = step(after, { type: 'undo' });
     assert.deepEqual(look(r.state), look(before), why);
     const { left } = E.view(before).moves;
-    const changed = delta ? [{ type: 'movesChanged', left, delta, reason: 'undo' }] : [];
-    assert.deepEqual(plain(r.events), [{ type: 'undone' }, ...changed], why);
+    assert.deepEqual(plain(r.events), [{ type: 'undone' }, { type: 'movesChanged', left, delta: 1, reason: 'undo' }], why);
     assert.equal(E.view(r.state).canUndo, false);
     rejected(r.state, { type: 'undo' }, 'noUndo');
     assert.equal(E.view(step(r.state, findMove(r.state, exit)).state).canUndo, true, '次の手を指せば、また使える');
@@ -797,91 +850,220 @@ test('もどす：0手になった最後の1手も戻せる。アイテムのあ
   rejected(step(fixed('dopa'), findMove(fixed('dopa'), true)).state, { type: 'undo' }, 'phase');
 });
 
-// ---- ドパリール（企画書5節） ----
+// ---- 評価とスコア（企画書5節、docs/api.md 3.2節） ----
 
-// 残り1個の面を、リールに渡る乱数・面のれんぞくの最高・アイテムの数を決めて、消し切る
-function reelMaker(mode) {
-  const ready = plain(smash(fixed(mode, { items: { hammer: 99 } }), 1));
-  const [b] = ready.board.blocks;
-  return ({ rng, stage, items }) => {
-    const state = { ...ready, rng, streak: { now: 0, best: stage, stage }, items: { bomb: 0, rocket: 0, ...items } };
-    const r = E.apply(state, { type: 'item', item: 'hammer', x: b.x, y: b.y });
-    return { reel: r.events[r.events.length - 1], state: r.state };
+// 残り1個の面を、そこまでの数を決めて、最後の1個を出して消し切る。
+// best・outs・left は、消し切ったあとの連発・出した数・残った手数。盤は n006（最短19手）
+const PAR = parOf('n006');
+const SPARE = startMovesOf(PAR) - PAR; // これだけ残せば、手数の割合が100%
+const READY = {};
+for (const mode of ['normal', 'dopa']) READY[mode] = plain(smash(fixed(mode, { stage: 3, items: { hammer: 99 } }), 1));
+function finishStage(mode, { best, outs, left, usedItem = false, saved = false, items = { hammer: 1 }, rng = 1 }) {
+  const state = {
+    ...READY[mode], rng, usedItem, saved, movesLeft: mode === 'normal' ? left + 1 : null,
+    combo: { now: best - 1, best: best - 1, outs: outs - 1 }, items: { hammer: 0, bomb: 0, rocket: 0, ...items },
   };
+  const r = E.apply(state, findMove(state, true));
+  const { type, ...rated } = plain(r.events.at(-1));
+  assert.equal(type, 'stageRated');
+  assert.deepEqual(plain(E.view(r.state).clear), rated);
+  assert.deepEqual([rated.combo, rated.outs, rated.movesLeft], [best, outs, mode === 'normal' ? left : null]);
+  return { ...rated, state: r.state };
 }
 
-const PERCENT = { x1: [50, 35, 15], x2: [30, 33, 35], x3: [10, 15, 23], x5: [3, 6, 12], x10: [1, 2, 5], item: [6, 9, 10] };
-const TIMES = { x1: 1, x2: 2, x3: 3, x5: 5, x10: 10, item: 1 };
-
-test('ドパリール：2万回引いて、企画書5節の表から±1ポイント。アイテムの種類は同じ確率', () => {
-  const spin = reelMaker('normal');
-  [0, 10, 20].forEach((stage, band) => {
-    const got = {};
-    const kinds = {};
-    let rng = 12345 + band;
-    for (let i = 0; i < 20000; i += 1) {
-      const { reel, state } = spin({ rng, stage, items: { hammer: 1 } });
-      got[reel.symbol] = (got[reel.symbol] || 0) + 1;
-      if (reel.item) kinds[reel.item] = (kinds[reel.item] || 0) + 1;
-      rng = state.rng;
-    }
-    for (const [key, row] of Object.entries(PERCENT)) {
-      const share = got[key] / 200;
-      assert.ok(Math.abs(share - row[band]) <= 1, `${band + 1}段め ${key}：${share}%`);
-    }
-    for (const key of ['hammer', 'bomb', 'rocket']) assert.ok(Math.abs(kinds[key] / got.item - 1 / 3) < 0.05, `${key} ${kinds[key]}/${got.item}`);
-  });
+test('評価（通常）：区切りちょうどで上がり、1つ外では上がらない', () => {
+  const at = (best, outs, left, more) => finishStage('normal', { best, outs, left, ...more }).grade;
+  // さいこー！：どちらも100%
+  assert.equal(at(10, 10, SPARE), 'best');
+  assert.equal(at(10, 10, SPARE + 5), 'best', '手数の割合は100%まで');
+  assert.equal(at(10, 10, SPARE - 1), 'great');
+  assert.equal(at(9999, 10000, SPARE), 'great');
+  // すごーい！：手数は100%にして、連発の割合だけで平均をちょうどにする
+  const top = (2 * GREAT.normal - 100) * 100;
+  assert.equal(at(top, 10000, SPARE), 'great');
+  assert.equal(at(top - 1, 10000, SPARE), 'good');
+  // いいね！：残り2手で、平均をちょうどにする（連発の割合 ＝ 区切り×2 − 2/SPARE）
+  const outs = 100 * SPARE * 100;
+  const mid = (2 * GOOD.normal * SPARE - 200) * 100;
+  assert.equal(at(mid, outs, 2), 'good');
+  assert.equal(at(mid - 1, outs, 2), 'plain');
+  // ギリギリ！：残り0・1だけ。割合が高ければ、すごーい！が先
+  assert.deepEqual([0, 1, 2].map((left) => at(5, 10, left)), ['close', 'close', 'plain']);
+  assert.deepEqual([0, 1, 2].map((left) => at(10, 10, left)), ['close', 'close', 'good']);
+  // 手数が0で止まってからアイテムで助かった面も、ギリギリ！（すごーい！が先なのは同じ）
+  assert.equal(at(5, 10, 3, { usedItem: true, saved: true }), 'close');
+  assert.equal(at(5, 10, 3, { usedItem: true }), 'plain');
+  assert.equal(at(10, 10, SPARE, { usedItem: true, saved: true }), 'great');
 });
 
-test('ドパリール：段は streak.stage で決まり、9個までと10個、19個と20個で変わる（同じ乱数で比べる）', () => {
-  const spin = reelMaker('normal');
-  const symbols = (stage) => Array.from({ length: 400 }, (_, i) => spin({ rng: i * 7919, stage, items: { hammer: 1 } }).reel.symbol).join();
-  const [low, mid, high] = [0, 10, 20].map(symbols);
-  assert.equal(symbols(9), low);
-  assert.equal(symbols(19), mid);
-  assert.equal(symbols(90), high);
-  assert.ok(low !== mid && mid !== high && low !== high);
+test('評価（通常）：割合がどちらも100%でも、アイテムを使った面は「さいこー！」にならず、アイテムももらえない', async () => {
+  // n006 の解き方の、最後の1個だけを壊す
+  let s = fixed('normal', { stage: 3, movesLeft: PAR - 1 + SPARE });
+  const { findFrontSetups } = await tool;
+  const { moves } = findFrontSetups(Dopa, E.view(s).board, 3);
+  s = play(s, moves.slice(0, -1).map((m) => ({ type: 'move', id: m.id, to: m.to }))).state;
+  const [b] = E.view(s).board.blocks;
+  s = step(s, { type: 'item', item: 'hammer', x: b.x, y: b.y }).state;
+  const { grade, comboShare, movesShare, item } = E.view(s).clear;
+  assert.deepEqual([grade, comboShare, movesShare, item], ['great', 1, 1, null]);
+  // 次の面では、また「さいこー！」になれる
+  assert.equal(step(s, { type: 'next' }).state.usedItem, false);
 });
 
-test('ドパリール：目の倍率、当たったアイテムの増え方。3つ持っているときとドパモードは ×3 だけを知らせ、種類を引かない', () => {
-  const seen = { item: 0, full: 0, dopa: 0 };
-  const normal = reelMaker('normal');
-  const dopa = reelMaker('dopa');
-  const next = (rng) => {
-    const r = Dopa.rng.create(rng);
+test('評価：止まってからアイテムで助かり、続きを指して消し切った面は「ギリギリ！」（実際に指して確かめる）', async () => {
+  // n006 の解き方の途中（残り4個）で手数をなくす。そこまでの連発は、途切れたことにしておく
+  let s = fixed('normal', { stage: 3 });
+  const { findFrontSetups } = await tool;
+  const { moves } = findFrontSetups(Dopa, E.view(s).board, 3);
+  s = play(s, moves.slice(0, -4).map((m) => ({ type: 'move', id: m.id, to: m.to }))).state;
+  s = patch(s, { movesLeft: 1, combo: { now: 1, best: 4, outs: 12 } });
+  s = step(s, { type: 'move', id: moves.at(-4).id, to: moves.at(-4).to }).state;
+  assert.equal(E.view(s).phase, 'stuck');
+  const last = E.view(s).board.blocks.find((b) => b.id === moves.at(-1).id);
+  s = step(s, { type: 'item', item: 'hammer', x: last.x, y: last.y }).state;
+  s = play(s, moves.slice(-3, -1).map((m) => ({ type: 'move', id: m.id, to: m.to }))).state;
+  const v = E.view(s);
+  assert.deepEqual([v.phase, v.clear.movesLeft, v.clear.grade, v.clear.combo, v.clear.outs], ['clear', 1, 'close', 4, 15]);
+  // 3手増えて、残りが2手あっても同じ
+  assert.equal(finishStage('normal', { best: 4, outs: 15, left: 2, usedItem: true, saved: true }).grade, 'close');
+});
+
+test('評価（ドパモード）：連発の割合だけで決まる。「ギリギリ！」はなく、アイテムももらえない', () => {
+  const at = (best, outs, more) => finishStage('dopa', { best, outs, left: 0, ...more });
+  assert.deepEqual([at(10, 10), at(10, 10, { usedItem: true }), at(9999, 10000)].map((r) => r.grade), ['best', 'best', 'great'], 'アイテムを使っても変わらない');
+  const [top, mid] = [GREAT.dopa * 100, GOOD.dopa * 100];
+  assert.deepEqual([top, top - 1, mid, mid - 1].map((best) => at(best, 10000).grade), ['great', 'good', 'good', 'plain']);
+  const { item, movesShare, movesLeft, points } = at(10, 10);
+  assert.deepEqual([item, movesShare, movesLeft, points.moves], [null, null, null, 0]);
+});
+
+test('評価：全部アイテムで壊した面は、連発の割合が0', () => {
+  for (const [mode, grade] of [['normal', gradeOf('normal', { best: 0, outs: 0, left: 99, par: PAR, usedItem: true })], ['dopa', 'plain']]) {
+    const { clear } = E.view(smash(fixed(mode, { stage: 3, items: { hammer: 99 } }), 0));
+    assert.deepEqual([clear.comboShare, clear.combo, clear.outs, clear.points.combo, clear.grade], [0, 0, 0, 0, grade], mode);
+  }
+});
+
+test('評価：始めの手数と最短手数が同じ盤なら、手数の割合は100%', async () => {
+  const other = loadEngine();
+  other.config.runs.normal.movesRate = 1;
+  const { findSetups, findFrontSetups } = await tool;
+  let s = other.engine.create({ from: { boards: ['n004'] } });
+  const { board, moves } = other.engine.view(s);
+  assert.deepEqual([moves.start, moves.left], [parOf('n004'), parOf('n004')]);
+  for (const { id, to } of findFrontSetups(other, board, findSetups(other, board, { max: 5 }).setups).moves) s = other.engine.apply(s, { type: 'move', id, to }).state;
+  const { clear } = other.engine.view(s);
+  assert.deepEqual([clear.movesLeft, clear.movesShare, clear.grade], [0, 1, 'best']);
+});
+
+test('スコア：n006 を解き方どおりに指すと、連発の点は 10×(1＋…＋16)＝1,360、手数の点は残り1手につき200', async () => {
+  for (const left of [SPARE, 8, 0]) {
+    const { state, events } = await solveStage(fixed('normal', { stage: 3, movesLeft: PAR + left }));
+    const { clear, score } = plain(E.view(state));
+    assert.deepEqual([clear.points, clear.score, score], [{ combo: 1360, moves: 200 * left }, 1360 + 200 * left, { stage: 1360 + 200 * left, run: 1360 + 200 * left }]);
+    assert.equal(events.filter((e) => e.type === 'blockOut').reduce((sum, e) => sum + e.points, 0), 1360);
+  }
+});
+
+test('「さいこー！」のアイテム：3種が同じ確率（2万回で±1ポイント）。種類を1回だけ引く。3つ持っていたら、もらえず引かない', () => {
+  const kinds = { hammer: 0, bomb: 0, rocket: 0 };
+  const best = { best: 16, outs: 16, left: SPARE };
+  let rng = 12345;
+  const nextOf = (seed) => {
+    const r = Dopa.rng.create(seed);
     r.next();
     return r.save();
   };
-  for (let i = 0; i < 1500; i += 1) {
-    const rng = i * 104729;
-    // ハンマーを1つ使って消すので、リールのときに持っているのは2つと3つ
-    const some = normal({ rng, stage: 0, items: { hammer: 2, bomb: 1 } });
-    const full = normal({ rng, stage: 0, items: { hammer: 2, bomb: 1, rocket: 1 } });
-    const free = dopa({ rng, stage: 0, items: { hammer: 0 } });
-    const held = (r) => plain(r.state.items);
-    for (const { reel, state } of [some, full, free]) {
-      const { type, ...shown } = plain(reel);
-      assert.equal(type, 'reelSpun');
-      assert.deepEqual(shown, plain(E.view(state).clear.reel));
-      assert.equal(reel.multiplier, TIMES[reel.symbol]);
-      assert.equal(reel.shards, E.view(state).clear.shards * reel.multiplier);
-      assert.equal(reel.item !== null, reel.symbol === 'item');
-    }
-    assert.deepEqual(held(full), { hammer: 1, bomb: 1, rocket: 1 }, '3つを超えない');
-    if (some.reel.symbol === 'item') {
-      seen.item += 1;
-      const want = { hammer: 1, bomb: 1, rocket: 0 };
-      want[some.reel.item] += 1;
-      assert.deepEqual(held(some), want);
-      assert.deepEqual([full.reel.symbol, full.reel.item, free.reel.symbol, free.reel.item], ['x3', null, 'x3', null]);
-      assert.equal(some.state.rng, next(next(rng)), '目 → 種類の2回');
-    } else {
-      assert.deepEqual([held(some), full.reel.symbol, free.reel.symbol], [{ hammer: 1, bomb: 1, rocket: 0 }, some.reel.symbol, some.reel.symbol]);
-      assert.equal(some.state.rng, next(rng));
-    }
-    assert.deepEqual([full.state.rng, free.state.rng], [next(rng), next(rng)], '置き換えたときは、種類を引かない');
+  for (let i = 0; i < 20000; i += 1) {
+    const { item, state } = finishStage('normal', { ...best, rng, items: { hammer: 1, bomb: 1 } });
+    kinds[item] += 1;
+    const held = { hammer: 1, bomb: 1, rocket: 0 };
+    held[item] += 1;
+    assert.deepEqual(plain(state.items), held);
+    assert.equal(state.rng, nextOf(rng));
+    rng = state.rng;
   }
-  assert.ok(seen.item > 40, JSON.stringify(seen));
+  for (const [key, n] of Object.entries(kinds)) assert.ok(Math.abs(n / 200 - 100 / 3) <= 1, `${key}：${n / 200}%`);
+  const full = finishStage('normal', { ...best, items: { hammer: 2, rocket: 1 } });
+  assert.deepEqual([full.grade, full.item, full.state.rng, plain(full.state.items)], ['best', null, 1, { hammer: 2, bomb: 0, rocket: 1 }]);
+  // ほかの評価と、ドパモードでは引かない
+  for (const r of [finishStage('normal', { ...best, left: SPARE - 1 }), finishStage('dopa', best)]) assert.deepEqual([r.item, r.state.rng], [null, 1]);
+});
+
+// ---- 面を選んでやり直す（企画書6節、D-043） ----
+
+// ドパモードを、着いた面の途中まで進めて、おわるか最後まで
+function dopaRun(state, lastStage) {
+  let s = state;
+  const events = [];
+  const go = (action) => {
+    const r = step(s, action);
+    events.push(...plain(r.events));
+    s = r.state;
+  };
+  for (;;) {
+    const v = E.view(s);
+    if (v.phase === 'result') return { state: plain(s), events, view: plain(v) };
+    if (v.phase === 'clear') go({ type: 'next' });
+    else if (v.stage > lastStage) go({ type: 'giveUp' });
+    else go({ type: 'tap', id: findMove(s, true).id });
+  }
+}
+
+test('replay：選んだ面の始めに戻る。盤は同じ、前の面の評価とスコアだけが残り、れんぞく・かけらは0から', () => {
+  const first = dopaRun(start({ seed: 7, mode: 'dopa' }), 5);
+  const old = first.events.filter((e) => e.type === 'stageRated');
+  const sum = (list, key) => list.reduce((total, e) => total + e[key], 0);
+  assert.equal(first.view.result.score, sum(old, 'score'));
+  for (let stage = 1; stage <= 5; stage += 1) {
+    const frozen = freeze(plain(first.state));
+    const r = E.replay(frozen, stage);
+    assert.deepEqual(plain(JSON.parse(JSON.stringify(r))), plain(r));
+    assert.deepEqual(plain(r.events), [{ type: 'stageStarted', stage, stages: 5, moves: null }]);
+    const v = plain(E.view(r.state));
+    const kept = old.slice(0, stage - 1);
+    assert.deepEqual(v.board, plain(E.view(start({ seed: 7, mode: 'dopa', from: { stage } })).board), '同じ id・反転・色');
+    assert.deepEqual([v.phase, v.stage, v.streak, v.combo], ['play', stage, { now: 0, best: 0 }, { now: 0, best: 0, outs: 0 }]);
+    assert.deepEqual([v.score, v.shards, v.moves], [{ stage: 0, run: sum(kept, 'score') }, { stage: 0, run: 0 }, { used: 0, left: null, start: null }]);
+    // JSON にして戻しても続きが同じ。結果は、残した面＋新しい面。かけらは新しい分だけ
+    const again = dopaRun(freeze(r.state), 5);
+    assert.deepEqual(dopaRun(freeze(JSON.parse(JSON.stringify(r.state))), 5), again);
+    const fresh = again.events.filter((e) => e.type === 'stageRated');
+    assert.equal(fresh.length, 6 - stage);
+    assert.deepEqual([again.view.result.score, again.view.result.shards], [sum(kept, 'score') + sum(fresh, 'score'), sum(fresh, 'gained')]);
+    assert.deepEqual(again.view.result.grades, [...kept, ...fresh].map((e) => e.grade));
+    assert.deepEqual([again.events.at(-1).score, again.events.at(-1).shards], [again.view.result.score, again.view.result.shards]);
+  }
+});
+
+test('replay：途中でおわった回は、着いた面まで。何回でもでき、保存して読み直しても続けられる', () => {
+  let s = dopaRun(start({ seed: 3, mode: 'dopa' }), 2).state; // 3面めの始めで、おわる
+  assert.deepEqual([E.view(s).result.stage, E.view(s).result.grades.length], [3, 2]);
+  const no = (state, stage) => {
+    const r = E.replay(state, stage);
+    assert.equal(r.state, state);
+    assert.deepEqual(plain(r.events), [{ type: 'rejected', reason: 'phase' }], String(stage));
+  };
+  for (const stage of [0, 4, 5, 6, -1, 1.5, '1', null, undefined]) no(s, stage);
+  for (const stage of [3, 2, 3]) {
+    const back = E.replay(s, stage).state;
+    const saved = Dopa.save.parse(Dopa.save.serialize({ ...Dopa.save.empty(), run: back })).data.run;
+    assert.deepEqual(plain(saved), plain(back));
+    s = dopaRun(outTimes(freeze(saved), 2).state, 2).state;
+    // 2面めからやり直したときも、3面めの始めでおわるので、3面めは入らない
+    assert.deepEqual([E.view(s).result.stage, E.view(s).result.grades.length], [3, 2]);
+  }
+  // 途中でおわった面の分は、連発の点とかけらの等倍だけ
+  const part = outTimes(E.replay(s, 3).state, 3).state;
+  const { shards, score } = E.view(part);
+  const { result } = E.view(step(part, { type: 'giveUp' }).state);
+  assert.deepEqual([result.score, result.shards], [score.run + 60, shards.stage]);
+  // 遊んでいる途中・面の終わり・通常では、断る
+  no(part, 1);
+  no(smash(part, 0), 1);
+  const normal = fixed('normal');
+  no(normal, 1);
+  no(step(normal, { type: 'giveUp' }).state, 1);
 });
 
 // ---- かけら（企画書7節） ----
@@ -895,7 +1077,7 @@ test('かけら：出ても壊しても、消したマスの数だけ増える�
   s = smash(s, 0);
   const { clear, shards } = plain(E.view(s));
   assert.equal(clear.shards, total);
-  assert.deepEqual(shards, { stage: total, run: total * TIMES[clear.reel.symbol] });
+  assert.deepEqual([shards, clear.gained], [{ stage: total, run: total * timesOf(clear.grade) }, total * timesOf(clear.grade)]);
   s = step(s, { type: 'next' }).state;
   const second = cellsOf(E.view(s).board.blocks);
   s = smash(outTimes(s, 1).state, 4);
@@ -910,14 +1092,14 @@ test('かけら：出ても壊しても、消したマスの数だけ増える�
 test('view：7節の形。色の印が付き、Dopa.board にそのまま渡せる', () => {
   const v = plain(E.view(start({ seed: 1, mode: 'normal' })));
   assert.deepEqual(Object.keys(v).sort(), [
-    'blocksLeft', 'board', 'canUndo', 'clear', 'items', 'mode', 'modeLabel', 'moves',
-    'phase', 'result', 'shards', 'stage', 'stages', 'streak', 'version',
+    'blocksLeft', 'board', 'canUndo', 'clear', 'combo', 'items', 'mode', 'modeLabel', 'moves',
+    'phase', 'result', 'score', 'shards', 'stage', 'stages', 'streak', 'version',
   ]);
   assert.equal(v.version, Dopa.config.version);
   assert.equal(v.modeLabel, '通常');
   assert.equal(v.blocksLeft, v.board.blocks.length);
-  assert.deepEqual([v.moves, v.canUndo, v.streak, v.shards, v.clear, v.result], [
-    { used: 0, left: v.moves.left }, false, { now: 0, best: 0, stage: 0 }, { stage: 0, run: 0 }, null, null,
+  assert.deepEqual([v.moves, v.canUndo, v.streak, v.combo, v.score, v.shards, v.clear, v.result], [
+    { used: 0, left: v.moves.start, start: v.moves.start }, false, { now: 0, best: 0 }, { now: 0, best: 0, outs: 0 }, { stage: 0, run: 0 }, { stage: 0, run: 0 }, null, null,
   ]);
   assert.deepEqual(v.items, [
     { key: 'hammer', label: 'ハンマー', left: 1, infinite: false, usable: true, addMoves: 0 },

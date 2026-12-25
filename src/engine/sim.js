@@ -2,7 +2,7 @@
 // 自動プレイ（docs/api.md 9.5節）。Dopa.sim。人の代わりに何百回も遊んで、難しさの目安を測る。
 //
 // - 使うのは tools/sim.mjs とテスト。盤を「解く」計算はしない（それは tools/boards.mjs）
-// - 動ける行き先は Dopa.board、手数・戻り・アイテム・リールは Dopa.engine に任せ、ここでは数え直さない
+// - 動ける行き先は Dopa.board、手数・アイテム・評価・スコアは Dopa.engine に任せ、ここでは数え直さない
 // - 同じシードなら同じ結果。自動プレイの迷い（同点のくじ）は、回の乱数とは別に引く
 //
 // 自動プレイ（player）は、出せるブロックがあれば、なくなるまで先に出す（出して損はない。企画書4節）。
@@ -140,7 +140,7 @@
     return pickBest(rng, list, (use) => (use.board.blocks.length ? openCount(use.board) : Infinity)).action;
   }
 
-  // 自動プレイの迷いの乱数。回の乱数（盤とリール）と同じ並びにしない
+  // 自動プレイの迷いの乱数。回の乱数（盤と、もらうアイテム）と同じ並びにしない
   const rngOf = (seed) => Dopa.rng.create('player ' + seed);
 
   // -------------------------------------------------------------------------
@@ -167,7 +167,7 @@
   // 1回のプレイを、始めから結果まで。必ず Dopa.engine.apply を通す。
   // ended は終わり方（runEnded の reason。置き直しの上限で打ち切ったら 'unfinished'）。
   // log は面ごとの記録：{ stage, setups（置き直した数）, stuck（手数がなくなって止まった回数）,
-  // left（消し切ったあとの持ち手数。消し切れなければ null）, streak（消し切ったときの、その面の最高のれんぞく） }
+  // left（残った手数）, grade（評価）, combo（連発）, score（面のスコア） }。うしろの4つは、消し切れなかった面では null
   function playOne({ seed, mode, player }) {
     const { engine } = Dopa;
     const rng = rngOf(seed);
@@ -177,7 +177,7 @@
     let unfinished = false;
     const enter = () => {
       seen = new Set();
-      log.push({ stage: state.stage, setups: 0, stuck: 0, left: null, streak: null });
+      log.push({ stage: state.stage, setups: 0, stuck: 0, left: null, grade: null, combo: null, score: null });
     };
     const act = (action) => {
       const { state: after, events } = engine.apply(state, action);
@@ -185,7 +185,7 @@
       const now = log[log.length - 1];
       for (const e of events) {
         if (e.type === 'stuck') now.stuck += 1;
-        if (e.type === 'stageCleared') Object.assign(now, { left: state.movesLeft, streak: e.stageStreak });
+        if (e.type === 'stageRated') Object.assign(now, { left: e.movesLeft, grade: e.grade, combo: e.combo, score: e.score });
       }
       return events;
     };
@@ -225,6 +225,8 @@
       movesUsed: result.movesUsed,
       movesLeft: moves.left,
       bestStreak: result.bestStreak,
+      score: result.score,
+      shards: result.shards,
       ended: unfinished ? 'unfinished' : result.reason,
       log,
     };
@@ -235,19 +237,22 @@
     return Array.from({ length: n }, (_, i) => playOne({ seed: seedFrom + i, mode, player }));
   }
 
-  // まとめ。bandShares は、ドパリールの3段階がそれぞれ何割出たか（消し切った面の全部で数える）
+  // まとめ。gradeShares は、評価がそれぞれ何割出たか（消し切った面の全部で数える）
   function stats(rows) {
-    const { average, bandOf } = Dopa.util;
-    const { bands } = Dopa.config.dopaReel;
-    const reels = rows.flatMap((r) => r.log.filter((s) => s.streak !== null).map((s) => bandOf(bands, s.streak)));
+    const { average } = Dopa.util;
+    const grades = rows.flatMap((r) => r.log.map((s) => s.grade)).filter(Boolean);
+    const gradeShares = {};
+    for (const { key } of Dopa.config.rating.grades) gradeShares[key] = average(grades.map((grade) => (grade === key ? 1 : 0)));
     return {
       n: rows.length,
       clearRate: average(rows.map((r) => (r.cleared ? 1 : 0))),
       bestStreakMean: average(rows.map((r) => r.bestStreak)),
       movesMean: average(rows.map((r) => r.movesUsed)),
       stageMean: average(rows.map((r) => r.stage)),
+      scoreMean: average(rows.map((r) => r.score)),
+      shardsMean: average(rows.map((r) => r.shards)),
       unfinished: rows.filter((r) => r.ended === 'unfinished').length,
-      bandShares: bands.map((_, i) => average(reels.map((band) => (band === i ? 1 : 0)))),
+      gradeShares,
     };
   }
 

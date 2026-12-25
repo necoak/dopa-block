@@ -18,7 +18,10 @@
   const has = (object, key) => Object.prototype.hasOwnProperty.call(object, key);
 
   function empty() {
-    return { format: FORMAT, progress: { shards: 0, records: { clears: 0, bestStage: 0, bestStreak: 0 } }, sound: true, startItems: [], run: null };
+    const bestScore = {};
+    for (const mode of Object.keys(Dopa.config.runs)) bestScore[mode] = 0;
+    const records = { clears: 0, bestStage: 0, bestStreak: 0, bestScore };
+    return { format: FORMAT, progress: { shards: 0, records }, sound: true, startItems: [], run: null };
   }
 
   function serialize({ progress, sound, startItems, run }) {
@@ -65,27 +68,42 @@
     });
   }
 
-  // 局面と、盤・手数・リール・終わり方が合っているか
-  function isPhaseRight({ phase, board, movesLeft, reel, reason }) {
+  // 消し切った面の評価とスコア。面の順で、いまの面までのもの
+  function isRated(rated, stage) {
+    const { grades } = Dopa.config.rating;
+    let before = 0;
+    return (
+      Array.isArray(rated) &&
+      rated.every((r) => {
+        const ok = isObject(r) && isCount(r.stage) && r.stage > before && r.stage <= stage && isCount(r.score) && grades.some((g) => g.key === r.grade);
+        if (ok) before = r.stage;
+        return ok;
+      })
+    );
+  }
+
+  // 局面と、盤・手数・評価・終わり方が合っているか
+  function isPhaseRight({ phase, stage, board, movesLeft, rated, gift, reason }) {
     const left = board.blocks.length;
-    if (phase === 'play') return left > 0 && movesLeft !== 0;
-    if (phase === 'stuck') return left > 0 && movesLeft === 0;
-    if (phase === 'clear') return left === 0 && isObject(reel) && Dopa.config.dopaReel.symbols.some((s) => s.key === reel.symbol);
-    return phase === 'result' && typeof reason === 'string';
+    const done = rated.some((r) => r.stage === stage);
+    if (phase === 'clear') return left === 0 && done && (gift === null || Dopa.config.items.some((item) => item.key === gift));
+    if (phase === 'result') return typeof reason === 'string' && done === (reason === 'allClear');
+    if (left === 0 || done) return false;
+    return phase === 'play' ? movesLeft !== 0 : phase === 'stuck' && movesLeft === 0;
   }
 
   // 続けて遊べる回か
   function isRun(run) {
     if (!isObject(run) || typeof run.mode !== 'string' || !has(Dopa.config.runs, run.mode)) return false;
     const like = Dopa.engine.create({ seed: 1, mode: run.mode });
-    const same = ['seed', 'rng', 'phase', 'stage', 'stages', 'items', 'movesUsed', 'movesLeft', 'streak', 'shards'];
+    const kept = ['movesUsed', 'movesLeft', 'streak', 'combo', 'points', 'shards'];
+    const same = ['seed', 'rng', 'phase', 'stage', 'stages', 'items', 'usedItem', 'saved', ...kept];
     if (run.v !== like.v || !same.every((key) => isLike(run[key], like[key]))) return false;
     if (run.stages !== like.stages || run.stage < 1 || run.stage > run.stages) return false;
     if (!Array.isArray(run.boards) || run.boards.length !== run.stages || !run.boards.every((plan) => isPlan(plan, run.mode))) return false;
     const plan = run.boards[run.stage - 1];
     const first = Dopa.board.fromData(Dopa.boards[run.mode].find((data) => data.id === plan.id), plan);
-    if (!isBoardFrom(run.board, first) || !isPhaseRight(run)) return false;
-    const kept = ['movesUsed', 'movesLeft', 'streak', 'shards'];
+    if (!isBoardFrom(run.board, first) || !isRated(run.rated, run.stage) || !isPhaseRight(run)) return false;
     return (
       Array.isArray(run.history) &&
       run.history.length <= Dopa.config.rules.undoDepth &&
@@ -110,6 +128,15 @@
     return Array.isArray(list) && list.length <= rules.maxItems && list.every((key) => items.some((item) => item.key === key));
   }
 
+  // 記録を to に写す。読めないものは、始めの0のまま（bestScore は、中のモードごとに見る）
+  function readCounts(to, from) {
+    if (!isObject(from)) return;
+    for (const key of Object.keys(to)) {
+      if (isObject(to[key])) readCounts(to[key], from[key]);
+      else if (isCount(from[key])) to[key] = from[key];
+    }
+  }
+
   // { data, broken }。まだ保存がない（null）なら、broken にしない
   function parse(text) {
     const data = empty();
@@ -118,9 +145,7 @@
     if (!isObject(saved) || saved.format !== FORMAT || !isObject(saved.progress) || !isCount(saved.progress.shards)) return { data, broken: true };
     const { shards, records } = saved.progress;
     data.progress.shards = shards;
-    for (const key of Object.keys(data.progress.records)) {
-      if (isObject(records) && isCount(records[key])) data.progress.records[key] = records[key];
-    }
+    readCounts(data.progress.records, records);
     if (typeof saved.sound === 'boolean') data.sound = saved.sound;
     if (isStartItems(saved.startItems)) data.startItems = saved.startItems;
     if (isRun(saved.run)) data.run = saved.run;

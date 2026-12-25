@@ -9,8 +9,9 @@ const { freeze, plain, randomAction } = require('../helpers/boards.js');
 const Dopa = loadEngine();
 const S = Dopa.save;
 const E = Dopa.engine;
-const EMPTY = { format: 1, progress: { shards: 0, records: { clears: 0, bestStage: 0, bestStreak: 0 } }, sound: true, startItems: [], run: null };
-const PROGRESS = { shards: 1234, records: { clears: 3, bestStage: 8, bestStreak: 31 } };
+const NONE = { normal: 0, dopa: 0 };
+const EMPTY = { format: 1, progress: { shards: 0, records: { clears: 0, bestStage: 0, bestStreak: 0, bestScore: NONE } }, sound: true, startItems: [], run: null };
+const PROGRESS = { shards: 1234, records: { clears: 3, bestStage: 8, bestStreak: 31, bestScore: { normal: 23456, dopa: 5678 } } };
 const dataOf = (run) => ({ format: 1, progress: PROGRESS, sound: false, startItems: ['bomb'], run });
 const parsed = (text) => plain(S.parse(text));
 // 保存して読む
@@ -31,9 +32,22 @@ function journey(seed, mode, count, from) {
   return { states, actions };
 }
 
+test('「さいこー！」の clear で保存して読み直しても、評価・スコア・もらったアイテムが同じで、次の面へ進める', async () => {
+  const { findSetups, findFrontSetups } = await import('../../tools/boards.mjs');
+  let state = E.create({ seed: 5, from: { boards: ['n004', 'n005', 'n006'], stage: 3 } });
+  const { board } = E.view(state);
+  for (const { id, to } of findFrontSetups(Dopa, board, findSetups(Dopa, board, { max: 5 }).setups).moves) state = E.apply(state, { type: 'move', id, to }).state;
+  const v = plain(E.view(state));
+  assert.deepEqual([v.phase, v.clear.grade], ['clear', 'best']);
+  assert.ok(['hammer', 'bomb', 'rocket'].includes(v.clear.item));
+  assert.deepEqual(plain(E.view(reload(state))), v);
+  assert.deepEqual(plain(E.apply(reload(state), { type: 'next' })), plain(E.apply(state, { type: 'next' })));
+});
+
 test('empty：形は docs/api.md 8節。呼ぶたびに別のもの', () => {
   assert.deepEqual(plain(S.empty()), EMPTY);
   S.empty().progress.records.clears = 9;
+  S.empty().progress.records.bestScore.dopa = 9;
   assert.deepEqual(plain(S.empty()), EMPTY);
 });
 
@@ -42,7 +56,7 @@ test('行って戻って同じ：どの局面（play・stuck・clear・result）
   const seen = new Set();
   for (const mode of ['normal', 'dopa']) {
     for (let seed = 1; seed <= 6; seed += 1) {
-      for (const state of journey(seed, mode, 400, mode === 'normal' ? { movesLeft: 12 + seed } : {}).states) {
+      for (const state of journey(seed, mode, 400, mode === 'normal' ? { movesLeft: 6 + seed } : {}).states) {
         seen.add(mode + ' ' + state.phase);
         assert.deepEqual(parsed(S.serialize(freeze(dataOf(state)))), { data: plain(dataOf(state)), broken: false });
       }
@@ -53,21 +67,22 @@ test('行って戻って同じ：どの局面（play・stuck・clear・result）
   for (const at of ['normal play', 'normal stuck', 'normal result', 'dopa play', 'dopa clear', 'dopa result']) assert.ok(seen.has(at), at + ' を1度も見ていない');
 });
 
-test('途中の回から続けた結果が、続けて遊んだ結果と同じ（1手ごとに保存して読み直す。リールも引き直されない）', () => {
-  let reels = 0;
+test('途中の回から続けた結果が、続けて遊んだ結果と同じ（1手ごとに保存して読み直す。評価・スコア・もらったアイテムも同じ）', () => {
+  let rates = 0;
   for (const mode of ['normal', 'dopa']) {
     for (let seed = 11; seed <= 14; seed += 1) {
       const { states, actions } = journey(seed, mode, 250);
       let now = states[0];
       actions.forEach((action, i) => {
         const r = E.apply(reload(now), action);
-        reels += Array.from(r.events).filter((e) => e.type === 'reelSpun').length;
+        rates += Array.from(r.events).filter((e) => e.type === 'stageRated').length;
         now = r.state;
         assert.deepEqual(plain(now), plain(states[i + 1]), `${mode} ${seed} の ${i + 1}手め`);
+        assert.deepEqual(plain(E.view(reload(now))), plain(E.view(now)));
       });
     }
   }
-  assert.ok(reels > 5, 'リールをまたいでいない');
+  assert.ok(rates > 5, '面の終わりをまたいでいない');
 });
 
 test('読めない保存は、例外を投げずに empty と broken: true。まだ保存がなければ（null）broken にしない', () => {
@@ -84,10 +99,14 @@ test('読めない保存は、例外を投げずに empty と broken: true。ま
   for (const text of [null, undefined]) assert.deepEqual(parsed(text), { data: EMPTY, broken: false });
 });
 
-test('記録や音だけが読めないときは、そこだけ始めの値にして、かけらは残す', () => {
+test('記録や音だけが読めないときは、そこだけ始めの値にして、かけらは残す。bestScore のない前の形も読める', () => {
   const r = parsed(JSON.stringify({ format: 1, progress: { shards: 77, records: { clears: -1, bestStage: 4 } }, sound: 'x' }));
-  assert.deepEqual(r, { data: { ...EMPTY, progress: { shards: 77, records: { clears: 0, bestStage: 4, bestStreak: 0 } } }, broken: false });
+  assert.deepEqual(r, { data: { ...EMPTY, progress: { shards: 77, records: { clears: 0, bestStage: 4, bestStreak: 0, bestScore: NONE } } }, broken: false });
   assert.equal(parsed(JSON.stringify({ format: 1, progress: { shards: 77 } })).data.progress.shards, 77);
+  const scores = (bestScore) => parsed(JSON.stringify({ ...dataOf(null), progress: { ...PROGRESS, records: { ...PROGRESS.records, bestScore } } })).data.progress;
+  for (const [saved, want] of [[undefined, NONE], [null, NONE], [7, NONE], [{ normal: 5 }, { normal: 5, dopa: 0 }], [{ normal: 'x', dopa: 6 }, { normal: 0, dopa: 6 }]]) {
+    assert.deepEqual(scores(saved), { shards: PROGRESS.shards, records: { ...PROGRESS.records, bestScore: want } }, JSON.stringify(saved));
+  }
 });
 
 test('startItems：知っているアイテムの key が3つまでなら、そのまま残る。読めないとき・ないとき（前の形）は [] で、ほかは残す', () => {
@@ -137,9 +156,17 @@ test('途中の回だけが読めない・版が違うときは、回だけを n
     '手数が負': { ...run, movesLeft: -1 }, '手数がない': { ...run, movesLeft: null }, '手数0なのに play': { ...run, movesLeft: 0 },
     'アイテムがない': { ...run, items: {} }, 'れんぞくが文字': { ...run, streak: { ...run.streak, now: '3' } },
     '控えがおかしい': { ...run, history: [{}] }, '控えがない': { ...run, history: undefined },
-    'リールのない clear': { ...run, phase: 'clear', reel: null, board: { ...run.board, blocks: [] } },
+    '連発がない': { ...run, combo: undefined }, '点が文字': { ...run, points: '10' }, '印がない': { ...run, usedItem: null },
+    '評価の並びがない': { ...run, rated: null }, '知らない評価': { ...run, rated: [{ stage: 1, grade: 'super', score: 1 }] },
+    '評価のない clear': { ...run, phase: 'clear', rated: [], board: { ...run.board, blocks: [] } },
+    '知らないアイテムの clear': { ...run, phase: 'clear', rated: [{ stage: run.stage, grade: 'best', score: 1 }], gift: 'sword', board: { ...run.board, blocks: [] } },
   };
   assert.deepEqual(plain(reload(run)), run, 'もとの回は読める');
+  // 消し切った面の並びは、面の順（面3の途中で、1・2なら読める）
+  const third = plain(E.create({ from: { stage: 3 } }));
+  const rated = (...stages) => ({ ...third, rated: stages.map((stage) => ({ stage, grade: 'good', score: 1 })) });
+  assert.deepEqual(plain(reload(rated(1, 2))), rated(1, 2));
+  for (const stages of [[1, 1], [2, 1], [1, 3], [1, 4], [0, 1]]) bad['面の並び ' + stages] = rated(...stages);
   for (const [name, value] of Object.entries(bad)) assert.deepEqual(parsed(JSON.stringify(dataOf(value))), { data: dataOf(null), broken: false }, name);
 });
 
@@ -158,7 +185,7 @@ function breakOne(rng, value) {
 
 test('途中の回をでたらめに壊しても、読むときも、読めたものを続けて遊ぶときも、例外が出ない（600回）', () => {
   const rng = Dopa.rng.create('break');
-  const pool = ['normal', 'dopa'].flatMap((mode) => [1, 2, 3].flatMap((seed) => journey(seed, mode, 120, mode === 'normal' ? { movesLeft: 40 } : {}).states));
+  const pool = ['normal', 'dopa'].flatMap((mode) => [1, 2, 3].flatMap((seed) => journey(seed, mode, 120, mode === 'normal' ? { movesLeft: 20 } : {}).states));
   let kept = 0;
   for (let i = 0; i < 600; i += 1) {
     const run = plain(rng.pick(pool));

@@ -5,13 +5,13 @@
 //   node tools/sim.mjs --quick         少ない回数で素早く見る（20秒以内。数字は粗い）
 //   node tools/sim.mjs --n 8000        目先の1手だけの自動プレイの回数（ほかの回数は、これに比例する）
 //   node tools/sim.mjs --only I1,I3    見たい不変条件だけ出す（測るのは全部）
-//   node tools/sim.mjs --rate 1.15     持ち手数の倍率を仮に変えて測る（config は変えない。調整の下調べ用）
+//   node tools/sim.mjs --rate 1.15     面の手数の倍率を仮に変えて測る（config は変えない。調整の下調べ用）
 //   node tools/sim.mjs --workers 2     並べて回す数（省くと CPU の数）
 //
 // 終了コード: 0 全部合格 / 1 1つでも不合格 / 2 道具の失敗
 // 最後の行は「結果: 合格数/全体 合格」（tools/gate.mjs が読む）。
 //
-// I1・I2 は tools/boards.mjs の関数、I2 の通しと I3〜I5 は Dopa.sim（docs/api.md 9.5節）。
+// I1・I2 は tools/boards.mjs の関数、I2 の通しと I3〜I6 は Dopa.sim（docs/api.md 9.5節）。
 // シードは1から順に使うので、同じ回数なら、並べる数がちがっても同じ数字になる。
 //
 // 不変条件の正は docs/game-design.md の「バランス設計」の節。ここに目標を独自に足さない。
@@ -121,6 +121,7 @@ function judge(Dopa, m) {
   // 下ごしらえの数の合計（同じ盤・同じ回数どうしで比べる）
   const [short, long] = ['ahead', 'greedy'].map((player) => m.boards.reduce((sum, row) => sum + row[player].setups, 0));
   const fewer = 1 - short / long;
+  const high = ({ gradeShares: g }) => g.best + g.great; // 「すごーい！」以上
   return [
     {
       id: 'I1',
@@ -138,7 +139,7 @@ function judge(Dopa, m) {
     },
     {
       id: 'I3',
-      label: '通常で8面を消し切る割合（アイテムは始めのハンマーだけ）',
+      label: '通常で8面を消し切る割合（アイテムは始めのハンマーだけ。手数は面ごと）',
       target: '目先の1手だけで選ぶ自動プレイで40〜60%、2手先まで読む自動プレイで90%以上',
       ok: greedy.clearRate >= 0.4 && greedy.clearRate <= 0.6 && ahead.clearRate >= 0.9,
       actual: '目先 ' + percent(greedy.clearRate) + '（' + greedy.n + '回）、2手先 ' + percent(ahead.clearRate) + '（' + ahead.n + '回）',
@@ -157,6 +158,15 @@ function judge(Dopa, m) {
       ok: fewer >= 0.3,
       actual: percent(fewer) + ' 少ない（盤1つの平均 ' + (short / m.boards.length).toFixed(2) + '手と ' + (long / m.boards.length).toFixed(2) + '手）',
     },
+    {
+      id: 'I6',
+      label: '通常の面の評価が分かれる（消し切った面のうちの割合）',
+      target: '「すごーい！」以上が2手先まで読む自動プレイで50%以上、目先の1手だけで選ぶ自動プレイで35%以下。どちらかで「ギリギリ！」が5%以上',
+      ok: high(ahead) >= 0.5 && high(greedy) <= 0.35 && Math.max(ahead.gradeShares.close, greedy.gradeShares.close) >= 0.05,
+      actual:
+        '「すごーい！」以上 2手先 ' + percent(high(ahead)) + '、目先 ' + percent(high(greedy)) +
+        '。「ギリギリ！」 2手先 ' + percent(ahead.gradeShares.close) + '、目先 ' + percent(greedy.gradeShares.close),
+    },
   ];
 }
 
@@ -166,26 +176,30 @@ function judge(Dopa, m) {
 function stageRows(Dopa, rows) {
   return Dopa.config.runs.normal.stages.map(({ setups }, i) => {
     const seen = rows.map((r) => r.log[i]).filter(Boolean);
-    const done = seen.filter((s) => s.streak !== null);
+    const done = seen.filter((s) => s.grade !== null);
     return [
       i + 1 + '面',
       setups[0] === setups[1] ? setups[0] : setups.join('〜'),
       Dopa.util.average(done.map((s) => s.setups)).toFixed(1),
       percent(Dopa.util.average(seen.map((s) => (s.stuck ? 1 : 0)))),
       percent(1 - done.length / (seen.length || 1)),
+      Dopa.util.average(done.map((s) => s.left)).toFixed(1),
     ];
   });
 }
 
-const POINTS = [0, 0.1, 0.25, 0.5, 0.75, 0.9, 1];
-function leftRow(name, rows) {
-  const left = rows.filter((r) => r.cleared).map((r) => r.movesLeft).sort((a, b) => a - b);
-  return [name, ...POINTS.map((p) => (left.length ? left[Math.floor(p * (left.length - 1))] : '—'))];
-}
-
-function bandNames(Dopa) {
-  const { bands } = Dopa.config.dopaReel;
-  return bands.map(({ minStreak }, i) => (bands[i + 1] ? minStreak + '〜' + (bands[i + 1].minStreak - 1) + '個' : minStreak + '個以上'));
+// 評価の割合・スコア・かけら。模型6つがそろうまでの回数は、要るかけらの合計 ÷ 1回の平均
+function rewardRow(Dopa, name, rows) {
+  const { gradeShares, scoreMean, shardsMean, unfinished } = Dopa.sim.stats(rows);
+  const need = Dopa.config.models.reduce((sum, model) => sum + model.need, 0);
+  return [
+    name,
+    ...Object.values(gradeShares).map(percent),
+    Math.round(scoreMean),
+    Math.round(shardsMean),
+    (need / shardsMean).toFixed(1) + '回',
+    unfinished + '/' + rows.length,
+  ];
 }
 
 // ---------------------------------------------------------------------------
@@ -216,19 +230,17 @@ async function main() {
   const results = judge(Dopa, m);
 
   console.log('ドパブロック バランス検証\n');
-  if (opts.rate !== null) console.log('注意: 持ち手数の倍率を ' + opts.rate + ' に変えて測った（config は ' + Dopa.config.runs.normal.movesRate + '）。\n');
+  if (opts.rate !== null) console.log('注意: 面の手数の倍率を ' + opts.rate + ' に変えて測った（config は ' + Dopa.config.runs.normal.movesRate + '）。\n');
 
   const PLAYERS = [['目先の1手だけ', m.greedy], ['2手先まで読む', m.ahead]];
   for (const [name, rows] of PLAYERS) {
     console.log('通常の面ごと（' + name + '、' + rows.length + '回）');
-    console.log(table(stageRows(Dopa, rows), ['面', '下ごしらえの最少', '置き直した数の平均', '手数がなくなった', 'その面で終わった']) + '\n');
+    console.log(table(stageRows(Dopa, rows), ['面', '下ごしらえの最少', '置き直した数の平均', '手数がなくなった', 'その面で終わった', '残った手数の平均']) + '\n');
   }
-  console.log('8面を消し切った回の、手数の余り');
-  console.log(table(PLAYERS.map(([name, rows]) => leftRow(name, rows)), ['自動プレイ', '最少', '下から1割', '1/4', 'まん中', '3/4', '9割', '最多']) + '\n');
-  const { stats } = Dopa.sim;
-  console.log('ドパリールの段（その面のれんぞくの最高）の割合と、置き直しの上限で打ち切った回');
-  const reels = [...PLAYERS, ['ドパモード（でたらめのタップ）', m.dopa]].map(([name, rows]) => [name, ...stats(rows).bandShares.map(percent), stats(rows).unfinished + '/' + rows.length]);
-  console.log(table(reels, ['自動プレイ', ...bandNames(Dopa), '打ち切り']) + '\n');
+  console.log('評価の割合（消し切った面のうち）と、1回の平均、置き直しの上限で打ち切った回');
+  const rewards = [...PLAYERS, ['ドパモード（でたらめのタップ）', m.dopa]].map(([name, rows]) => rewardRow(Dopa, name, rows));
+  const grades = Dopa.config.rating.grades.map((g) => g.label);
+  console.log(table(rewards, ['自動プレイ', ...grades, 'スコア', 'かけら', '模型6つまで', '打ち切り']) + '\n');
 
   for (const { data, problems } of m.checks) if (problems.length) console.log('条件に合わない盤 ' + data.id + '：' + problems.join('、'));
   const shown = opts.only ? results.filter((r) => opts.only.includes(r.id)) : results;

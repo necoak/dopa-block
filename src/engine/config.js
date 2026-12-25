@@ -79,11 +79,10 @@
   // 進行の規則（企画書6節「持ち手数」、7節「アイテム」）
   // =========================================================================
   const rules = {
-    bigEvery: 5, // れんぞくがこの倍数になるたびに、大きく祝い、持ち手数が戻る（企画書3節「れんぞく」）
-    refund: 1, // そのときに戻る持ち手数
+    bigEvery: 5, // れんぞくがこの倍数になるたびに、大きく祝う（企画書3節「れんぞく」）
     undoDepth: 1, // 続けて取り消せる手の数
     maxItems: 3, // 通常で持てるアイテムの数（全部の種類を合わせて）
-    minStageMoves: 3, // 次の面に入るときの持ち手数の下限。少なければこの数にする（D-012(1)）
+    lowMoves: 3, // 残りの手数がこの数以下なら、画面が「少ない」印を付ける（docs/api.md 2節）
   };
 
   // =========================================================================
@@ -103,7 +102,7 @@
         { w: 6, h: 7, colors: 4, setups: [4, 4] }, // 7 難しい
         { w: 6, h: 8, colors: 4, setups: [4, 5] }, // 8 山場
       ],
-      movesRate: 1.1, // 始めの持ち手数 ＝ 8面の最短手数の合計 × これ（切り上げ）。I3 で測って 1.2 から下げた（D-034）
+      movesRate: 1.55, // 面の始めの手数 ＝ その盤の最短手数 × これ（切り上げ。企画書6節「持ち手数」。D-039・D-042）
       startItems: ['hammer'], // 始めに持つアイテム（企画書7節）
     },
     dopa: {
@@ -126,25 +125,26 @@
   };
 
   // =========================================================================
-  // ドパリール（企画書5節の表）
+  // 面の評価とスコア（企画書5節「評価」の表と「スコア」。区切りと倍率は D-042）
   // =========================================================================
-  const dopaReel = {
-    // その面のれんぞくの最高の3段階。minStreak 以上で、いちばんあとのものを使う（区切りは仮。D-034）
-    bands: [
-      { minStreak: 0 }, // 9個以下
-      { minStreak: 10 }, // 10〜19個
-      { minStreak: 20 }, // 20個以上
+  // 上から見て、はじめに当てはまるもの。multiplier はかけらの倍率。normal・dopa はモードごとの条件：
+  //   { min } 割合の下限（%。通常は連発の割合と手数の割合の平均、ドパモードは連発の割合だけ）
+  //   { maxLeft, orStuck } 残りの手数がこれ以下か、手数が0で止まってからアイテムで助かった
+  //   {} いつでも ／ null このモードでは出ない。noItem は「その面でアイテムを使っていない」
+  const rating = {
+    grades: [
+      { key: 'best', label: 'さいこー！', multiplier: 4, normal: { min: 100, noItem: true }, dopa: { min: 100 } },
+      { key: 'great', label: 'すごーい！', multiplier: 3, normal: { min: 80 }, dopa: { min: 60 } },
+      { key: 'close', label: 'ギリギリ！', multiplier: 2, normal: { maxLeft: 1, orStuck: true }, dopa: null },
+      { key: 'good', label: 'いいね！', multiplier: 2, normal: { min: 50 }, dopa: { min: 30 } },
+      { key: 'plain', label: 'クリア！', multiplier: 1, normal: {}, dopa: {} },
     ],
-    // percent は bands と同じ並びの確率（%。整数で書き、段ごとの合計は100）
-    symbols: [
-      { key: 'x1', label: '×1', multiplier: 1, percent: [50, 35, 15] },
-      { key: 'x2', label: '×2', multiplier: 2, percent: [30, 33, 35] },
-      { key: 'x3', label: '×3', multiplier: 3, percent: [10, 15, 23] },
-      { key: 'x5', label: '×5', multiplier: 5, percent: [3, 6, 12] },
-      { key: 'x10', label: '×10', multiplier: 10, percent: [1, 2, 5] }, // ドパ級
-      { key: 'item', label: 'アイテム', multiplier: 1, percent: [6, 9, 10] }, // アイテム1つ。種類はどれも同じ確率
-    ],
-    itemFallback: 'x3', // 通常で maxItems 個持っているときと、ドパモードでは、アイテムの目をこれに置き換える
+    itemFor: 'best', // 通常でこの評価なら、アイテムを1つもらえる（種類はどれも同じ確率）
+  };
+
+  const score = {
+    perOut: 10, // 連発の点：1個出すごとに、これ × その面の中で続けて出した数
+    perMove: 200, // 手数の点：残った手数1つにつき（通常だけ）
   };
 
   // =========================================================================
@@ -171,7 +171,8 @@
     rules,
     runs,
     hint,
-    dopaReel,
+    rating,
+    score,
     models,
   };
 })(typeof globalThis !== 'undefined' ? globalThis : this);

@@ -108,10 +108,9 @@ const items = [
 
 const rules = {
 bigEvery: 5,
-refund: 1,
 undoDepth: 1,
 maxItems: 3,
-minStageMoves: 3,
+lowMoves: 3,
 };
 
 
@@ -131,7 +130,7 @@ stages: [
 { w: 6, h: 7, colors: 4, setups: [4, 4] },
 { w: 6, h: 8, colors: 4, setups: [4, 5] },
 ],
-movesRate: 1.1,
+movesRate: 1.55,
 startItems: ['hammer'],
 },
 dopa: {
@@ -156,23 +155,24 @@ idleMs: 6000,
 
 
 
-const dopaReel = {
 
-bands: [
-{ minStreak: 0 },
-{ minStreak: 10 },
-{ minStreak: 20 },
-],
 
-symbols: [
-{ key: 'x1', label: '×1', multiplier: 1, percent: [50, 35, 15] },
-{ key: 'x2', label: '×2', multiplier: 2, percent: [30, 33, 35] },
-{ key: 'x3', label: '×3', multiplier: 3, percent: [10, 15, 23] },
-{ key: 'x5', label: '×5', multiplier: 5, percent: [3, 6, 12] },
-{ key: 'x10', label: '×10', multiplier: 10, percent: [1, 2, 5] },
-{ key: 'item', label: 'アイテム', multiplier: 1, percent: [6, 9, 10] },
+
+
+const rating = {
+grades: [
+{ key: 'best', label: 'さいこー！', multiplier: 4, normal: { min: 100, noItem: true }, dopa: { min: 100 } },
+{ key: 'great', label: 'すごーい！', multiplier: 3, normal: { min: 80 }, dopa: { min: 60 } },
+{ key: 'close', label: 'ギリギリ！', multiplier: 2, normal: { maxLeft: 1, orStuck: true }, dopa: null },
+{ key: 'good', label: 'いいね！', multiplier: 2, normal: { min: 50 }, dopa: { min: 30 } },
+{ key: 'plain', label: 'クリア！', multiplier: 1, normal: {}, dopa: {} },
 ],
-itemFallback: 'x3',
+itemFor: 'best',
+};
+
+const score = {
+perOut: 10,
+perMove: 200,
 };
 
 
@@ -199,7 +199,8 @@ items,
 rules,
 runs,
 hint,
-dopaReel,
+rating,
+score,
 models,
 };
 })(typeof globalThis !== 'undefined' ? globalThis : this);
@@ -239,13 +240,6 @@ return sum / values.length;
 util.find = function (list, key) {
 for (const item of list) if (item.key === key) return item;
 return null;
-};
-
-
-util.bandOf = function (bands, streak) {
-let at = 0;
-for (let i = 0; i < bands.length; i += 1) if (streak >= bands[i].minStreak) at = i;
-return at;
 };
 
 util.keyed = function (list) {
@@ -1110,7 +1104,7 @@ dopa: DOPA.map((line) => unpack(line, false)),
 (function (global) {
 const Dopa = (global.Dopa = global.Dopa || {});
 
-const STATE_VERSION = 3;
+const STATE_VERSION = 4;
 
 const has = (object, key) => Object.prototype.hasOwnProperty.call(object, key);
 
@@ -1165,12 +1159,27 @@ return Dopa.board.fromData(dataOf(mode, id), { flip, colors });
 }
 
 
-function startMoves(mode, boards, given) {
+function stageMoves(mode, { id }) {
 const { movesRate } = Dopa.config.runs[mode];
 if (!movesRate) return null;
-if (Number.isInteger(given) && given >= 1) return given;
-const par = boards.reduce((sum, { id }) => sum + dataOf(mode, id).par, 0);
-return Math.ceil(Dopa.util.round(par * movesRate, 6));
+return Math.ceil(Dopa.util.round(dataOf(mode, id).par * movesRate, 6));
+}
+
+
+function enterStage(mode, boards, stage) {
+const plan = boards[stage - 1];
+return {
+phase: 'play',
+stage,
+board: boardOf(mode, plan),
+movesLeft: stageMoves(mode, plan),
+combo: { now: 0, best: 0, outs: 0 },
+points: 0,
+usedItem: false,
+saved: false,
+gift: null,
+history: [],
+};
 }
 
 
@@ -1202,25 +1211,25 @@ const stage = Dopa.util.clamp(Number.isInteger(from.stage) ? from.stage : 1, 1, 
 const number = Dopa.rng.toSeed(seed === undefined ? 1 : seed);
 const rng = Dopa.rng.create(number);
 const boards = drawBoards(rng, mode, from.boards);
-return {
+const state = Object.assign(
+{
 v: STATE_VERSION,
 seed: number,
 rng: rng.save(),
 mode,
-phase: 'play',
-stage,
 stages,
 boards,
-board: boardOf(mode, boards[stage - 1]),
 items: startItems(chosenItems(mode, chosen, progress), from.items),
 movesUsed: 0,
-movesLeft: startMoves(mode, boards, from.movesLeft),
-streak: { now: 0, best: 0, stage: 0 },
+streak: { now: 0, best: 0 },
 shards: { stage: 0, run: 0 },
-history: [],
-reel: null,
+rated: [],
 reason: null,
-};
+},
+enterStage(mode, boards, stage),
+);
+if (countsMoves(state) && Number.isInteger(from.movesLeft) && from.movesLeft >= 1) state.movesLeft = from.movesLeft;
+return state;
 }
 
 
@@ -1237,28 +1246,78 @@ events.push({ type: 'movesChanged', left: next.movesLeft, delta, reason });
 }
 
 
-function spinReel(next, events) {
-const { items, rules, dopaReel } = Dopa.config;
+function meets(rule, share, state) {
+if (!rule || (rule.noItem && state.usedItem)) return false;
+if (rule.min !== undefined) return share >= rule.min;
+if (rule.maxLeft !== undefined) return state.movesLeft <= rule.maxLeft || (Boolean(rule.orStuck) && state.saved);
+return true;
+}
+
+
+function rate(state) {
+const { rating, score } = Dopa.config;
+const { mode, stage, combo, movesLeft, points } = state;
+const counts = countsMoves(state);
+const plan = state.boards[stage - 1];
+const movesStart = stageMoves(mode, plan);
+const comboShare = combo.outs ? combo.best / combo.outs : 0;
+let movesShare = null;
+if (counts) {
+const spare = movesStart - dataOf(mode, plan.id).par;
+movesShare = spare > 0 ? Dopa.util.clamp(movesLeft / spare, 0, 1) : 1;
+}
+const share = Dopa.util.round((counts ? (comboShare + movesShare) / 2 : comboShare) * 100, 6);
+const { key, label, multiplier } = rating.grades.find((g) => meets(g[mode], share, state));
+const moves = counts ? movesLeft * score.perMove : 0;
+const shards = state.shards.stage;
+return {
+stage,
+bestStreak: state.streak.best,
+grade: key,
+label,
+combo: combo.best,
+outs: combo.outs,
+comboShare,
+movesLeft,
+movesStart,
+movesShare,
+points: { combo: points, moves },
+score: points + moves,
+item: state.gift,
+shards,
+multiplier,
+gained: shards * multiplier,
+};
+}
+
+
+function clearStage(next, events) {
+const { items, rules, rating } = Dopa.config;
+next.phase = 'clear';
+next.history = [];
+events.push({ type: 'stageCleared', stage: next.stage, bestStreak: next.streak.best, shards: next.shards.stage });
+const { grade, score, gained } = rate(next);
+if (countsMoves(next) && grade === rating.itemFor && totalItems(next) < rules.maxItems) {
 const rng = Dopa.rng.create(next.rng);
-const band = Dopa.util.bandOf(dopaReel.bands, next.streak.stage);
-let symbol = rng.weighted(dopaReel.symbols, (s) => s.percent[band]);
-let item = null;
-if (symbol.key === 'item') {
-if (isInfinite(next) || totalItems(next) >= rules.maxItems) symbol = Dopa.util.find(dopaReel.symbols, dopaReel.itemFallback);
-else item = rng.pick(items).key;
-}
-if (item) next.items = Object.assign({}, next.items, { [item]: next.items[item] + 1 });
-const shards = next.shards.stage * symbol.multiplier;
+next.gift = rng.pick(items).key;
 next.rng = rng.save();
-next.reel = { symbol: symbol.key, multiplier: symbol.multiplier, item, shards };
-next.shards = { stage: next.shards.stage, run: next.shards.run + shards };
-events.push(Object.assign({ type: 'reelSpun' }, next.reel));
+next.items = Object.assign({}, next.items, { [next.gift]: next.items[next.gift] + 1 });
+}
+next.rated = next.rated.concat({ stage: next.stage, grade, score });
+next.shards = { stage: next.shards.stage, run: next.shards.run + gained };
+events.push(Object.assign({ type: 'stageRated' }, rate(next)));
 }
 
 
-function withStreak(steps, n) {
+function runScore(state) {
+const sum = state.rated.reduce((total, { score }) => total + score, 0);
+return state.phase === 'result' && !isCleared(state) ? sum + state.points : sum;
+}
+
+
+function withCounts(steps, n, combo, points) {
 const big = n % Dopa.config.rules.bigEvery === 0;
-return Array.from(steps, (step) => (step.type === 'blockOut' ? Object.assign({}, step, { n, big }) : step));
+return Array.from(steps, (step) => (step.type === 'blockOut' ? Object.assign({}, step, { n, big, combo, points }) : step));
 }
 
 
@@ -1271,13 +1330,8 @@ return next;
 
 
 function settle(next, events) {
-if (!next.board.blocks.length) {
-next.phase = 'clear';
-next.history = [];
-const { best, stage } = next.streak;
-events.push({ type: 'stageCleared', stage: next.stage, bestStreak: best, stageStreak: stage, shards: next.shards.stage });
-spinReel(next, events);
-} else if (next.movesLeft === 0) {
+if (!next.board.blocks.length) clearStage(next, events);
+else if (next.movesLeft === 0) {
 next.phase = 'stuck';
 events.push({ type: 'stuck', items: usableItems(next) });
 }
@@ -1286,17 +1340,19 @@ return { state: next, events };
 
 
 function finish(state, result, changes) {
-const { rules } = Dopa.config;
-const { now, best, stage } = state.streak;
-const n = result.out ? now + 1 : 0;
-const events = withStreak(result.steps, n);
-if (!result.out && now >= 2) events.push({ type: 'streakBroken', count: now });
-const streak = { now: n, best: Math.max(best, n), stage: Math.max(stage, n) };
-const next = advance(state, result, Object.assign({ streak }, changes));
-if (countsMoves(state)) {
-changeMoves(next, events, -1, 'move');
-if (result.out && n % rules.bigEvery === 0) changeMoves(next, events, rules.refund, 'streak');
-}
+const { streak, combo } = state;
+const n = result.out ? streak.now + 1 : 0;
+const c = result.out ? combo.now + 1 : 0;
+const points = Dopa.config.score.perOut * c;
+const events = withCounts(result.steps, n, c, points);
+if (!result.out && streak.now >= 2) events.push({ type: 'streakBroken', count: streak.now });
+const counts = {
+streak: { now: n, best: Math.max(streak.best, n) },
+combo: { now: c, best: Math.max(combo.best, c), outs: combo.outs + (result.out ? 1 : 0) },
+points: state.points + points,
+};
+const next = advance(state, result, Object.assign(counts, changes));
+if (countsMoves(state)) changeMoves(next, events, -1, 'move');
 return settle(next, events);
 }
 
@@ -1305,8 +1361,8 @@ const result = Dopa.board.move(state.board, action.id, action.to);
 if (result.error) return reject(state, result.error);
 const changes = { movesUsed: state.movesUsed + 1 };
 if (countsMoves(state)) {
-const { board, movesUsed, movesLeft, streak, shards } = state;
-changes.history = state.history.concat({ board, movesUsed, movesLeft, streak, shards }).slice(-Dopa.config.rules.undoDepth);
+const { board, movesUsed, movesLeft, streak, combo, points, shards } = state;
+changes.history = state.history.concat({ board, movesUsed, movesLeft, streak, combo, points, shards }).slice(-Dopa.config.rules.undoDepth);
 }
 return finish(state, result, changes);
 }
@@ -1327,10 +1383,11 @@ const result = Dopa.board.useItem(state.board, item, { x, y, dir: action.dir });
 if (result.error) return reject(state, result.error);
 const items = Object.assign({}, state.items);
 if (!isInfinite(state)) items[item] -= 1;
-const next = advance(state, result, { items, phase: 'play', history: [] });
+const stuck = state.phase === 'stuck';
+const next = advance(state, result, { items, phase: 'play', history: [], usedItem: true, saved: state.saved || stuck });
 const used = { type: 'itemUsed', item, x, y, dir: kind.dirs ? action.dir : null, left: leftOf(next, item) };
 const events = [used].concat(Array.from(result.steps));
-if (state.phase === 'stuck') changeMoves(next, events, kind.stuckMoves, 'item');
+if (stuck) changeMoves(next, events, kind.stuckMoves, 'item');
 return settle(next, events);
 }
 
@@ -1339,15 +1396,14 @@ function doUndo(state) {
 if (!state.history.length) return reject(state, 'noUndo');
 const before = state.history[state.history.length - 1];
 const next = Object.assign({}, state, before, { phase: 'play', history: state.history.slice(0, -1) });
-const events = [{ type: 'undone' }];
 const delta = before.movesLeft - state.movesLeft;
-if (delta) events.push({ type: 'movesChanged', left: next.movesLeft, delta, reason: 'undo' });
-return { state: next, events };
+return { state: next, events: [{ type: 'undone' }, { type: 'movesChanged', left: next.movesLeft, delta, reason: 'undo' }] };
 }
 
 function endRun(state, reason, shards) {
-const next = Object.assign({}, state, { phase: 'result', reason, history: [], reel: null, shards });
-return { state: next, events: [{ type: 'runEnded', cleared: isCleared(next), stage: next.stage, shards: shards.run, reason }] };
+const next = Object.assign({}, state, { phase: 'result', reason, history: [], gift: null, shards });
+const event = { type: 'runEnded', cleared: isCleared(next), stage: next.stage, shards: shards.run, score: runScore(next), reason };
+return { state: next, events: [event] };
 }
 
 const isCleared = (state) => state.reason === 'allClear';
@@ -1358,21 +1414,30 @@ const { stage, run } = state.shards;
 return endRun(state, state.phase === 'stuck' ? 'noMoves' : 'giveUp', { stage, run: run + stage });
 }
 
+
+function startStage(state, stage, changes) {
+const next = Object.assign({}, state, enterStage(state.mode, state.boards, stage), changes);
+return { state: next, events: [{ type: 'stageStarted', stage, stages: state.stages, moves: next.movesLeft }] };
+}
+
+
 function doNext(state) {
 if (state.stage >= state.stages) return endRun(state, 'allClear', state.shards);
-const stage = state.stage + 1;
-const next = Object.assign({}, state, {
-phase: 'play',
-stage,
-board: boardOf(state.mode, state.boards[stage - 1]),
-streak: { now: state.streak.now, best: state.streak.best, stage: 0 },
-shards: { stage: 0, run: state.shards.run },
-reel: null,
+return startStage(state, state.stage + 1, { shards: { stage: 0, run: state.shards.run } });
+}
+
+
+
+function replay(state, stage) {
+const reached = Number.isInteger(stage) && stage >= 1 && stage <= state.stage;
+if (state.mode !== 'dopa' || state.phase !== 'result' || !reached) return reject(state, 'phase');
+return startStage(state, stage, {
+movesUsed: 0,
+streak: { now: 0, best: 0 },
+shards: { stage: 0, run: 0 },
+rated: state.rated.filter((r) => r.stage < stage),
+reason: null,
 });
-const events = [{ type: 'stageStarted', stage, stages: state.stages }];
-const lack = Dopa.config.rules.minStageMoves - state.movesLeft;
-if (countsMoves(state) && lack > 0) changeMoves(next, events, lack, 'refill');
-return { state: next, events };
 }
 
 const HANDLERS = { move: doMove, tap: doTap, item: doItem, undo: doUndo, giveUp: doGiveUp, next: doNext };
@@ -1415,10 +1480,11 @@ return out;
 
 function view(state) {
 const { version, runs, colors, items } = Dopa.config;
-const { mode, phase, stage, stages, board, streak, shards, reel } = state;
+const { mode, phase, stage, stages, board, streak, shards, rated } = state;
 const markOf = (color) => Dopa.util.find(colors, color).mark;
 const blocksLeft = board.blocks.length;
 const usable = usableItems(state);
+const done = rated.find((r) => r.stage === stage);
 return {
 phase,
 version,
@@ -1433,7 +1499,7 @@ exits: board.exits.map((e) => ({ color: e.color, mark: markOf(e.color), side: e.
 blocks: board.blocks.map((b) => ({ id: b.id, color: b.color, mark: markOf(b.color), x: b.x, y: b.y, w: b.w, h: b.h })),
 },
 blocksLeft,
-moves: { used: state.movesUsed, left: state.movesLeft },
+moves: { used: state.movesUsed, left: state.movesLeft, start: stageMoves(mode, state.boards[stage - 1]) },
 canUndo: canUndo(state),
 items: items.map((item) => ({
 key: item.key,
@@ -1443,12 +1509,11 @@ infinite: isInfinite(state),
 usable: usable.includes(item.key),
 addMoves: phase === 'stuck' ? item.stuckMoves : 0,
 })),
-streak: { now: streak.now, best: streak.best, stage: streak.stage },
+streak: { now: streak.now, best: streak.best },
+combo: Object.assign({}, state.combo),
+score: { stage: done ? done.score : state.points, run: runScore(state) },
 shards: { stage: shards.stage, run: shards.run },
-clear:
-phase === 'clear'
-? { stage, bestStreak: streak.best, stageStreak: streak.stage, shards: shards.stage, reel: Object.assign({}, reel) }
-: null,
+clear: phase === 'clear' ? rate(state) : null,
 result:
 phase === 'result'
 ? {
@@ -1460,18 +1525,21 @@ blocksLeft,
 bestStreak: streak.best,
 movesUsed: state.movesUsed,
 shards: shards.run,
+score: runScore(state),
+grades: rated.map((r) => r.grade),
 }
 : null,
 };
 }
 
-Dopa.engine = { create, apply, view, actions };
+Dopa.engine = { create, apply, view, actions, replay };
 })(typeof globalThis !== 'undefined' ? globalThis : this);
 //# sourceURL=src/engine/engine.js
 </script>
 <script>
 /* ---- src/engine/progress.js ---- */
 'use strict';
+
 
 
 
@@ -1493,30 +1561,40 @@ return { key, label, need, have, done: have === need };
 });
 }
 
+const copyRecords = (records) => Object.assign({}, records, { bestScore: Object.assign({}, records.bestScore) });
+
+
 
 
 function addRun(progress, state) {
 const { result, mode } = Dopa.engine.view(state);
-if (!result) return { progress, gained: 0, steps: [] };
+if (!result) return { progress, gained: 0, steps: [], beats: [] };
 const shards = progress.shards + result.shards;
-const records = Object.assign({}, progress.records);
+const records = copyRecords(progress.records);
+const beats = [];
+const keep = (box, key, value, name) => {
+if (value <= box[key]) return;
+if (box[key] > 0) beats.push(name);
+box[key] = value;
+};
 if (mode === 'normal') {
 if (result.cleared) records.clears += 1;
-records.bestStage = Math.max(records.bestStage, result.stage);
-records.bestStreak = Math.max(records.bestStreak, result.bestStreak);
+keep(records, 'bestStage', result.stage, 'bestStage');
+keep(records, 'bestStreak', result.bestStreak, 'bestStreak');
 }
+keep(records.bestScore, mode, result.score, 'bestScore');
 const before = modelsAt(progress.shards);
 const steps = modelsAt(shards)
 .map(({ key, need, have, done }, i) => ({ model: key, from: before[i].have, to: have, need, done }))
 .filter((s) => s.to > s.from);
-return { progress: { shards, records }, gained: result.shards, steps };
+return { progress: { shards, records }, gained: result.shards, steps, beats };
 }
 
 
 function view(progress) {
 const models = modelsAt(progress.shards);
 const now = models.find((m) => !m.done);
-return { shards: progress.shards, models, current: now ? now.key : null, records: Object.assign({}, progress.records) };
+return { shards: progress.shards, models, current: now ? now.key : null, records: copyRecords(progress.records) };
 }
 
 
@@ -1557,7 +1635,10 @@ const isCount = (value) => Number.isSafeInteger(value) && value >= 0;
 const has = (object, key) => Object.prototype.hasOwnProperty.call(object, key);
 
 function empty() {
-return { format: FORMAT, progress: { shards: 0, records: { clears: 0, bestStage: 0, bestStreak: 0 } }, sound: true, startItems: [], run: null };
+const bestScore = {};
+for (const mode of Object.keys(Dopa.config.runs)) bestScore[mode] = 0;
+const records = { clears: 0, bestStage: 0, bestStreak: 0, bestScore };
+return { format: FORMAT, progress: { shards: 0, records }, sound: true, startItems: [], run: null };
 }
 
 function serialize({ progress, sound, startItems, run }) {
@@ -1605,26 +1686,41 @@ return true;
 }
 
 
-function isPhaseRight({ phase, board, movesLeft, reel, reason }) {
+function isRated(rated, stage) {
+const { grades } = Dopa.config.rating;
+let before = 0;
+return (
+Array.isArray(rated) &&
+rated.every((r) => {
+const ok = isObject(r) && isCount(r.stage) && r.stage > before && r.stage <= stage && isCount(r.score) && grades.some((g) => g.key === r.grade);
+if (ok) before = r.stage;
+return ok;
+})
+);
+}
+
+
+function isPhaseRight({ phase, stage, board, movesLeft, rated, gift, reason }) {
 const left = board.blocks.length;
-if (phase === 'play') return left > 0 && movesLeft !== 0;
-if (phase === 'stuck') return left > 0 && movesLeft === 0;
-if (phase === 'clear') return left === 0 && isObject(reel) && Dopa.config.dopaReel.symbols.some((s) => s.key === reel.symbol);
-return phase === 'result' && typeof reason === 'string';
+const done = rated.some((r) => r.stage === stage);
+if (phase === 'clear') return left === 0 && done && (gift === null || Dopa.config.items.some((item) => item.key === gift));
+if (phase === 'result') return typeof reason === 'string' && done === (reason === 'allClear');
+if (left === 0 || done) return false;
+return phase === 'play' ? movesLeft !== 0 : phase === 'stuck' && movesLeft === 0;
 }
 
 
 function isRun(run) {
 if (!isObject(run) || typeof run.mode !== 'string' || !has(Dopa.config.runs, run.mode)) return false;
 const like = Dopa.engine.create({ seed: 1, mode: run.mode });
-const same = ['seed', 'rng', 'phase', 'stage', 'stages', 'items', 'movesUsed', 'movesLeft', 'streak', 'shards'];
+const kept = ['movesUsed', 'movesLeft', 'streak', 'combo', 'points', 'shards'];
+const same = ['seed', 'rng', 'phase', 'stage', 'stages', 'items', 'usedItem', 'saved', ...kept];
 if (run.v !== like.v || !same.every((key) => isLike(run[key], like[key]))) return false;
 if (run.stages !== like.stages || run.stage < 1 || run.stage > run.stages) return false;
 if (!Array.isArray(run.boards) || run.boards.length !== run.stages || !run.boards.every((plan) => isPlan(plan, run.mode))) return false;
 const plan = run.boards[run.stage - 1];
 const first = Dopa.board.fromData(Dopa.boards[run.mode].find((data) => data.id === plan.id), plan);
-if (!isBoardFrom(run.board, first) || !isPhaseRight(run)) return false;
-const kept = ['movesUsed', 'movesLeft', 'streak', 'shards'];
+if (!isBoardFrom(run.board, first) || !isRated(run.rated, run.stage) || !isPhaseRight(run)) return false;
 return (
 Array.isArray(run.history) &&
 run.history.length <= Dopa.config.rules.undoDepth &&
@@ -1650,6 +1746,15 @@ return Array.isArray(list) && list.length <= rules.maxItems && list.every((key) 
 }
 
 
+function readCounts(to, from) {
+if (!isObject(from)) return;
+for (const key of Object.keys(to)) {
+if (isObject(to[key])) readCounts(to[key], from[key]);
+else if (isCount(from[key])) to[key] = from[key];
+}
+}
+
+
 function parse(text) {
 const data = empty();
 if (text === null || text === undefined) return { data, broken: false };
@@ -1657,9 +1762,7 @@ const saved = read(text);
 if (!isObject(saved) || saved.format !== FORMAT || !isObject(saved.progress) || !isCount(saved.progress.shards)) return { data, broken: true };
 const { shards, records } = saved.progress;
 data.progress.shards = shards;
-for (const key of Object.keys(data.progress.records)) {
-if (isObject(records) && isCount(records[key])) data.progress.records[key] = records[key];
-}
+readCounts(data.progress.records, records);
 if (typeof saved.sound === 'boolean') data.sound = saved.sound;
 if (isStartItems(saved.startItems)) data.startItems = saved.startItems;
 if (isRun(saved.run)) data.run = saved.run;
@@ -1851,7 +1954,7 @@ let seen;
 let unfinished = false;
 const enter = () => {
 seen = new Set();
-log.push({ stage: state.stage, setups: 0, stuck: 0, left: null, streak: null });
+log.push({ stage: state.stage, setups: 0, stuck: 0, left: null, grade: null, combo: null, score: null });
 };
 const act = (action) => {
 const { state: after, events } = engine.apply(state, action);
@@ -1859,7 +1962,7 @@ state = after;
 const now = log[log.length - 1];
 for (const e of events) {
 if (e.type === 'stuck') now.stuck += 1;
-if (e.type === 'stageCleared') Object.assign(now, { left: state.movesLeft, streak: e.stageStreak });
+if (e.type === 'stageRated') Object.assign(now, { left: e.movesLeft, grade: e.grade, combo: e.combo, score: e.score });
 }
 return events;
 };
@@ -1899,6 +2002,8 @@ stage: result.stage,
 movesUsed: result.movesUsed,
 movesLeft: moves.left,
 bestStreak: result.bestStreak,
+score: result.score,
+shards: result.shards,
 ended: unfinished ? 'unfinished' : result.reason,
 log,
 };
@@ -1911,17 +2016,20 @@ return Array.from({ length: n }, (_, i) => playOne({ seed: seedFrom + i, mode, p
 
 
 function stats(rows) {
-const { average, bandOf } = Dopa.util;
-const { bands } = Dopa.config.dopaReel;
-const reels = rows.flatMap((r) => r.log.filter((s) => s.streak !== null).map((s) => bandOf(bands, s.streak)));
+const { average } = Dopa.util;
+const grades = rows.flatMap((r) => r.log.map((s) => s.grade)).filter(Boolean);
+const gradeShares = {};
+for (const { key } of Dopa.config.rating.grades) gradeShares[key] = average(grades.map((grade) => (grade === key ? 1 : 0)));
 return {
 n: rows.length,
 clearRate: average(rows.map((r) => (r.cleared ? 1 : 0))),
 bestStreakMean: average(rows.map((r) => r.bestStreak)),
 movesMean: average(rows.map((r) => r.movesUsed)),
 stageMean: average(rows.map((r) => r.stage)),
+scoreMean: average(rows.map((r) => r.score)),
+shardsMean: average(rows.map((r) => r.shards)),
 unfinished: rows.filter((r) => r.ended === 'unfinished').length,
-bandShares: bands.map((_, i) => average(reels.map((band) => (band === i ? 1 : 0)))),
+gradeShares,
 };
 }
 

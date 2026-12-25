@@ -1,6 +1,6 @@
 'use strict';
 // 自動プレイ Dopa.sim（docs/api.md 9.5節、docs/backlog.md T-205）と、tools/sim.mjs の引数のテスト。
-// 不変条件（I1〜I5）そのものは node tools/sim.mjs が測る。ここは、測る側が約束どおりに遊んでいるか。
+// 不変条件（I1〜I6）そのものは node tools/sim.mjs が測る。ここは、測る側が約束どおりに遊んでいるか。
 
 const test = require('node:test');
 const assert = require('node:assert/strict');
@@ -107,7 +107,7 @@ test('playOne：結果はエンジンの数のまま。アイテムは止まっ�
     const { row, list } = actionsOf({ seed, mode: 'normal', player: 'greedy' });
     const last = list[list.length - 1];
     const { result, moves } = plain(Dopa.engine.view(last.after));
-    assert.deepEqual([row.cleared, row.stage, row.movesUsed, row.movesLeft, row.bestStreak], [result.cleared, result.stage, result.movesUsed, moves.left, result.bestStreak]);
+    assert.deepEqual([row.cleared, row.stage, row.movesUsed, row.movesLeft, row.bestStreak, row.score, row.shards], [result.cleared, result.stage, result.movesUsed, moves.left, result.bestStreak, result.score, result.shards]);
     for (const { before, action, events } of list) {
       assert.ok(!events.some((e) => e.type === 'rejected'), JSON.stringify(action));
       assert.notEqual(action.type, 'undo');
@@ -127,8 +127,9 @@ test('playOne：結果はエンジンの数のまま。アイテムは止まっ�
     }
     assert.equal(row.log.length, row.stage);
     assert.equal(row.log.reduce((sum, s) => sum + s.setups, 0), list.filter((a) => a.action.type === 'move' && !a.events.some((e) => e.type === 'blockOut')).length);
-    const reels = list.flatMap((a) => a.events.filter((e) => e.type === 'stageCleared')).map((e) => e.stageStreak);
-    assert.deepEqual(row.log.map((s) => s.streak).filter((n) => n !== null), reels);
+    const rated = list.flatMap((a) => a.events.filter((e) => e.type === 'stageRated')).map((e) => [e.stage, e.movesLeft, e.grade, e.combo, e.score]);
+    assert.deepEqual(row.log.filter((s) => s.grade !== null).map((s) => [s.stage, s.left, s.grade, s.combo, s.score]), rated);
+    assert.equal(rated.length, row.cleared ? 8 : row.stage - 1);
   }
   assert.ok(items > 3 && ends > 3, `アイテム ${items}回、おわる ${ends}回`);
 });
@@ -144,9 +145,9 @@ test('many・stats：シードの順に n 回。分けて回しても同じ。�
   const rows = plain(S.many({ n: 12, mode: 'normal', player: 'greedy', seedFrom: 4 }));
   assert.deepEqual(rows.map((r) => r.seed), Array.from({ length: 12 }, (_, i) => i + 4));
   assert.deepEqual(rows, plain([...S.many({ n: 5, mode: 'normal', player: 'greedy', seedFrom: 4 }), ...S.many({ n: 7, mode: 'normal', player: 'greedy', seedFrom: 9 })]));
-  const row = (cleared, streaks, more) => ({ cleared, stage: streaks.length, movesUsed: 100, bestStreak: Math.max(...streaks), ended: 'allClear', log: streaks.map((streak) => ({ streak })), ...more });
-  const s = plain(S.stats([row(true, [9, 10, 19, 20]), row(false, [0, 30, null], { ended: 'unfinished', movesUsed: 50, stage: 3 })]));
-  assert.deepEqual(s, { n: 2, clearRate: 0.5, bestStreakMean: 25, movesMean: 75, stageMean: 3.5, unfinished: 1, bandShares: [2 / 6, 2 / 6, 2 / 6] });
+  const row = (cleared, grades, more) => ({ cleared, stage: grades.length, movesUsed: 100, bestStreak: 20, score: 900, shards: 300, ended: 'allClear', log: grades.map((grade) => ({ grade })), ...more });
+  const s = plain(S.stats([row(true, ['best', 'great', 'great', 'plain']), row(false, ['close', null], { ended: 'unfinished', movesUsed: 50, stage: 3, bestStreak: 30, score: 100, shards: 100 })]));
+  assert.deepEqual(s, { n: 2, clearRate: 0.5, bestStreakMean: 25, movesMean: 75, stageMean: 3.5, scoreMean: 500, shardsMean: 200, unfinished: 1, gradeShares: { best: 1 / 5, great: 2 / 5, close: 1 / 5, good: 0, plain: 1 / 5 } });
 });
 
 test('tools/sim.mjs：引数の間違いは終了コード2', () => {

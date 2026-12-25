@@ -3,12 +3,12 @@
 //
 // 値が、企画書（docs/game-design.md）の表と同じか。期待値は企画書の表から写したもので、
 // config からは読まない。企画書の表を変えたら、config とここの両方を合わせる
-// （持ち手数の倍率だけは、企画書の文から読む。ここは直さない。H-016）。
+// （手数の倍率と、評価の区切り・かけらの倍率は、企画書から読む。ここは直さない。H-016）。
 
 const test = require('node:test');
 const assert = require('node:assert/strict');
 const { loadConfig } = require('../helpers/engine.js');
-const { RATE } = require('../helpers/design.js');
+const { RATE, GRADES } = require('../helpers/design.js');
 
 const config = loadConfig();
 
@@ -53,8 +53,8 @@ test('企画書6節「言葉」：ドパモードで見せる名前は、ひら�
   }
 });
 
-test('企画書3・6・7節：れんぞくは5の倍数で祝い、手数が1戻る。取り消しは1手、アイテムは3つまで。次の面は3手から', () => {
-  assert.deepEqual(config.rules, { bigEvery: 5, refund: 1, undoDepth: 1, maxItems: 3, minStageMoves: 3 });
+test('企画書3・6・7節：れんぞくは5の倍数で祝う。取り消しは1手、アイテムは3つまで。残り3手から「少ない」', () => {
+  assert.deepEqual(config.rules, { bigEvery: 5, undoDepth: 1, maxItems: 3, lowMoves: 3 });
 });
 
 test('企画書6節「通常の8面」：盤の大きさ・色の数・下ごしらえの最少の数', () => {
@@ -73,7 +73,7 @@ test('企画書6節「通常の8面」：盤の大きさ・色の数・下ごし
   assert.equal(config.runs.normal.label, '通常');
 });
 
-test('企画書6節「持ち手数」・7節「アイテム」：最短手数の合計に掛ける倍率が企画書の式と同じ、始めはハンマー1つ', () => {
+test('企画書6節「持ち手数」・7節「アイテム」：最短手数に掛ける倍率が企画書の式と同じ、始めはハンマー1つ', () => {
   assert.equal(config.runs.normal.movesRate, RATE.num / RATE.den, `企画書の倍率 ${RATE.text} と config が違う`);
   assert.deepEqual(config.runs.normal.startItems, ['hammer']);
 });
@@ -85,27 +85,20 @@ test('企画書6節「ドパモード」：5面とも 5×6・3色で下ごしら
   assert.equal(config.hint.idleMs, 6000);
 });
 
-test('企画書5節「ドパリール」：目・倍率・3段階の確率が表と同じ', () => {
-  assert.deepEqual(config.dopaReel.symbols.map((s) => [s.key, s.multiplier, ...s.percent]), [
-    // 目, 倍率, 9個以下, 10〜19個, 20個以上
-    ['x1', 1, 50, 35, 15],
-    ['x2', 2, 30, 33, 35],
-    ['x3', 3, 10, 15, 23],
-    ['x5', 5, 3, 6, 12],
-    ['x10', 10, 1, 2, 5],
-    ['item', 1, 6, 9, 10],
-  ]);
-  assert.deepEqual(config.dopaReel.bands, [{ minStreak: 0 }, { minStreak: 10 }, { minStreak: 20 }]);
-  assert.equal(config.dopaReel.itemFallback, 'x3');
+test('企画書5節「評価」：言葉・順・区切り・かけらの倍率が表と同じ。「さいこー！」は両方の割合が100%でアイテムなし、「ギリギリ！」は残り0か1', () => {
+  const { grades, itemFor } = config.rating;
+  assert.deepEqual(grades.map((g) => g.key), ['best', 'great', 'close', 'good', 'plain']);
+  assert.deepEqual(grades.map((g) => [g.label, g.multiplier]), GRADES.map((g) => [g.label, g.multiplier]));
+  const [best, great, close, good, plain] = GRADES;
+  assert.deepEqual(grades.map((g) => g.normal), [{ min: best.normal, noItem: true }, { min: great.normal }, { maxLeft: 1, orStuck: true }, { min: good.normal }, {}]);
+  assert.deepEqual(grades.map((g) => g.dopa), [{ min: best.dopa }, { min: great.dopa }, null, { min: good.dopa }, {}]);
+  assert.deepEqual([best.normal, best.dopa, close.normal, plain.normal, plain.dopa], [100, 100, null, null, null]);
+  assert.equal(itemFor, 'best');
+  for (const { label } of grades) assert.match(label, /^[ぁ-ゖァ-ヺー]+！$/, 'どちらのモードも同じ言葉なので、漢字は使えない');
 });
 
-test('ドパリールの確率は、3段階とも合計がちょうど100%', () => {
-  assert.equal(config.dopaReel.bands.length, 3);
-  for (let band = 0; band < 3; band += 1) {
-    const sum = config.dopaReel.symbols.reduce((a, s) => a + s.percent[band], 0);
-    assert.equal(sum, 100, `${band + 1}段めの合計 ${sum}%`);
-  }
-  for (const s of config.dopaReel.symbols) assert.equal(s.percent.length, 3, s.key);
+test('企画書5節「スコア」：1個は 10 × 続けて出した数、残った手数は1つ200点', () => {
+  assert.deepEqual(config.score, { perOut: 10, perMove: 200 });
 });
 
 test('企画書7節「かけらと模型」：模型は6つで、順・要るかけら・完成すると、が表と同じ', () => {
@@ -126,7 +119,7 @@ test('企画書7節「保存」：キーは dopablock.v1', () => {
 
 test('見本のゲームと試作（trial）の値が残っていない', () => {
   assert.deepEqual(Object.keys(config).sort(), [
-    'boardGen', 'colors', 'dopaReel', 'hint', 'items', 'models', 'rules', 'runs', 'shapes', 'storage', 'version',
+    'boardGen', 'colors', 'hint', 'items', 'models', 'rating', 'rules', 'runs', 'score', 'shapes', 'storage', 'version',
   ]);
   assert.deepEqual(Object.keys(config.storage), ['key']);
 });
