@@ -6,7 +6,7 @@
 
 const test = require('node:test');
 const assert = require('node:assert/strict');
-const { loadConfig, loadEngine } = require('../helpers/engine.js');
+const { loadConfig } = require('../helpers/engine.js');
 
 const config = loadConfig();
 
@@ -40,6 +40,7 @@ test('企画書7節「アイテム」：ハンマー・バクダン（3×3マス
     ['bomb', 'バクダン'],
     ['rocket', 'ロケット'],
   ]);
+  assert.deepEqual(config.items.map((i) => i.stuckMoves), [3, 3, 3]); // 持ち手数が0のときに使うと3つ増える
   assert.equal(config.items[1].size, 3);
   assert.deepEqual(config.items[2].dirs, ['row', 'col']);
 });
@@ -50,8 +51,8 @@ test('企画書6節「言葉」：ドパモードで見せる名前は、ひら�
   }
 });
 
-test('企画書3・6・7節：れんぞくは5の倍数で祝い、手数が1戻る。取り消しは1手、アイテムは3つまで', () => {
-  assert.deepEqual(config.rules, { bigEvery: 5, refund: 1, undoDepth: 1, maxItems: 3 });
+test('企画書3・6・7節：れんぞくは5の倍数で祝い、手数が1戻る。取り消しは1手、アイテムは3つまで。次の面は3手から', () => {
+  assert.deepEqual(config.rules, { bigEvery: 5, refund: 1, undoDepth: 1, maxItems: 3, minStageMoves: 3 });
 });
 
 test('企画書6節「通常の8面」：盤の大きさ・色の数・下ごしらえの最少の数', () => {
@@ -70,8 +71,8 @@ test('企画書6節「通常の8面」：盤の大きさ・色の数・下ごし
   assert.equal(config.runs.normal.label, '通常');
 });
 
-test('企画書6節「持ち手数」・7節「アイテム」：最短手数の合計の1.3倍、始めはハンマー1つ', () => {
-  assert.equal(config.runs.normal.movesRate, 1.3);
+test('企画書6節「持ち手数」・7節「アイテム」：最短手数の合計の1.2倍、始めはハンマー1つ', () => {
+  assert.equal(config.runs.normal.movesRate, 1.2);
   assert.deepEqual(config.runs.normal.startItems, ['hammer']);
 });
 
@@ -84,7 +85,7 @@ test('企画書6節「ドパモード」：5面とも 5×6・3色で下ごしら
 
 test('企画書5節「ドパリール」：目・倍率・3段階の確率が表と同じ', () => {
   assert.deepEqual(config.dopaReel.symbols.map((s) => [s.key, s.multiplier, ...s.percent]), [
-    // 目, 倍率, 2個以下, 3〜4個, 5個以上
+    // 目, 倍率, 9個以下, 10〜19個, 20個以上
     ['x1', 1, 50, 35, 15],
     ['x2', 2, 30, 33, 35],
     ['x3', 3, 10, 15, 23],
@@ -92,7 +93,7 @@ test('企画書5節「ドパリール」：目・倍率・3段階の確率が表
     ['x10', 10, 1, 2, 5],
     ['item', 1, 6, 9, 10],
   ]);
-  assert.deepEqual(config.dopaReel.bands, [{ minStreak: 0 }, { minStreak: 3 }, { minStreak: 5 }]);
+  assert.deepEqual(config.dopaReel.bands, [{ minStreak: 0 }, { minStreak: 10 }, { minStreak: 20 }]);
   assert.equal(config.dopaReel.itemFallback, 'x3');
 });
 
@@ -121,21 +122,9 @@ test('企画書7節「保存」：キーは dopablock.v1', () => {
   assert.equal(config.storage.key, 'dopablock.v1');
 });
 
-test('試作の面（M1）：通常とドパモードに3面ずつ。入っている盤だけを使い、同じ盤を2度出さない。通常はハンマー1つとバクダン1つ', () => {
-  const { boards } = loadEngine();
-  for (const mode of ['normal', 'dopa']) {
-    const ids = config.trial[mode].boards;
-    assert.equal(ids.length, 3, mode);
-    assert.equal(new Set(ids).size, 3, mode);
-    const known = Array.from(boards[mode], (b) => b.id);
-    for (const id of ids) assert.ok(known.includes(id), id);
-  }
-  assert.deepEqual(config.trial.normal.items, ['hammer', 'bomb']);
-});
-
-test('見本のゲームの値が残っていない', () => {
+test('見本のゲームと試作（trial）の値が残っていない', () => {
   assert.deepEqual(Object.keys(config).sort(), [
-    'boardGen', 'colors', 'dopaReel', 'hint', 'items', 'models', 'rules', 'runs', 'shapes', 'storage', 'trial', 'version',
+    'boardGen', 'colors', 'dopaReel', 'hint', 'items', 'models', 'rules', 'runs', 'shapes', 'storage', 'version',
   ]);
   assert.deepEqual(Object.keys(config.storage), ['key']);
 });

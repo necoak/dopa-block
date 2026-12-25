@@ -243,15 +243,18 @@
   }
 
   // -------------------------------------------------------------------------
-  // アイテム（企画書7節「アイテム」。ロケットは M2）
+  // アイテム（企画書7節「アイテム」）
   // -------------------------------------------------------------------------
-  // 当たる範囲。盤の外にはみ出す分は切る。知らないアイテムや、盤の外のマスなら null
+  // 当たる範囲。盤の外にはみ出す分は切る。知らないアイテム、盤の外のマス、ロケットの向きの間違いなら null
   function area(board, item, at) {
-    if (!at || !isInt(at.x) || !isInt(at.y)) return null;
+    const kind = Dopa.util.find(Dopa.config.items, item);
+    if (!kind || !at || !isInt(at.x) || !isInt(at.y)) return null;
     if (at.x < 0 || at.y < 0 || at.x >= board.w || at.y >= board.h) return null;
-    if (item === 'hammer') return { x: at.x, y: at.y, w: 1, h: 1 };
-    if (item !== 'bomb') return null;
-    const arm = (Dopa.util.find(Dopa.config.items, item).size - 1) / 2; // 選んだマスから端まで
+    if (kind.dirs) {
+      if (!kind.dirs.includes(at.dir)) return null;
+      return at.dir === 'row' ? { x: 0, y: at.y, w: board.w, h: 1 } : { x: at.x, y: 0, w: 1, h: board.h };
+    }
+    const arm = ((kind.size || 1) - 1) / 2; // 選んだマスから端まで（ハンマーは選んだマスだけ）
     const x = Math.max(0, at.x - arm);
     const y = Math.max(0, at.y - arm);
     return { x, y, w: Math.min(board.w, at.x + arm + 1) - x, h: Math.min(board.h, at.y + arm + 1) - y };
@@ -268,7 +271,7 @@
 
   // 壊すだけ。ほかのブロックは出ない・動かない
   function useItem(board, item, at) {
-    if (!area(board, item, { x: 0, y: 0 })) return { error: 'noItem' };
+    if (!Dopa.util.find(Dopa.config.items, item)) return { error: 'noItem' };
     const ids = targets(board, item, at);
     if (!ids.length) return { error: 'noTarget' };
     const after = without(board, ids);

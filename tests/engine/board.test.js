@@ -255,6 +255,40 @@ test('バクダン：3×3マスに1マスでもかかるブロックを、id の
   assert.deepEqual(ids(r.board), [2, 3]);
 });
 
+test('ロケット：area は盤の端から端までの1列。向きの間違いと盤の外は null', () => {
+  const b = mk(5, 6, [['red', 'top', 0, 2]], [['red', 2, 2, 1, 1]]);
+  for (const x of [0, 2, 4]) {
+    for (const y of [0, 3, 5]) {
+      assert.deepEqual(plain(B.area(b, 'rocket', { x, y, dir: 'row' })), { x: 0, y, w: 5, h: 1 });
+      assert.deepEqual(plain(B.area(b, 'rocket', { x, y, dir: 'col' })), { x, y: 0, w: 1, h: 6 });
+    }
+  }
+  for (const dir of [undefined, null, '', 'up', 'constructor']) {
+    assert.equal(B.area(b, 'rocket', { x: 2, y: 2, dir }), null);
+    assert.deepEqual(plain(B.targets(b, 'rocket', { x: 2, y: 2, dir })), []);
+    assert.deepEqual(plain(B.useItem(b, 'rocket', { x: 2, y: 2, dir })), { error: 'noTarget' });
+  }
+  for (const spot of [{ x: 5, y: 2 }, { x: 2, y: -1 }]) assert.equal(B.area(b, 'rocket', { ...spot, dir: 'row' }), null);
+});
+
+test('ロケット：1列に1マスでもかかるブロックを全部壊す。ほかのブロックは、道が開いても動かない。かかるものがなければ noTarget', () => {
+  const b = mk(5, 6, [['red', 'top', 0, 2], ['green', 'right', 4, 2]], [
+    ['red', 0, 0, 1, 1], // 0：列の外（出口の前）
+    ['green', 0, 1, 2, 2], // 1：下の1マス分だけ、横の列 y=2 にかかる
+    ['red', 0, 3, 1, 1], // 2：1 がなくなると道が開く
+    ['green', 4, 2, 1, 1], // 3：横の列の右の端
+    ['green', 4, 5, 1, 1], // 4：縦の列 x=4 の下の端
+  ]);
+  const use = (x, y, dir) => plain(B.useItem(b, 'rocket', { x, y, dir }));
+  const row = use(2, 2, 'row'); // 選んだマスは空いていてよい
+  assert.deepEqual(row.steps.map((s) => [s.type, s.id, s.last]), [['blockBroken', 1, false], ['blockBroken', 3, false]]);
+  assert.deepEqual(row.board.blocks, plain(b.blocks).filter((v) => ![1, 3].includes(v.id)));
+  assert.deepEqual(use(4, 0, 'col').steps.map((s) => s.id), [3, 4]);
+  assert.deepEqual(use(0, 5, 'col').steps.map((s) => s.id), [0, 1, 2]);
+  assert.deepEqual(use(2, 4, 'row'), { error: 'noTarget' });
+  assert.deepEqual(use(3, 0, 'col'), { error: 'noTarget' });
+});
+
 test('アイテム：壊れるものがなければ noTarget、知らないアイテムは noItem。盤の外は noTarget', () => {
   const b = mk(5, 6, [['red', 'top', 0, 2], GREEN], [['red', 2, 0, 1, 1], FAR]);
   assert.deepEqual(plain(B.useItem(b, 'hammer', { x: 0, y: 0 })), { error: 'noTarget' });
@@ -358,22 +392,22 @@ test('アイテム：全部のマスで、targets は area にかかるブロッ
   for (const b of RANDOM.slice(0, 60)) {
     for (let y = 0; y < b.h; y += 1) {
       for (let x = 0; x < b.w; x += 1) {
-        for (const [item, arm] of [['hammer', 0], ['bomb', 1]]) {
+        for (const [item, dx, dy, dir] of [['hammer', 0, 0], ['bomb', 1, 1], ['rocket', 9, 0, 'row'], ['rocket', 0, 9, 'col']]) {
           // テストの側では、マスを1つずつ数える
           const hit = new Set();
           let cells = 0;
-          for (let cy = y - arm; cy <= y + arm; cy += 1) {
-            for (let cx = x - arm; cx <= x + arm; cx += 1) {
+          for (let cy = y - dy; cy <= y + dy; cy += 1) {
+            for (let cx = x - dx; cx <= x + dx; cx += 1) {
               if (cx < 0 || cy < 0 || cx >= b.w || cy >= b.h) continue;
               cells += 1;
               for (const v of b.blocks) if (cx >= v.x && cx < v.x + v.w && cy >= v.y && cy < v.y + v.h) hit.add(v.id);
             }
           }
-          const a = B.area(b, item, { x, y });
-          assert.deepEqual([a.x, a.y, a.w * a.h], [Math.max(0, x - arm), Math.max(0, y - arm), cells]);
+          const a = B.area(b, item, { x, y, dir });
+          assert.deepEqual([a.x, a.y, a.w * a.h], [Math.max(0, x - dx), Math.max(0, y - dy), cells]);
           const want = [...hit].sort((p, q) => p - q);
-          assert.deepEqual(plain(B.targets(b, item, { x, y })), want);
-          const r = plain(B.useItem(b, item, { x, y }));
+          assert.deepEqual(plain(B.targets(b, item, { x, y, dir })), want);
+          const r = plain(B.useItem(b, item, { x, y, dir }));
           if (!want.length) {
             assert.deepEqual(r, { error: 'noTarget' });
             continue;
