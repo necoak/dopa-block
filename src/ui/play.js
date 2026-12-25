@@ -327,7 +327,7 @@
       beat = null;
       var call = ui.callOf(e.n);
       ui.sound.play('pop', { n: e.n, last: e.last, size: e.w * e.h });
-      if (call) ui.sound.play('call', { key: call.key, n: e.n });
+      if (call) ui.sound.play('call', { look: call.look, n: e.n });
       bump(e);
       if (e.big) cheer(!call);
       if (call) shoutOut(call, e);
@@ -403,7 +403,7 @@
     });
   }
 
-  // ---- かけ声（れんぞく9個めから。言葉は src/ui/voice.js） ----
+  // ---- かけ声（れんぞく9個めから。言葉は src/ui/calls.js） ----
   // 字はれんぞくの数字の上に出し、盤のブロックは隠さない。操作も止めない
   function shoutOut(call, e) {
     var T = ui.timing();
@@ -424,10 +424,10 @@
     if (!T.burst) return;
     var way = OUTWARD[e.side];
     var spot = { x: way[0] ? (way[0] < 0 ? 0 : view.board.w) : e.x + e.w / 2, y: way[1] ? (way[1] < 0 ? 0 : view.board.h) : e.y + e.h / 2 };
-    SHOWS[call.key](spot, way);
+    SHOWS[call.look](spot, way);
   }
   function drawShout(call) {
-    dom.shout = el('div', { class: 'shout', 'data-shout': call.key, 'aria-hidden': 'true' }, call.text.split('').map(function (c) { return el('span', { text: c }); }));
+    dom.shout = el('div', { class: 'shout', 'data-shout': call.look, 'aria-hidden': 'true' }, call.text.split('').map(function (c) { return el('span', { text: c }); }));
     dom.shout.style.setProperty('--n', call.text.length);
     dom.streak.appendChild(dom.shout);
   }
@@ -436,44 +436,66 @@
     dom.shout = null;
   }
 
+  // ハートと星の絵（自作の形。24×24 の中）
+  var SPRITES = {
+    heart: 'M12 20.5C5.4 15.8 3 12.4 3 8.9A4.8 4.8 0 0 1 12 6.7 4.8 4.8 0 0 1 21 8.9C21 12.4 18.6 15.8 12 20.5z',
+    star: 'M12 3l2.7 5.9 6.4.7-4.8 4.3 1.4 6.3L12 17l-5.7 3.2 1.4-6.3-4.8-4.3 6.4-.7z',
+  };
+  function sprite(kind, color, b, frames, opts) {
+    var node = flyer('sprite', color, b, frames, opts);
+    node.innerHTML = '<svg viewBox="0 0 24 24"><path d="' + SPRITES[kind] + '"/></svg>';
+  }
+
+  // 花火ひとつ：星が輪になって開き、少し落ちて消える
+  function firework(p, color, other) {
+    var ms = ui.timing().spark;
+    splash(p, color, 2.4);
+    for (var i = 0; i < 12; i++) {
+      var turn = (i / 12) * Math.PI * 2;
+      var reach = i % 2 ? 1.7 : 1.15;
+      var size = i % 2 ? 0.34 : 0.26;
+      var dx = Math.cos(turn) * reach;
+      var dy = Math.sin(turn) * reach;
+      sprite('star', i % 2 ? color : other, { x: p.x - size / 2, y: p.y - size / 2, w: size, h: size }, [
+        Object.assign({ opacity: 1, easing: 'cubic-bezier(.1,.8,.4,1)' }, shift(0, 0, 'scale(.3)')),
+        Object.assign({ opacity: 1, offset: 0.55, easing: 'ease-in' }, shift(dx, dy, 'scale(1.25) rotate(90deg)')),
+        Object.assign({ opacity: 0 }, shift(dx * 1.1, dy * 1.1 + 0.6, 'scale(.4) rotate(160deg)')),
+      ], { duration: ms });
+    }
+  }
+
   var SHOWS = {
-    // 盤の下から火が立ちのぼる
-    fire: function (spot) {
-      var ms = ui.timing().flame;
-      for (var i = 0; i < 18; i++) {
-        var size = 0.5 + Math.random() * 0.7;
-        var x = (view.board.w * (i + Math.random())) / 18;
-        flyer('flame', i % 3 ? 'red' : 'yellow', { x: x - size / 2, y: view.board.h - size * 0.4, w: size, h: size }, [
-          Object.assign({ opacity: 0.95 }, shift(0, 0, 'rotate(45deg) scale(.4)')),
-          Object.assign({ opacity: 0.9, offset: 0.4 }, shift((Math.random() - 0.5) * 0.6, -1.2, 'rotate(45deg) scale(1.1)')),
-          Object.assign({ opacity: 0 }, shift((Math.random() - 0.5) * 1.2, -2.6 - Math.random() * 1.8, 'rotate(45deg) scale(.2)')),
-        ], { duration: ms * (0.8 + Math.random() * 0.4), delay: Math.random() * 120, easing: 'ease-out' });
+    // 盤の下から、ハートがふわっと浮かぶ
+    heart: function (spot) {
+      var ms = ui.timing().rise;
+      for (var i = 0; i < 14; i++) {
+        var size = 0.4 + Math.random() * 0.5;
+        var x = (view.board.w * (i + Math.random())) / 14;
+        var sway = (Math.random() - 0.5) * 1.4;
+        sprite('heart', i % 4 ? 'red' : 'yellow', { x: x - size / 2, y: view.board.h - size * 0.5, w: size, h: size }, [
+          Object.assign({ opacity: 0 }, shift(0, 0, 'scale(.2)')),
+          Object.assign({ opacity: 1, offset: 0.2 }, shift(sway * 0.4, -0.9, 'scale(1.2) rotate(' + sway * 14 + 'deg)')),
+          Object.assign({ opacity: 0.9, offset: 0.6 }, shift(-sway * 0.4, -2.4, 'scale(1) rotate(' + -sway * 14 + 'deg)')),
+          Object.assign({ opacity: 0 }, shift(sway, -3.4 - Math.random() * 1.6, 'scale(.7)')),
+        ], { duration: ms * (0.8 + Math.random() * 0.4), delay: Math.random() * 160, easing: 'ease-out' });
       }
-      splash(spot, 'yellow', 4);
+      splash(spot, 'red', 3.4);
     },
-    // 出口へ稲妻が落ちる。画面は1回だけ白くなる
-    thunder: function (spot) {
-      var ms = ui.timing().flash;
-      [[spot.x, spot.y], [view.board.w - spot.x, view.board.h * 0.6]].forEach(function (to, k) {
-        var from = to[0] + (Math.random() - 0.5) * 2;
-        var top = -1.6;
-        var line = [];
-        for (var i = 0; i <= 7; i++) {
-          var j = i && i < 7 ? (i % 2 ? 0.5 : -0.5) : 0;
-          line.push((from + ((to[0] - from) * i) / 7 + j).toFixed(2) + ',' + (top + ((to[1] - top) * i) / 7 - top).toFixed(2));
-        }
-        var node = flyer('bolt', null, { x: 0, y: top, w: view.board.w, h: view.board.h - top }, [{ opacity: 0 }, { opacity: 1, offset: 0.1 }, { opacity: 0.35, offset: 0.35 }, { opacity: 1, offset: 0.5 }, { opacity: 0 }], { duration: ms * 2, delay: k * 70 });
-        node.innerHTML = '<svg viewBox="0 0 ' + view.board.w + ' ' + (view.board.h - top) + '"><polyline points="' + line.join(' ') + '"/><polyline points="' + line.join(' ') + '"/></svg>';
+    // 花火が3つ、出口と盤の上で開く。盤のまん中は隠さない
+    firework: function (spot) {
+      var T = ui.timing();
+      var places = [spot, { x: view.board.w * 0.2, y: -0.4 }, { x: view.board.w * 0.8, y: -0.4 }];
+      places.forEach(function (p, k) {
+        at(k * T.rocket, function () { firework(p, ['yellow', 'red', 'blue'][k], ['red', 'green', 'yellow'][k]); });
       });
-      flyer('flash', null, { x: -1, y: -2, w: view.board.w + 2, h: view.board.h + 4 }, [{ opacity: 0.55 }, { opacity: 0 }], { duration: ms, easing: 'ease-out' });
-      shake();
     },
-    // 4色のしずくが、出口から盤いっぱいに噴き出す
-    dopa: function (spot, way) {
+    // 4色のしずくが出口から噴き出し、大きな輪が広がって、星が散る
+    rainbow: function (spot, way) {
       Dopa.config.colors.forEach(function (c, i) {
         burst(dom.fx, { x: spot.x, y: spot.y, w: 0, h: 0 }, { color: c.key, count: 6, power: 2.3, way: way });
         at(i * 55, function () { splash(spot, c.key, 3 + i * 1.6); });
       });
+      firework(spot, 'yellow', 'yellow');
     },
   };
 
@@ -590,12 +612,12 @@
   // かけ声が続いているあいだ、盤のうしろが光る
   function syncSky(n) {
     var call = ui.callOf(n);
-    if (call) dom.root.setAttribute('data-call', call.key);
+    if (call) dom.root.setAttribute('data-call', call.look);
     else dom.root.removeAttribute('data-call');
     dom.sky.classList.toggle('turning', Boolean(call) && !still && ui.timing().sky);
   }
 
-  // 5の倍数の祝い。操作は止めない。ring：祝いの音を鳴らし、数字もふくらませる（かけ声があるときは、声と字にゆずる）
+  // 5の倍数の祝い。操作は止めない。ring：祝いの音を鳴らし、数字もふくらませる（かけ声があるときは、その字と音にゆずる）
   function cheer(ring) {
     var T = ui.timing();
     var box = dom.streak.querySelector('[data-streak]');

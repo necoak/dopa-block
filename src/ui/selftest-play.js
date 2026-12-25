@@ -730,7 +730,7 @@
     if (a.outMax > 300 || a.runMax > 300) return '長い: ' + a.outMax + '・' + a.runMax;
     if (a.lastOut <= a.outMax) return '最後の1個がゆっくりでない';
     if (b.outMax >= a.outMax || b.runMax >= a.runMax || b.lastOut >= a.lastOut) return '減らす設定で短くならない';
-    return !(b.shake || b.shakePx || b.wiggle || b.cheer || b.tick || b.bits || b.splash || b.label || b.orb || b.wake || b.flash || b.flame || b.sky) || '減らす設定で、揺れかはじけがある';
+    return !(b.shake || b.shakePx || b.wiggle || b.cheer || b.tick || b.bits || b.splash || b.label || b.orb || b.wake || b.rise || b.rocket || b.spark || b.sky) || '減らす設定で、揺れかはじけがある';
   }, { screen: 'play' });
 
   ui.registerSelfTest('音：れんぞくの1〜8個めはドレミファソラシド。9個めからは、かけ声。その先も高すぎない', function () {
@@ -742,51 +742,10 @@
       if (ui.callOf(n)) return n + '個めで、もうかけ声が出る';
     }
     for (n = 9; n <= 60; n++) if (hz(n) < hz(8) * 0.99 || hz(n) > 2000) return n + '個めが ' + Math.round(hz(n)) + 'Hz';
-    var keys = [9, 10, 11, 12, 45].map(function (k) { return ui.callOf(k).key; }).join();
-    return keys === 'fire,thunder,dopa,dopa,dopa' || 'かけ声の順が違う: ' + keys;
-  }, { screen: 'play' });
-
-  ui.registerSelfTest('音：速く続けて出しても、かけ声は言葉の途中で切れず、遅れもたまらない', function () {
-    var bad = [];
-    [0.1, 0.2, 0.4, 0.8].forEach(function (gap) {
-      var free = 0;
-      var last = null;
-      var heard = [];
-      for (var n = 9; n < 40; n++) {
-        var now = (n - 9) * gap;
-        var key = ui.callOf(n).key;
-        var t = ui.sound.turnOf(now, free);
-        if (t < 0) continue;
-        if (last && t - last.t < ui.sound.hold[last.key] - 0.001) bad.push(gap + '秒おきで、' + (n - 1) + '個めまでの声が切れる');
-        if (t - now > 0.75) bad.push(gap + '秒おきで、' + n + '個めの声が ' + (t - now).toFixed(2) + '秒遅れる');
-        last = { t: t, key: key };
-        free = t + ui.sound.hold[key];
-        heard.push(key);
-      }
-      if (heard.slice(0, 3).join() !== 'fire,thunder,dopa') bad.push(gap + '秒おきで、始めの3つがそろわない: ' + heard.slice(0, 3).join());
-    });
-    return bad.join(' / ') || true;
-  }, { screen: 'play' });
-
-  ui.registerSelfTest('音：かけ声の声が3つとも作れて、長すぎず、音が割れない', function () {
-    var bad = [];
-    var found = ui.voice.calls.map(function (c) {
-      var d = ui.voice.render(c.key, 24000);
-      var peak = 0;
-      var sum = 0;
-      for (var i = 0; i < d.length; i++) {
-        if (!isFinite(d[i])) { bad.push(c.key + ' に数でない値'); break; }
-        peak = Math.max(peak, Math.abs(d[i]));
-        sum += d[i] * d[i];
-      }
-      var sec = d.length / 24000;
-      if (peak > 1 || peak < 0.5) bad.push(c.key + ' の大きさ ' + peak.toFixed(2));
-      if (Math.sqrt(sum / d.length) < 0.1) bad.push(c.key + ' が小さすぎる');
-      if (sec < 0.4 || sec > 1) bad.push(c.key + ' の長さ ' + sec.toFixed(2) + '秒');
-      if (Math.abs(d[d.length - 1]) > 0.05) bad.push(c.key + ' の終わりがぷつっと切れる');
-      return c.key + ' ' + sec.toFixed(2) + '秒';
-    });
-    return bad.join(' / ') || { ok: true, detail: found.join('、') };
+    var looks = [9, 10, 11, 12, 45].map(function (k) { return ui.callOf(k).look; }).join();
+    if (looks !== 'heart,firework,rainbow,rainbow,rainbow') return 'かけ声の順が違う: ' + looks;
+    for (n = 10; n <= 60; n++) if (ui.callOf(n).text === ui.callOf(n - 1).text) return n + '個めで、同じ言葉が続く';
+    return true;
   }, { screen: 'play' });
 
   // 6×8 の盤（いちばん大きい）で、上の出口へ続けて6個出してから、置き直して途切れさせる
@@ -845,7 +804,7 @@
     return { ok: true, detail: '6×8 で1マス ' + log.cell + 'px、最大 ' + log.swell.toFixed(2) + '倍' };
   });
 
-  // 上の出口へ続けて12個出す。9個めから、かけ声の字・声・うしろの光が、数のとおりに出る
+  // 上の出口へ続けて12個出す。9個めから、かけ声の字・音・うしろの光が、数のとおりに出る
   async function watchCalls(motion, look) {
     ui.motionOverride = motion;
     var list = [];
@@ -854,25 +813,25 @@
     startWith('normal', 6, 8, [{ color: 'red', side: 'top', at: 0, len: 3 }], list);
     await sleep(ui.timing().enter * 3);
     var calls = [];
-    ui.sound.spy = function (name, o) { if (name === 'call') calls.push(o.key + o.n); };
+    ui.sound.spy = function (name, o) { if (name === 'call') calls.push(o.look + o.n); };
     var want = [];
     for (i = 0; i < 12; i++) {
       pushOut(i, { x: i % 3, y: 0 }, 2, 1);
       var call = ui.callOf(i + 1);
-      if (call) want.push(call.key + (i + 1));
-      need(($('.play').getAttribute('data-call') || '') === (call ? call.key : ''), (i + 1) + '個めの、うしろの光が違う');
+      if (call) want.push(call.look + (i + 1));
+      need(($('.play').getAttribute('data-call') || '') === (call ? call.look : ''), (i + 1) + '個めの、うしろの光が違う');
       var all = $all('.shout');
       need(call ? all.length === 1 && all[0].textContent === call.text : !all.length, (i + 1) + '個めの、かけ声の字が違う');
       await sleep(70);
       if (call) look($('.shout'), i + 1);
     }
-    need(calls.join() === want.join(), '声が違う: ' + calls.join());
+    need(calls.join() === want.join(), 'かけ声の音が違う: ' + calls.join());
     dragTo(12, { x: 5, y: 5 }, 3);
     need(!$('.play').getAttribute('data-call'), '途切れても、うしろが光っている');
     need(await until(function () { return !$('.shout'); }, 1600), 'かけ声が消えない');
   }
 
-  moving('演出：かけ声は、9個めファイアー、10個めサンダーボルト、11個めからどぱぁーん。盤に重ならず、次をすぐつかめる', 'play', 'call', async function () {
+  moving('演出：かけ声は、9個めから1個ごとに言葉が変わり、盤に重ならず、次をすぐつかめる', 'play', 'call', async function () {
     await watchCalls('normal', function (box, n) {
       var top = $('[data-board]').getBoundingClientRect().top;
       Array.prototype.forEach.call(box.childNodes, function (s) {
@@ -888,7 +847,7 @@
     });
   });
 
-  moving('演出：動きを減らす設定でも、かけ声の字は出る。しずくも稲妻も出ない', 'play', 'call', async function () {
+  moving('演出：動きを減らす設定でも、かけ声の字は出る。しずくも花火も出ない', 'play', 'call', async function () {
     await watchCalls('reduce', function () {
       need(!$('.fx').childNodes.length && !$('.sky.turning'), '動く飾りが出た');
     });

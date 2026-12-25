@@ -10,63 +10,25 @@
   var out = null;
   var noise = null;
 
-  // れんぞくの音：1〜8個めは、ドレミファソラシド。9個めからはかけ声（src/ui/voice.js）が付き、
-  // 音は ファ → ソ → ド と解決して、その先は ド・ミ・ソ・ミ を回る（いつまで続いても濁らず、高くなりすぎない）
+  // れんぞくの音：1〜8個めは、ドレミファソラシド。9個めからは、かけ声の字（src/ui/calls.js）といっしょに和音が付く。
+  // ファ → ソ → ド と解決して、その先は4つの和音（ド・ラ・ファ・ソ）を回る。いつまで続いても、次を聞きたくなる形で、高くなりすぎない
   var SCALE = [523.25, 587.33, 659.26, 698.46, 783.99, 880, 987.77, 1046.5];
-  var ABOVE = [1396.91, 1567.98];
-  var ROUND = [1046.5, 1318.51, 1567.98, 1318.51];
-  function streakHz(n) {
-    if (n <= 8) return SCALE[n - 1];
-    if (n <= 10) return ABOVE[n - 9];
-    return ROUND[(n - 11) % 4];
-  }
-  // かけ声の下で鳴らす和音
-  var CHORD = { fire: [349.23, 440, 523.25], thunder: [392, 493.88, 587.33], dopa: [523.25, 659.26, 783.99] };
+  var ABOVE = [
+    { top: 1396.91, chord: [349.23, 440, 523.25] },
+    { top: 1567.98, chord: [392, 493.88, 587.33] },
+  ];
+  var ROUND = [
+    { top: 1046.5, chord: [523.25, 659.26, 783.99] },
+    { top: 1318.51, chord: [440, 523.25, 659.26] },
+    { top: 1396.91, chord: [349.23, 440, 523.25] },
+    { top: 1567.98, chord: [392, 493.88, 587.33] },
+  ];
+  function stepOf(n) { return n <= 10 ? ABOVE[n - 9] : ROUND[(n - 11) % ROUND.length]; }
+  function streakHz(n) { return n <= 8 ? SCALE[n - 1] : stepOf(n).top; }
   // ブロックを動かす音の段（ド・レ・ミ・ソ・ラ。れんぞくの音と混ざっても濁らない）
   var STEPS = [523.25, 587.33, 659.26, 783.99, 880, 1046.5, 1174.66, 1318.51];
 
   var echo = null; // 響き（やまびこ）へ送る口
-  var shouts = {}; // かけ声の波形
-  var shouting = null; // 最後の声。次の声が始まるときに引っこめる
-
-  // 声は少し重いので、触られたあとの空き時間に1つずつ作る
-  function prepare() {
-    ui.voice.calls.forEach(function (c, i) {
-      setTimeout(function () {
-        try {
-          var data = ui.voice.render(c.key, 24000);
-          var buffer = ctx.createBuffer(1, data.length, 24000);
-          buffer.getChannelData(0).set(data);
-          shouts[c.key] = buffer;
-        } catch (e) { /* 声がなくても、ほかの音は鳴る */ }
-      }, 60 * (i + 1));
-    });
-  }
-
-  // 前の声が、言葉と分かるところ（HOLD 秒）まで済んでから鳴らす。もう1つ待っているときは鳴らさない（遅れてたまらないように）
-  var HOLD = { fire: 0.46, thunder: 0.52, dopa: 0.44 };
-  var LATE = 0.7;
-  var free = 0; // 次の声を始めてよい時刻
-  // 純粋な関数：いま now で、free まで空かないとき、いつ始めるか。鳴らさないなら -1
-  function turnOf(now, until) {
-    return until - now > LATE ? -1 : Math.max(now, until);
-  }
-  function shout(key, rate) {
-    var t = turnOf(ctx.currentTime, free);
-    if (!shouts[key] || t < 0) return;
-    free = t + HOLD[key] / rate;
-    if (shouting) shouting.gain.setTargetAtTime(0, t, 0.03);
-    var src = ctx.createBufferSource();
-    var g = ctx.createGain();
-    src.buffer = shouts[key];
-    src.playbackRate.value = rate;
-    g.gain.value = 0.6;
-    src.connect(g);
-    g.connect(out);
-    g.connect(echo);
-    src.start(t);
-    shouting = g;
-  }
 
   // 0.15秒おきに小さくなって返る、軽い響き
   function makeEcho(to) {
@@ -97,14 +59,13 @@
         ctx = new Ctx();
         var limiter = ctx.createDynamicsCompressor();
         out = ctx.createGain();
-        out.gain.value = 0.55;
+        out.gain.value = 0.7;
         out.connect(limiter);
         makeEcho(limiter);
         limiter.connect(ctx.destination);
         noise = ctx.createBuffer(1, Math.floor(ctx.sampleRate * 0.6), ctx.sampleRate);
         var data = noise.getChannelData(0);
         for (var i = 0; i < data.length; i++) data[i] = Math.random() * 2 - 1;
-        prepare();
       }
       if (ctx.state !== 'running') {
         var p = ctx.resume();
@@ -177,22 +138,30 @@
       hiss({ type: 'bandpass', from: 1400, to: 4200, len: 0.1, vol: 0.3 });
       if (o.last) [1, 1.25, 1.5, 2].forEach(function (k, i) { bell(hz * k * 0.5, 0.6, 0.2, 0.05 * i); });
     },
-    // れんぞく9個めから：かけ声と、それぞれの効果音
+    // れんぞく9個めから：和音が「シャラン」と鳴り、絵に合わせた音が重なる
     call: function (o) {
-      CHORD[o.key].forEach(function (hz) { tone({ from: hz, len: 0.5, vol: 0.13, type: 'sawtooth', soft: 2600, echo: true }); });
-      if (o.key === 'fire') {
-        hiss({ type: 'bandpass', from: 300, to: 2400, len: 0.55, vol: 1.5, attack: 0.12 });
-        tone({ from: 90, to: 190, len: 0.5, vol: 0.6, attack: 0.1 });
-      } else if (o.key === 'thunder') {
-        [0, 0.06, 0.15].forEach(function (at, i) { hiss({ type: 'highpass', from: 5200, to: 1200, len: 0.1 + 0.05 * i, vol: 0.9, at: at }); });
-        hiss({ from: 1100, to: 90, len: 0.8, vol: 1.4, at: 0.04 });
-        tone({ from: 110, to: 34, len: 0.7, vol: 0.7, at: 0.04 });
+      var chord = stepOf(o.n).chord;
+      chord.forEach(function (hz) {
+        tone({ from: hz, len: 0.7, vol: 0.16, type: 'triangle', echo: true });
+        tone({ from: hz * 1.004, len: 0.45, vol: 0.05, type: 'sawtooth', soft: 1800 });
+      });
+      tone({ from: chord[0] / 2, len: 0.4, vol: 0.34 });
+      if (o.look === 'heart') {
+        // 下から上へ、すくい上げる
+        chord.concat(chord.map(function (hz) { return hz * 2; })).forEach(function (hz, i) { bell(hz * 2, 0.26, 0.13, 0.05 + i * 0.045); });
+      } else if (o.look === 'firework') {
+        // 花火が3つ：「ドン」と、開いたあとの「パラパラ」
+        [0.02, 0.15, 0.28].forEach(function (at, k) {
+          tone({ from: 150 + k * 25, to: 48, len: 0.26, vol: 0.55, at: at });
+          hiss({ from: 3600, to: 300, len: 0.22, vol: 0.5, at: at });
+          for (var i = 0; i < 4; i++) bell(chord[(i + k) % 3] * 4, 0.12, 0.07, at + 0.08 + i * 0.035);
+        });
       } else {
-        tone({ from: 170, to: 42, len: 0.4, vol: 0.8 });
-        hiss({ from: 5200, to: 260, len: 0.4, vol: 0.45 });
-        [1046.5, 1318.51, 1567.98, 2093].forEach(function (hz, i) { bell(hz, 0.22, 0.12, 0.06 + i * 0.04); });
+        // 低い「ドン」と、きらきらが駆け上がって下りる
+        tone({ from: 170, to: 46, len: 0.3, vol: 0.5 });
+        [0, 1, 2, 3, 4, 3, 5].forEach(function (k, i) { bell(chord[k % 3] * (k < 3 ? 2 : 4), 0.2, 0.1, 0.04 + i * 0.038); });
+        hiss({ type: 'highpass', from: 6000, to: 9500, len: 0.4, vol: 0.09, attack: 0.05 });
       }
-      shout(o.key, o.key === 'dopa' ? [1, 1.06, 1.12, 1.06][(o.n - ui.voice.first - 2) % 4] : 1);
     },
     big: function () {
       [523.25, 659.26, 783.99, 1046.5, 1318.51].forEach(function (hz, i) { bell(hz, 0.34, 0.22, i * 0.045); });
@@ -245,8 +214,6 @@
     on: true,
     spy: null, // 自己テストが、鳴らしたはずの音を数える
     streakHz: streakHz,
-    turnOf: turnOf,
-    hold: HOLD,
     toggle: function (e) {
       sound.on = !sound.on;
       if (sound.on) unlock(e);

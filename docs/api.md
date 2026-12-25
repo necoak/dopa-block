@@ -387,7 +387,7 @@ Dopa.progress.startItems(progress) -> { count, choices: [key…] }      // 通�
 | `[data-item="hammer"]` など | アイテムのボタン。持っているあいだ `aria-pressed="true"`。ロケット（M2）は、持っているあいだ `data-dir` に `row` ／ `col` |
 | `[data-blocker]` | じゃまをしていて光っているブロック（`tapBlocked` の `blockers`） |
 | `[data-streak]` | れんぞくの表示。値は `view.streak.now`。2以上のときだけ見せる。盤（`[data-board]`）に重ねない |
-| `[data-shout]`・`.play[data-call]` | かけ声の字と、盤のうしろの光。値は `Dopa.ui.callOf(n).key`（`fire`・`thunder`・`dopa`）。れんぞく9以上のときだけ。字は盤に重ねない（D-027） |
+| `[data-shout]`・`.play[data-call]` | かけ声の字と、盤のうしろの光。値は `Dopa.ui.callOf(n).look`（`heart`・`firework`・`rainbow`）。れんぞく9以上のときだけ。字は盤に重ねない（D-029） |
 | `#app[data-phase]` | `view.phase` |
 
 見本（`listPresets()`）は、開くたびに同じ見た目になるようにする（乱数を固定し、時刻や終わらないアニメーションを入れない）。e2e が基準画像と許容0画素で比べる（S-01）。見本は、エンジンの `create`（`seed` と `from`）と決まった操作で作り、画面が盤を手で書かない。
