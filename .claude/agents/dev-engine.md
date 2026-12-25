@@ -1,6 +1,6 @@
 ---
 name: dev-engine
-description: ドパブロックのゲームエンジン担当。盤とブロックの規則、つれだしと連鎖、アイテム、盤を作って解く道具、保存形式、バランス検証ツールを、画面に依存しない純粋なJavaScriptで実装しテストを書く。
+description: ドパブロックのゲームエンジン担当。盤とブロックの規則、れんぞく、アイテム、盤を作って解く道具、保存形式、バランス検証ツールを、画面に依存しない純粋なJavaScriptで実装しテストを書く。
 model: opus
 effort: high
 disallowedTools: WebFetch, WebSearch, Agent
