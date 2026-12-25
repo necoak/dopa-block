@@ -325,47 +325,176 @@
     // 出た合図（音・出口・祝い）。引いて押し出したときは、その場で鳴る
     beat = at(tapped ? (ms * inside) / total : 0, function () {
       beat = null;
+      var call = ui.callOf(e.n);
       ui.sound.play('pop', { n: e.n, last: e.last, size: e.w * e.h });
+      if (call) ui.sound.play('call', { key: call.key, n: e.n });
       bump(e);
-      if (e.big) cheer();
+      if (e.big) cheer(!call);
+      if (call) shoutOut(call, e);
     });
     if (!tapped) fire(beat);
     at(ms, function () {
       gone(node);
       var edge = way[0] ? { x: way[0] < 0 ? -0.35 : view.board.w + 0.35, y: e.y, w: 0, h: e.h } : { x: e.x, y: way[1] < 0 ? -0.35 : view.board.h + 0.35, w: e.w, h: 0 };
-      burst(dom.fx, edge, { color: e.color, count: T.bits + e.w * e.h * 2, power: e.last ? 1.7 : 1, way: way });
+      burst(dom.fx, edge, { color: e.color, count: T.bits + e.w * e.h * 2 + Math.min(8, e.n), power: e.last ? 1.8 : 1 + Math.min(8, e.n) * 0.06, way: way });
     });
     return ms;
   }
 
-  // ブロックが抜けた出口がはねて、火花が散る
+  // ブロックが抜けた出口がはねて、輪が広がり、しずくが散る。数が浮かび、光の玉がれんぞくの数字へ飛ぶ
   function bump(e) {
     var T = ui.timing();
     var way = OUTWARD[e.side];
     animate(dom.inner.querySelector('[data-exit="' + e.color + '"]'), [{ transform: 'scale(1)' }, { transform: 'scale(1.18)', filter: 'brightness(1.35)', offset: 0.35 }, { transform: 'scale(1)' }], { duration: T.bump });
     var gate = way[0] ? { x: way[0] < 0 ? 0 : view.board.w, y: e.y, w: 0, h: e.h } : { x: e.x, y: way[1] < 0 ? 0 : view.board.h, w: e.w, h: 0 };
     burst(dom.fx, gate, { color: e.color, count: Math.ceil(T.bits / 2), power: 0.7, way: way });
+    var spot = { x: gate.x + gate.w / 2, y: gate.y + gate.h / 2 };
+    splash(spot, e.color, 1.2 + Math.max(e.w, e.h) * 0.6);
+    if (e.n > 1) label(spot, e.n, way);
+    orbs(spot, e.color);
   }
 
-  // かけらが飛ぶ。from：飛び始める範囲（マス）。way があれば、その外へ向かう
+  // fx に1つ置いて動かし、終わったら消す
+  function flyer(cls, color, b, frames, opts) {
+    var node = place(el('span', { class: cls, 'data-color': color }), b);
+    dom.fx.appendChild(node);
+    animate(node, frames, Object.assign({ fill: 'both' }, opts));
+    dropLater(node, opts.duration + (opts.delay || 0));
+    return node;
+  }
+
+  function splash(p, color, size) {
+    var ms = ui.timing().splash;
+    if (still || !ms) return;
+    var box = { x: p.x - size / 2, y: p.y - size / 2, w: size, h: size };
+    flyer('splash', color, box, [{ transform: 'scale(.25)', opacity: 1 }, { transform: 'scale(1.5)', opacity: 0 }], { duration: ms, easing: 'cubic-bezier(.1,.7,.4,1)' });
+  }
+
+  // 出たところに「3 れんぞく！」。盤の内側へ少し入れて、画面からはみ出さないようにする
+  function label(p, n, way) {
+    var ms = ui.timing().label;
+    if (still || !ms) return;
+    dom.fx.querySelectorAll('.label').forEach(function (old) { dom.fx.removeChild(old); });
+    var x = Math.max(1.4, Math.min(view.board.w - 1.4, p.x - way[0] * 1.4));
+    var y = Math.max(0.5, Math.min(view.board.h - 0.5, p.y - way[1] * 0.5));
+    var node = flyer('label', null, { x: x - 1.4, y: y - 0.4, w: 2.8, h: 0.8 }, [
+      Object.assign({ opacity: 1, easing: 'cubic-bezier(.2,1.6,.5,1)' }, shift(0, 0, 'scale(.4)')),
+      Object.assign({ opacity: 1, offset: 0.25 }, shift(0, -0.1, 'scale(1.1)')),
+      Object.assign({ opacity: 1, offset: 0.7 }, shift(0, -0.35, 'scale(1)')),
+      Object.assign({ opacity: 0 }, shift(0, -0.8, 'scale(1)')),
+    ], { duration: ms });
+    node.appendChild(el('b', { text: String(n) }));
+    node.appendChild(doc.createTextNode(words().streak + '！'));
+  }
+
+  // 光の玉。れんぞくの数字（盤の上のまん中）へ、弧を描いて吸いこまれる
+  function orbs(p, color) {
+    var ms = ui.timing().orb;
+    if (still || !ms) return;
+    var dx = view.board.w / 2 - p.x;
+    var dy = -(fit.wall + LAYOUT.gap + fit.streak * 0.4) / fit.cell - p.y;
+    var side = p.x < view.board.w / 2 ? -1 : 1;
+    [0.62, 0.46, 0.34, 0.24].forEach(function (size, i) {
+      flyer('orb', color, { x: p.x - size / 2, y: p.y - size / 2, w: size, h: size }, [
+        Object.assign({ opacity: 1 }, shift(0, 0, 'scale(.5)')),
+        Object.assign({ opacity: 1, offset: 0.45 }, shift(dx * 0.3 + side * 0.5, dy * 0.5, 'scale(1.2)')),
+        Object.assign({ opacity: 0.9 }, shift(dx, dy, 'scale(.7)')),
+      ], { duration: ms, delay: i * 28, easing: 'cubic-bezier(.45,.1,.8,.6)' });
+    });
+  }
+
+  // ---- かけ声（れんぞく9個めから。言葉は src/ui/voice.js） ----
+  // 字はれんぞくの数字の上に出し、盤のブロックは隠さない。操作も止めない
+  function shoutOut(call, e) {
+    var T = ui.timing();
+    hush();
+    drawShout(call);
+    var letters = dom.shout.childNodes;
+    for (var i = 0; i < letters.length; i++) {
+      animate(letters[i], [
+        { transform: 'translateY(60%) scale(.2)', opacity: 0, easing: 'cubic-bezier(.2,1.5,.4,1)' },
+        { transform: 'translateY(-12%) scale(1.18)', opacity: 1, offset: 0.24 },
+        { transform: 'translateY(0) scale(1)', opacity: 1, offset: 0.4 },
+        { transform: 'translateY(0) scale(1)', opacity: 1, offset: 0.8 },
+        { transform: 'translateY(-30%) scale(1)', opacity: 0 },
+      ], { duration: T.letter ? T.shout : 0, delay: i * T.letter, fill: 'both' });
+    }
+    var node = dom.shout;
+    at(T.shout + letters.length * T.letter, function () { if (dom.shout === node) hush(); });
+    if (!T.burst) return;
+    var way = OUTWARD[e.side];
+    var spot = { x: way[0] ? (way[0] < 0 ? 0 : view.board.w) : e.x + e.w / 2, y: way[1] ? (way[1] < 0 ? 0 : view.board.h) : e.y + e.h / 2 };
+    SHOWS[call.key](spot, way);
+  }
+  function drawShout(call) {
+    dom.shout = el('div', { class: 'shout', 'data-shout': call.key, 'aria-hidden': 'true' }, call.text.split('').map(function (c) { return el('span', { text: c }); }));
+    dom.shout.style.setProperty('--n', call.text.length);
+    dom.streak.appendChild(dom.shout);
+  }
+  function hush() {
+    if (dom.shout && dom.shout.parentNode) dom.shout.parentNode.removeChild(dom.shout);
+    dom.shout = null;
+  }
+
+  var SHOWS = {
+    // 盤の下から火が立ちのぼる
+    fire: function (spot) {
+      var ms = ui.timing().flame;
+      for (var i = 0; i < 18; i++) {
+        var size = 0.5 + Math.random() * 0.7;
+        var x = (view.board.w * (i + Math.random())) / 18;
+        flyer('flame', i % 3 ? 'red' : 'yellow', { x: x - size / 2, y: view.board.h - size * 0.4, w: size, h: size }, [
+          Object.assign({ opacity: 0.95 }, shift(0, 0, 'rotate(45deg) scale(.4)')),
+          Object.assign({ opacity: 0.9, offset: 0.4 }, shift((Math.random() - 0.5) * 0.6, -1.2, 'rotate(45deg) scale(1.1)')),
+          Object.assign({ opacity: 0 }, shift((Math.random() - 0.5) * 1.2, -2.6 - Math.random() * 1.8, 'rotate(45deg) scale(.2)')),
+        ], { duration: ms * (0.8 + Math.random() * 0.4), delay: Math.random() * 120, easing: 'ease-out' });
+      }
+      splash(spot, 'yellow', 4);
+    },
+    // 出口へ稲妻が落ちる。画面は1回だけ白くなる
+    thunder: function (spot) {
+      var ms = ui.timing().flash;
+      [[spot.x, spot.y], [view.board.w - spot.x, view.board.h * 0.6]].forEach(function (to, k) {
+        var from = to[0] + (Math.random() - 0.5) * 2;
+        var top = -1.6;
+        var line = [];
+        for (var i = 0; i <= 7; i++) {
+          var j = i && i < 7 ? (i % 2 ? 0.5 : -0.5) : 0;
+          line.push((from + ((to[0] - from) * i) / 7 + j).toFixed(2) + ',' + (top + ((to[1] - top) * i) / 7 - top).toFixed(2));
+        }
+        var node = flyer('bolt', null, { x: 0, y: top, w: view.board.w, h: view.board.h - top }, [{ opacity: 0 }, { opacity: 1, offset: 0.1 }, { opacity: 0.35, offset: 0.35 }, { opacity: 1, offset: 0.5 }, { opacity: 0 }], { duration: ms * 2, delay: k * 70 });
+        node.innerHTML = '<svg viewBox="0 0 ' + view.board.w + ' ' + (view.board.h - top) + '"><polyline points="' + line.join(' ') + '"/><polyline points="' + line.join(' ') + '"/></svg>';
+      });
+      flyer('flash', null, { x: -1, y: -2, w: view.board.w + 2, h: view.board.h + 4 }, [{ opacity: 0.55 }, { opacity: 0 }], { duration: ms, easing: 'ease-out' });
+      shake();
+    },
+    // 4色のしずくが、出口から盤いっぱいに噴き出す
+    dopa: function (spot, way) {
+      Dopa.config.colors.forEach(function (c, i) {
+        burst(dom.fx, { x: spot.x, y: spot.y, w: 0, h: 0 }, { color: c.key, count: 6, power: 2.3, way: way });
+        at(i * 55, function () { splash(spot, c.key, 3 + i * 1.6); });
+      });
+    },
+  };
+
+  // しずくが飛び散って、落ちる。from：飛び始める範囲（マス）。way があれば出口の外側で、画面の端で切れないように盤の側へはね返す
   function burst(box, from, o) {
     var T = ui.timing();
-    if (still || !T.burst || box.childNodes.length > 110) return;
+    if (still || !T.burst || box.childNodes.length > 150) return;
     var way = o.way || [0, 0];
     for (var i = 0; i < o.count; i++) {
-      var size = 0.14 + Math.random() * 0.2;
+      var size = 0.16 + Math.random() * Math.random() * 0.34;
       var turn = Math.random() * Math.PI * 2;
       var reach = (0.5 + Math.random() * 1.1) * o.power;
-      var push = Math.random() * o.power;
-      // 横の出口の外は画面の端が近いので、上下に広がるほうを大きくする
-      var dx = Math.cos(turn) * reach * (way[0] ? 0.5 : 1) + way[0] * push * 0.3;
-      var dy = Math.sin(turn) * reach + way[1] * push;
-      var bit = place(el('span', { class: 'bit', 'data-color': o.color }), { x: from.x + Math.random() * from.w - size / 2, y: from.y + Math.random() * from.h - size / 2, w: size, h: size });
+      var dx = Math.cos(turn) * reach * (way[0] ? 0.6 : 1.1) - way[0] * Math.random() * 1.3 * o.power;
+      var dy = Math.sin(turn) * reach * 0.7 - way[1] * Math.random() * 0.8 * o.power;
+      var lift = (0.3 + Math.random() * 0.8) * o.power; // 跳ね上がってから落ちる
+      var bit = place(el('span', { class: 'bit drop', 'data-color': o.color }), { x: from.x + Math.random() * from.w - size / 2, y: from.y + Math.random() * from.h - size / 2, w: size, h: size });
       box.appendChild(bit);
       animate(bit, [
-        Object.assign({ opacity: 1, easing: 'cubic-bezier(.1,.7,.4,1)' }, shift(0, 0, 'rotate(0deg)')),
-        Object.assign({ opacity: 1, offset: 0.6, easing: 'ease-in' }, shift(dx, dy, 'rotate(160deg)')),
-        Object.assign({ opacity: 0 }, shift(dx * 1.1, dy + 0.7, 'rotate(260deg) scale(.4)')),
+        Object.assign({ opacity: 1, easing: 'cubic-bezier(.15,.75,.5,1)' }, shift(0, 0, 'scale(1.3)')),
+        Object.assign({ opacity: 1, offset: 0.42, easing: 'cubic-bezier(.5,0,.9,.6)' }, shift(dx * 0.7, dy - lift, 'scale(1)')),
+        Object.assign({ opacity: 0.9 }, shift(dx, dy + 1.3 * o.power, 'scale(.35)')),
       ], { duration: T.burst * (0.8 + Math.random() * 0.4), fill: 'forwards' });
       dropLater(bit, T.burst * 1.2);
     }
@@ -435,6 +564,7 @@
   function syncStreak(out) {
     var T = ui.timing();
     var n = view.streak.now;
+    syncSky(n);
     var box = dom.streak.querySelector('[data-streak]');
     if (n < 2) {
       if (!box) return;
@@ -452,17 +582,26 @@
     box.setAttribute('data-streak', n);
     box.firstChild.textContent = String(n);
     if (!out) return;
-    box.classList.toggle('big', out.big);
-    if (!out.big) animate(box, [{ transform: 'scale(1.2)' }, { transform: 'scale(1)' }], { duration: T.tick, easing: 'ease-out' });
+    var big = out.big && !ui.callOf(n); // かけ声があるときは、字に重ならないように、ふくらまない
+    box.classList.toggle('big', big);
+    if (!big) animate(box, [{ transform: 'scale(1.2)' }, { transform: 'scale(1)' }], { duration: T.tick, easing: 'ease-out' });
   }
 
-  // 5の倍数の祝い。操作は止めない
-  function cheer() {
+  // かけ声が続いているあいだ、盤のうしろが光る
+  function syncSky(n) {
+    var call = ui.callOf(n);
+    if (call) dom.root.setAttribute('data-call', call.key);
+    else dom.root.removeAttribute('data-call');
+    dom.sky.classList.toggle('turning', Boolean(call) && !still && ui.timing().sky);
+  }
+
+  // 5の倍数の祝い。操作は止めない。ring：祝いの音を鳴らし、数字もふくらませる（かけ声があるときは、声と字にゆずる）
+  function cheer(ring) {
     var T = ui.timing();
     var box = dom.streak.querySelector('[data-streak]');
-    ui.sound.play('big');
+    if (ring) ui.sound.play('big');
     if (!box) return;
-    animate(box, [{ transform: 'scale(.8)' }, { transform: 'scale(1.45)', offset: 0.3, easing: 'ease-out' }, { transform: 'scale(1.3)', offset: 0.6, easing: 'ease-in' }, { transform: 'scale(1)' }], { duration: T.cheer });
+    if (ring) animate(box, [{ transform: 'scale(.8)' }, { transform: 'scale(1.45)', offset: 0.3, easing: 'ease-out' }, { transform: 'scale(1.3)', offset: 0.6, easing: 'ease-in' }, { transform: 'scale(1)' }], { duration: T.cheer });
     shake();
     var row = { x: dom.streak.clientWidth / fit.cell / 2 - 1.2, y: 0.3, w: 2.4, h: 0.2 };
     Dopa.config.colors.forEach(function (c) { burst(dom.streak, row, { color: c.key, count: T.bits, power: 1.6, way: [0, -1] }); });
@@ -501,6 +640,7 @@
   function showClear() {
     var w = words();
     ui.sound.play('clear');
+    Dopa.config.colors.forEach(function (c, i) { burst(dom.fx, { x: view.board.w * (i + 0.5) / 4, y: view.board.h * 0.55, w: 0.5, h: 0 }, { color: c.key, count: ui.timing().bits, power: 2 }); });
     banner = el('div', { class: 'banner' }, [
       el('strong', { 'data-nowrap': true, text: w.clear }),
       el('span', { 'data-nowrap': true, text: w.next }),
@@ -516,6 +656,7 @@
     beat = null;
     clearing = null;
     ghosts = 0;
+    hush();
     dropPointers();
     held = null;
     dom.streak.querySelectorAll('.bit, .streak:not([data-streak])').forEach(function (n) { dom.streak.removeChild(n); });
@@ -644,6 +785,16 @@
     return best;
   }
 
+  // 通ったマスが、ブロックの色に光って消える
+  function wakeOf(b, from) {
+    var ms = ui.timing().wake;
+    if (still || !ms) return;
+    var node = place(el('span', { class: 'wake', 'data-color': b.color }), { x: from.x, y: from.y, w: b.w, h: b.h });
+    dom.inner.insertBefore(node, dom.landing);
+    animate(node, [{ opacity: 0.75, transform: 'scale(1)' }, { opacity: 0, transform: 'scale(.86)' }], { duration: ms, easing: 'ease-out', fill: 'forwards' });
+    dropLater(node, ms);
+  }
+
   // 指の位置に合わせる（つかんだ所とのずれは保つ）
   function follow(d, e) {
     var now = performance.now();
@@ -663,8 +814,12 @@
     d.press = pressing(d);
     var cell = d.press ? d.press.cell : snap(d);
     if (cell.x !== d.cell.x || cell.y !== d.cell.y) {
+      var from = d.cell;
       d.cell = cell;
-      ui.sound.play('slide');
+      var cells = Math.abs(cell.x - from.x) + Math.abs(cell.y - from.y);
+      d.steps += cells;
+      ui.sound.play('slide', { step: d.steps, cells: cells });
+      wakeOf(d.block, from);
       if (cell.x !== d.block.x || cell.y !== d.block.y) d.left = true;
       showLanding(d);
     }
@@ -767,7 +922,7 @@
     drag = {
       pid: pid, id: block.id, block: block, node: node, sx: e.clientX, sy: e.clientY,
       raw: home, pos: home, shown: home, seen: home, cell: home, press: null,
-      trail: [], left: false, far: 0, log: [{ x: home.x, y: home.y, t: now }], time: now, frame: 0,
+      trail: [], left: false, far: 0, steps: 0, log: [{ x: home.x, y: home.y, t: now }], time: now, frame: 0,
     };
     learn(drag);
     node.classList.add('held');
@@ -959,7 +1114,8 @@
     dom.stage = el('div', { class: 'stage' });
     dom.streak = el('div', { class: 'streak-row' });
     dom.items = el('div', { class: 'items' });
-    dom.root = el('div', { class: 'screen play', 'aria-live': 'off' }, [dom.head, dom.stage, dom.items]);
+    dom.sky = el('div', { class: 'sky', 'aria-hidden': 'true', 'data-allow-overflow': '' });
+    dom.root = el('div', { class: 'screen play', 'aria-live': 'off' }, [dom.sky, dom.head, dom.stage, dom.items]);
     root.appendChild(dom.root);
     setState(first);
     dom.root.setAttribute('data-mode', view.mode);
@@ -989,8 +1145,9 @@
     }
     if (p.blocked !== undefined) showBlocked(Dopa.engine.apply(state, { type: 'tap', id: p.blocked }).events[0]);
     if (p.big) dom.streak.querySelector('[data-streak]').classList.add('big');
+    if (p.shout) drawShout(ui.callOf(view.streak.now));
     (p.bits || []).forEach(function (b) {
-      dom.fx.appendChild(place(el('span', { class: 'bit', 'data-color': b.color }), b));
+      dom.fx.appendChild(place(el('span', { class: 'bit drop', 'data-color': b.color }), b));
     });
   }
 

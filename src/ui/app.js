@@ -55,6 +55,8 @@
         ],
       },
     },
+    // れんぞく11個め。かけ声の字と、盤のうしろの光（下ごしらえ3手のあと、続けて11個）
+    { screen: 'play', preset: 'call', run: { mode: 'normal', from: { stage: 3, items: { hammer: 1, bomb: 1 } }, moves: 14 }, look: { shout: true } },
     { screen: 'result', preset: 'clear', run: { mode: 'normal', moves: 'all' } },
     { screen: 'result', preset: 'dopa', run: { mode: 'dopa', moves: 'all' } },
   ];

@@ -167,6 +167,129 @@ html:has(#app[data-screen="play"]) { overscroll-behavior: none; }
   box-shadow: 0 0 0 4px var(--block-yellow);
 }
 
+/* しずく・輪・光の玉・浮かぶ数 */
+.splash,
+.orb,
+.label,
+.flame,
+.bolt,
+.flash,
+.wake {
+  position: absolute;
+  left: calc(var(--cell) * var(--x));
+  top: calc(var(--cell) * var(--y));
+  width: calc(var(--cell) * var(--w));
+  height: calc(var(--cell) * var(--h));
+  pointer-events: none;
+}
+.drop {
+  border-radius: 50%;
+  background: radial-gradient(circle at 34% 28%, #ffffff 0 14%, var(--c-hi) 30%, var(--c) 62%, var(--c-lo) 100%);
+}
+.splash {
+  border-radius: 50%;
+  background: radial-gradient(circle, rgba(255, 255, 255, 0.95) 0 22%, transparent 46%);
+  box-shadow: inset 0 0 0 5px var(--c-hi), 0 0 0 3px var(--c);
+}
+.orb {
+  border-radius: 50%;
+  background: radial-gradient(circle, #ffffff 0 34%, var(--c-hi) 58%, var(--c) 100%);
+  box-shadow: 0 0 10px 4px var(--c-hi);
+}
+.label {
+  z-index: 2;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 2px;
+  color: #ffffff;
+  font-size: calc(var(--cell) * 0.32);
+  font-weight: 900;
+  line-height: 1;
+  white-space: nowrap;
+  text-shadow: 0 2px 0 var(--accent-deep), 0 -2px 0 var(--accent-deep), 2px 0 0 var(--accent-deep), -2px 0 0 var(--accent-deep), 2px 2px 0 var(--accent-deep), -2px -2px 0 var(--accent-deep), 2px -2px 0 var(--accent-deep), -2px 2px 0 var(--accent-deep);
+}
+.label b { font-size: calc(var(--cell) * 0.62); font-variant-numeric: tabular-nums; }
+.wake {
+  border-radius: calc(var(--cell) * 0.27);
+  background: var(--c-hi);
+}
+.flame {
+  border-radius: 0 55% 55% 55%;
+  background: radial-gradient(circle at 66% 66%, #ffffff 0 12%, var(--block-yellow) 34%, var(--c) 78%);
+}
+.bolt svg { width: 100%; height: 100%; overflow: visible; }
+.bolt polyline {
+  fill: none;
+  stroke: var(--block-yellow);
+  stroke-width: 0.26;
+  stroke-linejoin: bevel;
+}
+.bolt polyline + polyline { stroke: #ffffff; stroke-width: 0.11; }
+.flash { background: radial-gradient(closest-side, #ffffff 40%, transparent); }
+
+/* かけ声。れんぞくの数字のすぐ上（低い画面では、上の帯に重なる）。盤には重ならない。どの色の上でも読めるように、濃いふちと白いふちを付ける */
+.shout {
+  --size: min(54px, calc((min(100vw, var(--app-max)) - 20px) / var(--n)));
+  --edge: #3a0f6e;
+  position: absolute;
+  bottom: calc(var(--streak) * 0.8);
+  left: 0;
+  right: 0;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  color: #ffffff;
+  font-size: var(--size);
+  font-weight: 900;
+  line-height: 1;
+  white-space: nowrap;
+  pointer-events: none;
+}
+.shout span {
+  width: 1em;
+  text-align: center;
+  text-shadow: 3px 0 0 var(--edge), -3px 0 0 var(--edge), 0 3px 0 var(--edge), 0 -3px 0 var(--edge), 2px 2px 0 var(--edge), -2px 2px 0 var(--edge), 2px -2px 0 var(--edge), -2px -2px 0 var(--edge), 0 6px 0 var(--edge), 0 0 8px #ffffff, 0 0 14px #ffffff;
+}
+.shout[data-shout="fire"] { --edge: #b3112f; color: #ffe14d; }
+.shout[data-shout="thunder"] { color: #ffe14d; }
+.shout[data-shout="dopa"] span:nth-child(4n + 1) { color: #ff8a99; }
+.shout[data-shout="dopa"] span:nth-child(4n + 2) { color: #ffd84d; }
+.shout[data-shout="dopa"] span:nth-child(4n + 3) { color: #7ee8a2; }
+.shout[data-shout="dopa"] span:nth-child(4n) { color: #8fd0ff; }
+
+/* 盤のうしろの光（かけ声が続いているあいだ） */
+.screen.play { isolation: isolate; }
+.sky {
+  position: absolute;
+  z-index: -1;
+  inset: 0;
+  overflow: hidden;
+  overflow: clip;
+  opacity: 0;
+  pointer-events: none;
+}
+/* 半分の大きさで描いて2倍に広げる（スマホで、大きな絵を持たなくて済む） */
+.sky::before {
+  content: "";
+  position: absolute;
+  left: 50%;
+  top: 50%;
+  width: 56vmax;
+  height: 56vmax;
+  margin: -28vmax 0 0 -28vmax;
+  transform: scale(2.1);
+}
+.play[data-call] .sky { opacity: 1; transition: opacity 200ms; }
+.play[data-call="fire"] .sky::before { background: repeating-conic-gradient(#ffd9a8 0 7.5deg, #ffeccb 7.5deg 15deg); }
+.play[data-call="thunder"] .sky::before { background: repeating-conic-gradient(#d9c2ff 0 7.5deg, #fff3b0 7.5deg 15deg); }
+.play[data-call="dopa"] .sky::before { background: repeating-conic-gradient(#ffd0d8 0 10deg, #fff0b8 10deg 20deg, #c9f5d6 20deg 30deg, #cfe8ff 30deg 40deg); }
+.sky.turning::before { will-change: transform; animation: turn 40s linear infinite; }
+@keyframes turn { from { transform: scale(2.1) rotate(0deg); } to { transform: scale(2.1) rotate(360deg); } }
+.play[data-call] .streak {
+  text-shadow: 2px 0 0 #ffffff, -2px 0 0 #ffffff, 0 2px 0 #ffffff, 0 -2px 0 #ffffff;
+}
+
 /* 「○ れんぞく」。盤の上に、いつも場所を空けてある（出ても消えても盤が動かない）。高さ --streak は ui.fitBoard が決める。
    はじけるときは下の端を軸に大きくなるので、上へふくらみ、盤には重ならない */
 .streak-row {
