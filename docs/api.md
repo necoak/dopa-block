@@ -4,7 +4,8 @@
 
 規則の正は `docs/game-design.md`（企画書）で、この文書はそれを関数・操作・イベント・データの形に写したものです。食い違ったら企画書が正で、PM に知らせます。
 
-- **【M1】** の印は、手ざわりの試作（M1）で作った範囲。印のないものは M2 で作る（どのタスクで作るかは `docs/backlog.md` の M2 の節。保存は M3 で画面とつなぐ）
+- **【M1】** の印は、手ざわりの試作（M1）で作った範囲。印のないものは M2 で作った。**【M3】** の印は M3 で作る（どのタスクで作るかは `docs/backlog.md` の M3 の節）
+- 2026-12-25 に、M2 のコードと突き合わせて細部を足し（H-012）、M3 の分（8節「画面とのつなぎ」、9節の目印）を足した。約束を変えたところはない
 - 2026-12-25 に、M2 の計画に合わせて直した（D-032 と、細部の D-033）
 - 2026-12-24 に、規則の変更（D-020〜D-023。1つの操作で出るのは、自分が動かしたブロック1個だけ）に合わせて書き直した。それより前の D-005・D-010〜D-017 と `docs/backlog.md` の Q-番号は、この文書と食い違うところでは効かない（細部は D-024）
 
@@ -23,7 +24,7 @@
 | 名前 | ファイル | 中身 | 持ち主 | いつ |
 | --- | --- | --- | --- | --- |
 | `Dopa.config` | `config.js` | ゲームの数値（下の表） | dev-engine | 【M1】 |
-| `Dopa.util` | `util.js` | 共通の小道具（丸め、深いコピー） | dev-engine | 【M1】 |
+| `Dopa.util` | `util.js` | 共通の小道具（丸め、深いコピー）。`bandOf(bands, れんぞく)` は、`config.dopaReel.bands` の何番めの段か（0から。`minStreak` 以上のうち、いちばんあとのもの）。エンジンと `Dopa.sim` が使う | dev-engine | 【M1】 |
 | `Dopa.rng` | `rng.js` | シード付き乱数 | dev-engine | 【M1】 |
 | `Dopa.boards` | `boards.js` | 盤のデータ（2.5節）。道具が書き出す | dev-engine | 【M1】 |
 | `Dopa.board` | `board.js` | **規則の層**：盤1つの上の規則だけ（3.1節） | dev-engine | 【M1】 |
@@ -163,9 +164,9 @@ Dopa.engine.actions(state) -> [action] // いま出せる操作（UI はこれ�
 | --- | --- | --- |
 | `seed` | 整数か文字列。UI は起動時に作る（`?seed=` があればそれ） | 【M1】 |
 | `mode` | `'normal'` / `'dopa'` | 【M1】 |
-| `startItems` | 通常の始めに持つアイテム `['bomb', …]`（8節の `startItems` から選んだもの。2つ選べるときは `['bomb', 'bomb']` のように同じものでもよい）。省くと決まりの始めのアイテム | M2 |
-| `progress` | 8節の `progress`。`startItems` が選んでよいものかを確かめるのに使う（違えば決まりの始めのアイテムにする） | M2 |
-| `from` | **見本と確認のためだけ**：`{ stage, movesLeft, items, boards }`。その面・その残りから始める。`movesLeft` は1以上の整数（省くと、決まりの始めの持ち手数）。`boards` は面の順の盤の id（`[null, null, 'n006']`。`null` と足りない分は、ふつうに選ぶ）で、名前を書いた盤は反転も色の入れ替えもせず、データのまま出す（乱数を引く回数は変えない）。`items` は `{ hammer: 99 }` のように数を直に決める（`maxItems` を見ない。結果の画面の見本を、ブロックを全部壊して作るため） | 【M1】は `stage` と `items`。`movesLeft`・`boards` は M2 |
+| `startItems` | 通常の始めに持つアイテム `['bomb', …]`（8節の `startItems` から選んだもの。2つ選べるときは `['bomb', 'bomb']` のように同じものでもよい）。**ちょうど `count` 個**でなければ（足りない・多い・選べないものが混ざる）、全部を捨てて決まりの始めのアイテム（ハンマー1つ）になる。省いてもハンマー1つで、2つ選べるようになっても増えない。だから、画面は通常を始めるたびに、ちょうど `count` 個を必ず渡す（8節「画面とのつなぎ」） | M2 |
+| `progress` | 8節の `progress`。`startItems` が選んでよいものかを確かめるのに使う（違えば決まりの始めのアイテムにする）。省くと、模型が1つもできていないとみなす | M2 |
+| `from` | **見本と確認のためだけ**：`{ stage, movesLeft, items, boards }`。その面・その残りから始める。`movesLeft` は1以上の整数（省くと、決まりの始めの持ち手数）。`boards` は面の順の盤の id（`[null, null, 'n006']`。`null` と足りない分は、ふつうに選ぶ）で、名前を書いた盤は反転も色の入れ替えもせず、データのまま出す（乱数を引く回数は変えない）。名前を書いた盤は、ほかの面の候補から外す（同じ回に2度出ない）。知らない id と、ほかのモードの盤の id は**例外**を投げる（見本の書きまちがいに気づくため。`create` が例外を投げるのは、ここだけ）。`items` は `{ hammer: 99 }` のように数を直に決める（`maxItems` を見ない。結果の画面の見本を、ブロックを全部壊して作るため） | 【M1】は `stage` と `items`。`movesLeft`・`boards` は M2 |
 
 乱数を引く順（変えると見本が全部変わる）：`create` で1面ずつ、盤 → 左右の反転 → 色の入れ替え（`config.colors` の4色を並べ替えて、もとの4色に当てる。3色の盤にも緑が出る）。そのあとは、面を消し切るたびにドパリール（目 → アイテムの種類。種類は、アイテムがもらえるときだけ引く）。ほかでは引かない。同じ回に同じ盤は2度出さない。面に出せる盤は、`w`・`h`・色の数が同じで、`setups` が幅に入るもの（通常の4面と7面は同じ50面から選ぶ）。
 
@@ -221,7 +222,7 @@ create → play ─（消し切った）→ clear ─ next → play（次の面�
 
 `stuck` で `item` を使うと、壊したあと、持ち手数が `config.items` の `stuckMoves`（3）だけ増えて `play` に戻る（D-032(1)）。イベントは `itemUsed` → `blockBroken`… → `movesChanged`（`reason: 'item'`、`delta: 3`）。それで消し切ったときも3手増やし、そのあと `stageCleared` へ進む（増えた分は次の面に残る）。`'noTarget'` のときは、アイテムも手数も変わらない。`play` で使ったアイテムでは増えない。
 
-`next` で次の面に入るとき（通常、M2）：持ち手数が `config.rules.minStageMoves`（3手）より少なければ、3手にする（D-012(1)）。イベントは `stageStarted` → `movesChanged`（`reason: 'refill'`、`delta` は足した数）。3手以上あれば変えず、`movesChanged` も出さない。だから、`next` のあとは必ず `play` になる。`create` で始めた面には当てない。
+`next` で次の面に入るとき（通常、M2）：持ち手数が `config.rules.minStageMoves`（3手）より少なければ、3手にする（D-012(1)）。イベントは `stageStarted` → `movesChanged`（`reason: 'refill'`、`delta` は足した数）。3手以上あれば変えず、`movesChanged` も出さない。だから、次の面に入った `next` のあとは必ず `play` になる（最後の面の `next` は `result`）。`create` で始めた面には当てない。
 
 1つの操作の中で決める順：盤の規則（動かす・出す・壊す）→ 手数を1引く（`move` だけ。`item` は引かない）→ れんぞくが5の倍数になったら1戻す → `stuck` で使ったアイテムなら、3手増やす → 消し切ったか（消し切ったらドパリール）→ 持ち手数が0なら `stuck`。消し切ったのが最後の1手なら `clear`（失敗にしない）。イベントもこの順（例は6節）。
 
@@ -254,7 +255,7 @@ create → play ─（消し切った）→ clear ─ next → play（次の面�
 | `'noTarget'` | 壊れるブロックがない（アイテムは減らない） |
 | `'noUndo'` | 戻せる手がない |
 
-取り消し（M2）：`undo` は、直前の `move` の前の盤・持ち手数・つかった手数・かけら・れんぞく（`now`・`best`・`stage`）に戻す（途切れたれんぞくも、もとの数に戻る）。乱数は `move` では消し切ったときしか引かれず、面が終わったら取り消せないので、戻さなくてよい。持ち手数が0になった最後の1手も戻せる（`stuck` から `play` に戻る）。戻したあと、`item` を使ったあと、面が終わったあとは、次の `move` まで使えない。ドパモードにはない。
+取り消し（M2）：`undo` は、直前の `move` の前の盤・持ち手数・つかった手数・かけら・れんぞく（`now`・`best`・`stage`）に戻す（途切れたれんぞくも、もとの数に戻る）。乱数は `move` では消し切ったときしか引かれず、面が終わったら取り消せないので、戻さなくてよい。持ち手数が0になった最後の1手も戻せる（`stuck` から `play` に戻る）。イベントは `undone` → `movesChanged`（`reason: 'undo'`、`delta` は戻った数）。れんぞくが5の倍数になって1手戻っていた手は、差し引き0なので `movesChanged` を出さない（`undone` だけ）。戻したあと、`item` を使ったあと、面が終わったあとは、次の `move` まで使えない。ドパモードにはない。
 
 ## 6. イベント（events）
 
@@ -270,7 +271,7 @@ create → play ─（消し切った）→ clear ─ next → play（次の面�
 | `streakBroken` | `count`（途切れる前のれんぞくの数。2以上）。出さずに置いたときだけ | 【M1】 |
 | `tapBlocked` | `id`（押したブロック）、`blockers`（3.1節）。道がなくて出なかった（`state` は変わらない） | 【M1】 |
 | `movesChanged` | `left`、`delta`、`reason`：`'move'` ／ `'streak'` ／ `'item'`（`stuck` で使ったアイテムの3手） ／ `'undo'` ／ `'refill'`（次の面に入るときに3手まで足した。4節）。ドパモードでは出さない | M2 |
-| `undone` | — | M2 |
+| `undone` | — （このあとに `movesChanged(undo)` が続く。差が0なら続かない。5節） | M2 |
 | `stageCleared` | `stage`、`bestStreak`（この回の最高）、`stageStreak`（この面の最高。`view.streak.stage`）、`shards`（リールの前のかけら） | 【M1】（`stageStreak`・`shards` は M2） |
 | `reelSpun` | `symbol`（`'x1'`・`'x2'`・`'x3'`・`'x5'`・`'x10'`・`'item'`）、`multiplier`、`item`（なければ `null`）、`shards`（掛けたあと）。`stageCleared` のすぐあとに必ず1つ。アイテムの目を置き換えたときは、置き換えたあとの目（`'x3'`）だけを知らせる | M2 |
 | `stuck` | `items`（残っているアイテムの `key` の配列。空のこともある）。取り消しは必ず使える | M2 |
@@ -318,24 +319,26 @@ create → play ─（消し切った）→ clear ─ next → play（次の面�
   items: [{ key, label, left, infinite, usable, addMoves }],           // 【M1】無限なら left は null。M2 で3種類とも入り（0個のものも）、addMoves（いま使うと増える持ち手数。stuck なら3、ほかは0）が付く
   streak: { now, best, stage },                                        // 【M1】れんぞく。best はこの回の最高、stage はこの面の最高（M2）
   shards: { stage, run },                                              // M2（M1 は 0）。stage はいまの面で消した分（リールの前）、run は回に入った分の合計
-  clear:  { stage, bestStreak, stageStreak, shards, reel } | null,     // 【M1】は stage と bestStreak。shards はリールの前、reel は reelSpun の中身と同じ
+  clear:  { stage, bestStreak, stageStreak, shards, reel } | null,     // 【M1】は stage と bestStreak。shards はリールの前、reel は { symbol, multiplier, item, shards }（reelSpun から type を除いたもの）
   result: { cleared, reason, stage, stages, blocksLeft, bestStreak, movesUsed, shards } | null   // 【M1】（reason・shards は M2。reason は runEnded と同じ）
 }
 ```
 
 - `modeLabel` と `items[].label` は、ドパモードではひらがなとカタカナだけの言葉を返す
 - `clear` は phase が `clear` のときだけ、`result` は `result` のときだけ入る。ほかは `null`。`phase` が `clear`・`result` のあいだも `board` は入る（消し切ったら `blocks` は空）
+- `shards.stage` と `streak.stage` は、`clear` と `result` でも、その面の数のまま残る（0に戻るのは、次の面に入ったとき）。`clear` に入った時点で、`shards.run` にはリールの倍率を掛けた分が、`items` には当たったアイテムが、もう入っている（画面が、リールが止まるまで見せないのは演出）
 - `state` の中身（`rng`、面ごとの盤の割り当て、取り消しのための控えなど）は画面が読まない
 
 ## 8. 保存
 
-M2 で形（`Dopa.save`・`Dopa.progress`）を作り、M3 で画面とつなぐ。M2 の画面は、保存も読み出しもしない。
+M2 で形（`Dopa.save`・`Dopa.progress`）を作った。画面とつなぐのは M3（下の「画面とのつなぎ」）。
 
 ```js
 data = {
   format: 1,
   progress: { shards, records: { clears, bestStage, bestStreak } },   // かけらの合計と、通常の記録
   sound: true,
+  startItems: ['bomb'],                                              // 【M3】タイトルで選んだ始めのアイテム。まだ選んでいなければ []（Q-18。いまのコードにはまだない）
   run: state | null                                                  // 途中の回（Dopa.engine の state をそのまま）
 }
 
@@ -344,7 +347,7 @@ Dopa.save.serialize(data) -> string
 Dopa.save.parse(string) -> { data, broken }                          // 例外を投げない
 
 Dopa.progress.addRun(progress, state) -> { progress, gained, steps }  // 結果に着いた回を1回だけ足す
-Dopa.progress.view(progress) -> { shards, models: [{ key, label, need, have, done }], current, records }
+Dopa.progress.view(progress) -> { shards, models: [{ key, label, need, have, done }], current, records }   // current は、いま作っている模型の key。全部できたら null
 Dopa.progress.startItems(progress) -> { count, choices: [key…] }      // 通常の始めに選べるアイテム（count 個。同じものを2つでもよい）
 ```
 
@@ -354,9 +357,27 @@ Dopa.progress.startItems(progress) -> { count, choices: [key…] }      // 通�
 - 途中で終わった回（`cleared: false`。ドパモードの「おわる」も）も、同じように `addRun` で足す
 - phase が `result` になったら、画面はすぐ `addRun` した `progress` と `run: null` を**いっしょに1回で**書く（閉じて開き直しても、2度足されない）
 - 途中の回は、`apply` のたびに書く。続きから始めたときも、ドパリールは引き直されない（`rng` が `run` に入っている）
-- `parse` は、読めなければ `empty()` と `broken: true` を返す。`run` だけが読めない・版（`state.v`）が違うときは、`run` だけを `null` にして `progress` を残す
+- `parse` は、読めなければ `empty()` と `broken: true` を返す。`run` だけが読めない・版（`state.v`）が違うときは、`run` だけを `null` にして `progress` を残す（`broken` は `false`）。記録や音だけが読めないときも、そこだけを始めの値（0、音あり）にする
+- `parse(null)`（まだ保存がない）は `empty()` と `broken: false`、空の文字列は `broken: true`
 - 読み書きは UI 側（`src/ui/storage.js`）で必ず try/catch に包む。使えなくても遊べる（`CLAUDE.md`）
 - `?seed=`・`?screen=`・`?preset=`・`?selftest` で開いたときは保存しない
+
+- 【M3】`startItems` が読めない（配列でない・知らない `key`・`maxItems` より多い）ときや、ないときは `[]`。いま選べるものかは見ない（画面が、下の表のとおりにそろえる）
+
+### 画面とのつなぎ【M3】
+
+| こと | 決まり |
+| --- | --- |
+| 正 | 開いているあいだの正は、画面が持つ `data`（メモリの中）。`localStorage` は写し。**書けなくても `data` は進む**（そのページを閉じるまでは、模型も始めのアイテムもふつうに育つ） |
+| 読む | 起動のとき1回だけ（`parse(store.read(key))`）。起動しただけでは書かない（読めなかった保存を、遊ぶ前に消さない） |
+| 書く | 状態が変わった `apply` 1回につき1回、回を始めたとき、結果に着いたとき、音の入切・始めのアイテムの選びを変えたとき。引いている途中（指が動くだけ）では書かない |
+| 結果に着いた | `result` に変わったその場で `addRun` を1回だけ呼び、返った `{ progress, gained, steps }` を画面が覚えて、結果の画面はそれを描く。**描くたびに `addRun` を呼ばない** |
+| 続きから | `data.run` があれば、`play`・`stuck`・`clear` のどの局面からでも、その `state` をそのままプレイ画面に渡す。`result` の回は書かないので、読んだ `run` が `result` なら捨てる（`parse` は通す。続きとして見せず、`addRun` もしない） |
+| 続きがあるのに新しく始める | 先に、残っていた回を「おわる」で閉じて、かけらを足す（`phase` が `clear` なら `next` を1回 → まだ `result` でなければ `giveUp` → `addRun`）。それから新しい回を `create` する。消した分のかけらは、なくならない（企画書7節） |
+| 始めのアイテム | `Dopa.progress.startItems` の `count` 個ちょうどを、いつも `create` に渡す（`progress` もいっしょに）。選んだものが足りなければ `choices` の先頭（ハンマー）で埋め、多ければ切る。`addRun` の前と後の `startItems` をくらべ、選べる種類が増えたら、増えたものを次の回の選びにする。個数が増えたら、いま選んでいるものをもう1つ足す（Q-18） |
+| 差し替え口 | `Dopa.ui.store` の読み書き先を、自己テストが作りものに差し替えられるようにする（ふつう・読むと例外・書くと例外・ない、の4つ）。本物の `localStorage` には触らない |
+
+別のタブで同じゲームを開いたときは守らない（あとで書いたほうが残る）。
 
 ## 9. 画面の約束（tools/shot.mjs と e2e と品質ゲートが読む）
 
@@ -396,13 +417,24 @@ Dopa.progress.startItems(progress) -> { count, choices: [key…] }      // 通�
 | `[data-streak]` | れんぞくの表示。値は `view.streak.now`。2以上のときだけ見せる。盤（`[data-board]`）に重ねない |
 | `[data-shout]`・`.play[data-call]` | かけ声の字と、盤のうしろの光。値は `Dopa.ui.callOf(n).look`（`heart`・`firework`・`rainbow`）。れんぞく9以上のときだけ。字は盤に重ねない（D-029） |
 | `#app[data-phase]` | `view.phase` |
-| `[data-moves]`（M2） | 持ち手数の表示。値は `view.moves.left`。ドパモードでは出さない |
+| `[data-moves]`（M2） | 持ち手数の表示。値は `view.moves.left`。ドパモードでは出さない。`config.rules.minStageMoves` 以下のときは、少ない印（class の `low`）を付ける |
 | `[data-undo]`（M2） | 「1手もどす」のボタン。通常だけ、アイテムの並びの右端に置く。`view.canUndo` が `false` なら `disabled` |
 | `[data-giveup]`（M2） | 「おわる」のボタン。上の帯に置き、`data-confirm`（2回押し）も付ける |
 | `[data-stuck]`（M2） | 持ち手数がなくなって止まったときの知らせ。`phase` が `stuck` のあいだだけ。れんぞくの数字の場所に出し、盤に重ねない |
 | `[data-reel]`（M2） | ドパリールの表示。止まったら値が `view.clear.reel.symbol` |
 
-見本（`listPresets()`）は、開くたびに同じ見た目になるようにする（乱数を固定し、時刻や終わらないアニメーションを入れない）。e2e が基準画像と許容0画素で比べる（S-01）。見本は、エンジンの `create`（`seed` と `from`）と決まった操作で作り、画面が盤を手で書かない。
+回の外の画面の目印【M3】：
+
+| 目印 | 中身 |
+| --- | --- |
+| `[data-resume]` | タイトルの「つづきから」のボタン。値は残っている回のモード。`data.run` があるときだけ作り、そのときの主ボタン（`data-primary`）になる |
+| `[data-mode]` | タイトルのモードのボタン（いまと同じ）。続きがあるときは2回押し（`data-confirm`）になる |
+| `[data-start-item]` | 通常の始めのアイテムの枠。値はいま選んでいるアイテムの `key`。`startItems().count` 個。選べるものが1種類だけのときは作らない |
+| `[data-model="house"]` など | 模型1つ。`data-have`・`data-need` は、画面が見せ終えた（伸び終わった）ときに `Dopa.progress.view` と同じ値。できあがったら `data-done` を付ける。タイトル・結果・図鑑のどこでも同じ目印 |
+| `[data-next]` | 次の目標までの残り。値は、いま作っている模型の `need - have`。全部できたら作らない |
+| `[data-go]` | 画面を移るボタン。値は行き先（いまの `title`・`again` に `album` を足す） |
+
+見本（`listPresets()`）は、開くたびに同じ見た目になるようにする（乱数を固定し、時刻や終わらないアニメーションを入れない）。e2e が基準画像と許容0画素で比べる（S-01）。見本は、エンジンの `create`（`seed` と `from`）と決まった操作で作り、画面が盤を手で書かない。模型の伸びる見本も、始めのかけらの数だけを決めて `Dopa.progress.addRun` で作る（伸びたあとの数を手で書かない）。
 
 ### タイトルのシリーズの案内（S-09。UI の内部の約束で、エンジンには関係しない）
 
@@ -444,8 +476,8 @@ Dopa.progress.startItems(progress) -> { count, choices: [key…] }      // 通�
 | --- | --- | --- |
 | `node tools/boards.mjs --check` | `src/engine/boards.js` の全部の盤を2.5節の条件で確かめ、盤ごとに1行（id・大きさ・色の数・ブロックの数・`setups`・`par`・合否）を出す。通常の盤は、いちばん少ない手数の解き方（`[[id, x, y], …]`。できれば下ごしらえを先に済ませるもの）も1行出す（画面の見本と検証が使う）。1つでもだめなら終了コード1 | 【M1】 |
 | `node tools/boards.mjs --make --seed N` | 盤を作って解き、条件に合うものを `src/engine/boards.js` に書き出す。同じシードなら同じファイルになる（探すのを打ち切るのは回数で決め、時間では決めない）。M1 は、条件に合う候補を多めに作って並べ、`trial` の6面に使うものだけを書き出す。候補の一覧は画面に出す | 【M1】は6面、M2 で `boardGen.count` の300面（下の2行） |
-| `node tools/boards.mjs --make --only 面 --part k/K --work フォルダ` | 1つの面の候補探しを K 個に分けたうちの k 番め（1から）だけを回し、見つけた候補を作業フォルダに書く。1つが、4並列で1分くらいまでになる大きさに分ける。途中で途切れても、終わった分は残る。もう書いてある分は、飛ばす | M2 |
-| `node tools/boards.mjs --merge --work フォルダ` | 作業フォルダの候補を集めて並べ、面ごとの決まった数を選んで `src/engine/boards.js` に書き出す。分けた数・並列の数・回した順がちがっても、同じシードなら同じファイルになる。足りない分があれば、名前を出して終了コード1 | M2 |
+| `node tools/boards.mjs --make --only 面 --part k/K --work フォルダ` | 1つの面の候補探しを K 個に分けたうちの k 番め（1から）だけを回し、見つけた候補を作業フォルダに書く。`--part` を省くと、その面を全部回す。`--only` も省くと、全部の面を回して `--merge` まで行う。1つが、4並列で1分くらいまでになる大きさに分ける。途中で途切れても、終わった分は残る。もう書いてある分は、飛ばす | M2 |
+| `node tools/boards.mjs --merge --work フォルダ` | 作業フォルダの候補を集めて並べ、面ごとの決まった数を選んで `src/engine/boards.js` に書き出す。分けた数・並列の数・回した順がちがっても、同じシードなら同じファイルになる。足りない分があれば、名前を出して終了コード1。`--dry` を付けると、選んだ結果の表だけを出して、ファイルを書かない | M2 |
 
 ほかの道具とテストが使う関数（`export`。読み込んだだけでは何も動かない）【M1】：
 
@@ -465,7 +497,7 @@ randomOrders(Dopa, board, { n, seed }) -> { cleared, manyShare, meanOpen }   // 
 
 ```js
 Dopa.sim.playBoard({ board, player, seed }) -> { moves, setups, cleared, bestStreak }   // 盤1つを、持ち手数なしで（I5）
-Dopa.sim.playOne({ seed, mode, player }) -> { seed, mode, player, cleared, stage, movesUsed, movesLeft, bestStreak, ended }
+Dopa.sim.playOne({ seed, mode, player }) -> { seed, mode, player, cleared, stage, movesUsed, movesLeft, bestStreak, ended, log }
 Dopa.sim.many({ n, mode, player, seedFrom }) -> [summary]
 Dopa.sim.stats(rows) -> { n, clearRate, bestStreakMean, movesMean, stageMean, unfinished }
 ```
@@ -475,12 +507,13 @@ Dopa.sim.stats(rows) -> { n, clearRate, bestStreakMean, movesMean, stageMean, un
   - `'ahead'`（2手先まで読む）：置いて続けて出せる数と、そのあともう1手置いて続けて出せる数のいちばん大きいもの、の合計がいちばん多い手（1手めで消し切れるなら、その手）
   - `'random'`（でたらめ。ドパモードはタップだけで、出られないブロックも押す）
   - 同点は乱数で選ぶ。その面で1度なった形に戻る手は、ほかに手があれば選ばない
+- `ended` は `runEnded` の `reason`。置き直しの上限で打ち切った回は `'unfinished'`。`log` は面ごとの記録 `[{ stage, setups, stuck, left, streak }]`（置き直した数、手数がなくなって止まった回数、消し切ったあとの持ち手数と、その面の最高のれんぞく。消し切れなかった面の `left`・`streak` は `null`）
 - アイテムは `stuck` のときだけ使い、壊したあとに出せるブロックがいちばん多くなるところをねらう
 - `playOne` は必ず `Dopa.engine.apply` を通して遊ぶ（手数・戻り・リールの計算を `sim.js` でやり直さない）
 - 1面の置き直しが上限（`sim.js` の定数。60手くらい）を超えたら `giveUp` し、`unfinished` に数える
-- `bestStreakMean` は回の最高のれんぞくの平均。`stats` には、ドパリールの3段階がそれぞれ何割出たか（`bandShares`）も入れる
+- `bestStreakMean` は回の最高のれんぞくの平均。`stats` には、ドパリールの3段階がそれぞれ何割出たか（`bandShares`。消し切った面の全部で数えた割合の配列）も入れる
 - 自動プレイは `undo` を使わない。`stuck` で使うアイテムがなければ `giveUp` する（通常の失敗。`clearRate` では、消し切れなかった回に数える）
-- `tools/sim.mjs` は、I1・I2 を `tools/boards.mjs` の関数で、I3〜I5 を `Dopa.sim` で測る。M0・M1 では5つとも「未測定」と出し、終了コード1で終わる（D-006）
+- `tools/sim.mjs` は、I1・I2 を `tools/boards.mjs` の関数で、I3〜I5 を `Dopa.sim` で測る。M0・M1 では5つとも「未測定」と出し、終了コード1で終わる（D-006）。M2 からは全部測る。`--quick`（粗く早く）、`--n`（回数）、`--only I1,I3`（出すものだけ選ぶ。測るのは全部）、`--rate 1.15`（持ち手数の倍率を仮に変えて測る。`config.js` は変えない）、`--workers N`（並べて回す数。結果は変わらない）
 
 ## 10. 変えるとき
 
