@@ -1,5 +1,5 @@
 // 効果音。Web Audio で作る（音のファイルは使わない）。最初に指で触ったあとから鳴る。
-// 入切を覚えるのは src/ui/saved.js。
+// 入切は M1 では保存しない（docs/backlog.md T-107 の3）。
 (function () {
   'use strict';
   var Dopa = (globalThis.Dopa = globalThis.Dopa || {});

@@ -57,8 +57,6 @@
   var PRESETS = [
     { screen: 'title', preset: 'series-link', series: 'link' },
     { screen: 'title', preset: 'moved', series: 'moved' },
-    // left：残っている途中の回（run と同じ作り方）
-    { screen: 'title', preset: 'resume', left: { mode: 'normal', from: THIRD, moves: 8 } },
     { screen: 'play', preset: 'normal', run: { mode: 'normal', from: THIRD } },
     { screen: 'play', preset: 'big', run: { mode: 'normal', from: { stage: 8, items: { hammer: 1, bomb: 1, rocket: 1 } } } },
     // 残り1手、ブロック3個。解き方の24手のあと、1手置き直したところ（5の倍数で4手戻っている）
@@ -106,13 +104,7 @@
 
   // seriesKind：見本で上書きしたシリーズの見分け（undefined なら location.hostname で決める）
   // state：いまの回。look：見本の途中の形。still：見本として開いた（動かない）
-  var app = { screen: 'title', seriesKind: undefined, state: null, look: null, still: false, solution: SOLUTION, boards: BOARDS, createFixed: createFixed, changed: changed };
-
-  // 回の状態が変わった。プレイ画面（src/ui/play.js の setState）が呼ぶ
-  function changed(state) {
-    app.state = state;
-    ui.saved.note(state);
-  }
+  var app = { screen: 'title', seriesKind: undefined, state: null, look: null, still: false, solution: SOLUTION, boards: BOARDS, createFixed: createFixed };
 
   function params() {
     try {
@@ -163,7 +155,6 @@
       if (PRESETS[i].screen !== screen || PRESETS[i].preset !== preset) continue;
       if (PRESETS[i].series) app.seriesKind = PRESETS[i].series;
       if (PRESETS[i].run) app.state = playOut(PRESETS[i].run);
-      if (PRESETS[i].left) ui.saved.data.run = playOut(PRESETS[i].left);
       app.look = PRESETS[i].look || null;
       return true;
     }
@@ -251,51 +242,6 @@
     ]);
   }
 
-  // 続きがあるときの、新しく始めるボタン。残っている回が終わるので2回押し。1回めで言葉が変わり、ほかを触るか少したつと戻る
-  function againButton(mode) {
-    var timer = 0;
-    var name = el('span', { 'data-nowrap': true });
-    var note = el('span', { class: 'mode-note', 'data-nowrap': true });
-    var node = el('button', { type: 'button', 'data-mode': mode, 'data-confirm': true, class: 'mode', onclick: function () {
-      if (timer) {
-        node.calm();
-        start(mode);
-        return;
-      }
-      timer = setTimeout(node.calm, ui.timing().confirm);
-      draw();
-      ui.sound.play('pick');
-    } }, [name, note]);
-    var draw = function () {
-      node.classList.toggle('sure', Boolean(timer));
-      name.textContent = timer ? 'もう1かい' : Dopa.config.runs[mode].label;
-      note.textContent = timer ? 'おすと はじまる' : 'はじめから';
-    };
-    node.calm = function () {
-      clearTimeout(timer);
-      timer = 0;
-      draw();
-    };
-    draw();
-    return node;
-  }
-
-  // つづきから。どの回の続きか（モードと何面めか）も見せる
-  function resumeButton(run) {
-    var v = Dopa.engine.view(run);
-    return el('button', { type: 'button', 'data-resume': v.mode, 'data-primary': true, class: 'mode primary', onclick: function () { play(run); } }, [
-      el('span', { 'data-nowrap': true, text: 'つづきから' }),
-      el('span', { class: 'mode-note', 'data-nowrap': true, text: v.modeLabel + '・' + v.stage + 'めんめ' }),
-    ]);
-  }
-
-  // タイトルのボタンの並び。続きがあれば「つづきから」が主ボタン
-  function titleActions() {
-    var run = ui.saved.data.run;
-    if (!run) return el('div', { class: 'actions' }, [modeButton('dopa', false), modeButton('normal', true)]);
-    return el('div', { class: 'actions' }, [el('div', { class: 'pair' }, [againButton('dopa'), againButton('normal')]), resumeButton(run)]);
-  }
-
   // 音の入切
   function soundButton() {
     var node = el('button', { type: 'button', class: 'sound', 'data-sound': true });
@@ -306,7 +252,7 @@
       node.appendChild(el('span', { 'data-nowrap': true, text: ui.sound.on ? '音 あり' : '音 なし' }));
     };
     node.addEventListener('click', function (e) {
-      ui.saved.setSound(ui.sound.toggle(e));
+      ui.sound.toggle(e);
       draw();
       ui.sound.play('pick');
     });
@@ -315,7 +261,7 @@
   }
 
   function renderTitle(root) {
-    var screen = root.appendChild(
+    root.appendChild(
       el('div', { class: 'screen title' }, [
         el('div', { class: 'title-head' }, [
           el('h1', { 'data-nowrap': true, text: 'ドパブロック' }),
@@ -324,23 +270,15 @@
         titleArt(),
         el('div', { class: 'title-row' }, [el('p', { class: 'ver', text: 'ver ' + Dopa.config.version }), soundButton()]),
         seriesNote(),
-        titleActions(),
+        el('div', { class: 'actions' }, [modeButton('dopa', false), modeButton('normal', true)]),
       ]),
     );
-    screen.addEventListener('pointerdown', function (e) {
-      screen.querySelectorAll('[data-confirm]').forEach(function (b) { if (!b.contains(e.target)) b.calm(); });
-    }, true);
   }
 
   // ---- 回を始める ----
   // シードは起動時の引数か時刻。盤はシードで変わる
   function start(mode) {
-    play(ui.saved.begin(ui.params && ui.params.seed ? ui.params.seed : Date.now(), mode));
-  }
-
-  // 回 state をプレイ画面で遊ぶ（新しい回も、続きの回も）
-  function play(state) {
-    app.state = state;
+    app.state = Dopa.engine.create({ seed: ui.params && ui.params.seed ? ui.params.seed : Date.now(), mode: mode });
     app.look = null;
     app.still = false;
     show('play');
@@ -404,23 +342,6 @@
   }
 
   // ---- 起動 ----
-  // 確認用の URL か（本物の保存を読み書きしない。docs/api.md 9節「URL の引数」）
-  ui.isCheckUrl = function (q) {
-    return ['seed', 'screen', 'preset', 'selftest'].some(function (k) { return q.has(k); });
-  };
-
-  // 保存を読んで、画面を出す。ページを開いたときと同じ形（自己テストは、これで「開き直し」をまねる）
-  function open(screen, preset) {
-    app.state = null;
-    app.look = null;
-    app.still = true;
-    app.seriesKind = undefined;
-    ui.saved.load();
-    ui.sound.on = ui.saved.data.sound;
-    if (preset && !loadPreset(screen, preset)) throw new Error('知らない見本: ' + screen + ':' + preset);
-    show(screen);
-  }
-
   function render() {
     if (!doc) return;
     var root = doc.getElementById('app');
@@ -428,14 +349,20 @@
     var html = doc.documentElement;
     var q = params();
     ui.params = { screen: q.get('screen'), preset: q.get('preset'), seed: q.get('seed'), selftest: q.has('selftest') };
-    if (ui.isCheckUrl(q)) ui.store.disable();
+    if (q.has('seed') || q.has('screen') || q.has('preset') || q.has('selftest')) ui.store.disable();
 
     var want = ui.params.screen || 'title';
     var known = SCREENS.indexOf(want) >= 0;
     var screen = known ? want : 'title';
 
     // 開いたときの画面を（もう一度）作る。自己テストも、動かしたあとにこれで見本へ戻す
-    ui.reopen = function () { open(screen, ui.params.preset); };
+    ui.reopen = function () {
+      app.state = null;
+      app.look = null;
+      app.still = true;
+      if (ui.params.preset && !loadPreset(screen, ui.params.preset)) throw new Error('知らない見本: ' + screen + ':' + ui.params.preset);
+      show(screen);
+    };
 
     var failure = null;
     try {
@@ -454,7 +381,6 @@
   }
 
   ui.render = render;
-  ui.open = open;
   ui.show = show;
   ui.start = start;
   ui.app = app;

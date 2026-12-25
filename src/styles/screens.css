@@ -62,18 +62,6 @@
 }
 .mode-note { font-size: var(--fs-label); }
 
-/* 続きがあるとき：新しく始める2つを横に並べる。1回押したら色が変わる（もう1回で始まる） */
-.pair {
-  display: grid;
-  grid-template-columns: 1fr 1fr;
-  gap: 8px;
-}
-.screen button.mode.sure {
-  background: var(--warn);
-  border-color: var(--warn-deep);
-  color: #ffffff;
-}
-
 /* 版と、音の入切 */
 .title-row {
   display: flex;
