@@ -1,6 +1,7 @@
 // プレイ画面と結果の自己テスト。検査用の1枚 dist/index.test.html にだけ入る。
 // 【動き】の項目は、ページの中でポインターの操作を起こして確かめ、終わったら ui.reopen() で見本の形に戻す。
-// 時間を食うので、通常の動きは見本なしの play、ドパモードの動きは play:dopa を開いたときだけ走らせる。
+// 時間を食うので、項目ごとに決めた見本（moving の preset）を開いたときだけ走らせる。
+// 1画面の上限は20秒（tools/shot.mjs）なので、重いものは見本に分ける。盤はいつも begin で決める（シードまかせにすると、回すたびに結果が変わる）。
 (function () {
   'use strict';
   var Dopa = globalThis.Dopa;
@@ -28,6 +29,23 @@
   function point(x, y) {
     var r = $('[data-board] .cell').getBoundingClientRect();
     return { x: r.left + x * r.width, y: r.top + y * r.width };
+  }
+  // 盤を決めて始める（ui.start はシードで盤が変わるので、ブロックの id を名指しする項目では使わない）
+  var FULL = { items: { hammer: 1, bomb: 1, rocket: 1 } };
+  function begin(mode, from) {
+    ui.app.state = ui.app.createFixed(mode, from);
+    ui.app.look = null;
+    ui.app.still = false;
+    ui.show('play');
+  }
+  function solve(id, count, each) {
+    ui.app.solution[id].slice(0, count).forEach(function (m) {
+      var to = { x: m[1], y: m[2] };
+      if (goesOut(m[0], to)) pushOut(m[0], to, 3, 1);
+      else dragTo(m[0], to, 3);
+      if (each) each();
+    });
+    fire('pointerup', point(2, 2)); // 押し出したあとの、画面に残っている指
   }
   function fire(type, p, id) {
     var target = $('.stage') || doc.body;
@@ -72,6 +90,9 @@
   function rectOf(id) { return $('[data-block="' + id + '"]').getBoundingClientRect(); }
   function others(id) { return JSON.stringify(view().board.blocks.filter(function (b) { return b.id !== id; })); }
   function press(key) { $('[data-item="' + key + '"]').click(); }
+  function click(sel) { $(sel).click(); }
+  function facing() { return $('[data-item="rocket"]').getAttribute('data-dir'); }
+  function look() { var v = view(); return JSON.stringify({ board: v.board, moves: v.moves, streak: v.streak, shards: v.shards, left: v.blocksLeft }); }
   function pressed(key) { return $('[data-item="' + key + '"]').getAttribute('aria-pressed') === 'true'; }
 
   // 盤の要素が view.board のとおりか。おかしいところの文字列（なければ ''）
@@ -167,20 +188,33 @@
     return { ok: true, detail: '6×8 で ' + small.cell + 'px、いま ' + now + 'px' };
   }, { screen: 'play' });
 
-  ui.registerSelfTest('プレイ：残りの数・面・手数・アイテムが view のとおり', function (ctx) {
+  // 数字とボタンが view のとおりか。おかしいところの文字列（なければ ''）
+  function wrongNumbers() {
     var v = view();
     var bad = [];
     if ($('.stat-left .stat-value').textContent !== String(v.blocksLeft)) bad.push('残りの数');
     if ($('.stat-stage').textContent.indexOf(v.stage + '/' + v.stages) !== 0) bad.push('面');
-    if (v.mode === 'normal' && $('.stat-moves .stat-value').textContent !== String(v.moves.used)) bad.push('手数');
-    if (v.mode === 'dopa' && $('.stat-moves')) bad.push('ドパモードに手数がある');
+    var moves = $('[data-moves]');
+    if (v.moves.left === null) {
+      if (moves) bad.push('数えないのに手数がある');
+    } else if (!moves || moves.getAttribute('data-moves') !== String(v.moves.left) || moves.querySelector('.stat-value').textContent !== String(v.moves.left)) bad.push('持ち手数');
+    else if (moves.classList.contains('low') !== (v.moves.left <= Dopa.config.rules.minStageMoves)) bad.push('手数の少ない印');
+    var undo = $('[data-undo]');
+    if (v.mode === 'dopa' ? undo : !undo || undo.disabled === v.canUndo) bad.push('もどす');
     v.items.forEach(function (i) {
       var n = $('[data-item="' + i.key + '"]');
       if (n.textContent.indexOf(i.label) !== 0) bad.push(i.key + ' の名前');
       if (i.infinite ? !n.querySelector('.icon-infinite') : n.textContent.indexOf('×' + i.left) < 0) bad.push(i.key + ' の数');
+      if (n.disabled !== (!i.infinite && !i.left)) bad.push(i.key + ' が押せるか');
     });
+    return bad.join(' / ');
+  }
+  ui.registerSelfTest('プレイ：残りの数・面・持ち手数・アイテム・もどす・おわるが view のとおり', function (ctx) {
+    var bad = [wrongNumbers()].filter(Boolean);
+    var end = $('[data-giveup]');
+    if (!end || !end.hasAttribute('data-confirm') || end.disabled) bad.push('「おわる」がない');
     if (ctx.root.querySelector('[data-primary]')) bad.push('主ボタンがある（D-007 では置かない）');
-    if (ctx.root.getAttribute('data-phase') !== v.phase) bad.push('data-phase');
+    if (ctx.root.getAttribute('data-phase') !== view().phase) bad.push('data-phase');
     return bad.join(' / ') || true;
   }, { screen: 'play' });
 
@@ -192,9 +226,34 @@
   }
   ui.registerSelfTest('プレイ：ドパモードの文字に漢字がない', function (ctx) { return noKanji(ctx, view().mode); }, { screen: 'play' });
 
-  ui.registerSelfTest('プレイ：見本 item・blocked・streak の形', function (ctx) {
+  ui.registerSelfTest('プレイ：見本と自己テストの盤が、名前のとおりの盤', function () {
+    var bad = [];
+    ['normal', 'dopa'].forEach(function (mode) {
+      ui.app.boards[mode].forEach(function (id, i) {
+        if (id === null) return;
+        var data = Dopa.boards[mode].filter(function (d) { return d.id === id; })[0];
+        var got = data && Dopa.engine.view(ui.app.createFixed(mode, { stage: i + 1 })).board.blocks.map(function (b) { return [b.color, b.x, b.y, b.w, b.h]; });
+        if (JSON.stringify(got) !== JSON.stringify(data && data.blocks)) bad.push(id);
+        else if (!data) bad.push(id + ' がない');
+      });
+    });
+    return bad.join() || true;
+  }, { screen: 'play' });
+
+  ui.registerSelfTest('プレイ：見本 big・last・item・rocket・blocked・streak の形', function (ctx) {
     var preset = ctx.params.preset;
     var ids = function (sel) { return $all(sel).map(function (n) { return Number(n.getAttribute('data-block')); }).sort(function (a, b) { return a - b; }).join(); };
+    if (preset === 'big') return view().stage === view().stages && view().board.w === 6 && view().board.h === 8 && view().board.exits.length === 4 || '8面めの 6×8・4色でない';
+    if (preset === 'last') return view().moves.left === 1 && view().phase === 'play' && $('.stat-moves.low') && !$('[data-undo]').disabled ? true : '残り1手でない';
+    if (preset === 'rocket') {
+      var at = { x: 2, y: 3, dir: 'col' };
+      if (!pressed('rocket') || facing() !== 'col' || !$('.aim.on')) return 'ロケットを縦に持ってねらっていない';
+      var line = Dopa.board.area(view().board, 'rocket', at);
+      var box = $('.aim').getBoundingClientRect();
+      var top = point(line.x, line.y);
+      if (Math.abs(box.left - top.x) > 1 || Math.abs(box.top - top.y) > 1 || Math.abs(box.height - view().board.h * cellPx()) > 1 || Math.abs(box.width - cellPx()) > 1) return 'ねらいの四角が縦1列でない';
+      return ids('.target') === Dopa.board.targets(view().board, 'rocket', at).join() || '光っているブロックが targets と違う';
+    }
     if (preset === 'item') {
       var hits = Dopa.board.targets(view().board, 'bomb', { x: 3, y: 4 });
       if (!pressed('bomb') || !$('.aim.on')) return 'バクダンを持ってねらっていない';
@@ -305,7 +364,7 @@
     // 2：始めから出口の前。7：出口から離れている。steps 1 は、出口の外まで一気に飛ぶ動き1つ
     var tries = [[2, 5], [2, 1], [7, 6], [7, 1]];
     for (var i = 0; i < tries.length; i++) {
-      ui.start('normal');
+      begin('normal', FULL);
       pops.length = 0;
       var id = tries[i][0];
       var name = 'ブロック' + id + '（動き' + tries[i][1] + '回）';
@@ -381,7 +440,7 @@
 
   moving('押し出す：見えていた位置から、まっすぐ抜けて、盤の外で砕ける', 'play', null, async function () {
     ui.motionOverride = 'normal';
-    ui.start('normal');
+    begin('normal', FULL);
     await sleep(ui.timing().enter * 3);
     pushOut(2, { x: 0, y: 1 }, 8, 1, 0.3);
     var node = $('[data-ghost="2"]');
@@ -404,7 +463,7 @@
   });
 
   moving('離す：出口の前なら出る。離れたところなら残る。始めのマスなら0手。出口は、出られるときだけ光る', 'play', null, async function () {
-    ui.start('normal');
+    begin('normal', FULL);
     var b = blockOf(7); // 上の出口まで1マス
     var c = middle(b);
     fire('pointerdown', point(c.x, c.y));
@@ -439,15 +498,15 @@
     need(view().streak.now === 0, 'れんぞくが0に戻らない');
   });
 
-  moving('引く：でたらめに引き回しても、ほかのブロックに重ならず、盤の外に出ない', 'play', null, async function () {
-    ui.start('normal');
+  moving('引く：でたらめに引き回しても、ほかのブロックに重ならず、盤の外に出ない', 'play', 'normal', async function () {
+    begin('normal', FULL);
     await sleep(ui.timing().enter * 3);
     var seed = 7;
     var rnd = function () { seed = (seed * 16807) % 2147483647; return seed / 2147483647; };
     var checks = 0;
     var far = 0;
     for (var stage = 1; stage <= 3; stage++) {
-      ui.play.enter((ui.reopen(), $('#app').textContent = '', $('#app')), Dopa.engine.create({ seed: 1, mode: 'normal', from: { stage: stage } }), { still: false });
+      ui.play.enter((ui.reopen(), $('#app').textContent = '', $('#app')), ui.app.createFixed('normal', { stage: stage }), { still: false });
       ui.motionOverride = 'reduce';
       await sleep(20);
       var board = view().board;
@@ -483,7 +542,7 @@
   });
 
   moving('中断と2本の指で、ブロックが宙に残らない', 'play', null, async function () {
-    ui.start('normal');
+    begin('normal', FULL);
     var c = middle(blockOf(7));
     var d = middle(blockOf(0));
     fire('pointerdown', point(c.x, c.y));
@@ -525,7 +584,7 @@
   });
 
   moving('アイテム（通常）：持つ・持ち替える・手を離す・1回で手を離れる', 'play', null, async function () {
-    ui.start('normal');
+    begin('normal', FULL);
     press('bomb');
     need(pressed('bomb'), '持てない');
     press('hammer');
@@ -548,16 +607,16 @@
     need(!bad, bad);
   });
 
-  moving('3面を通す：出した直後に別の指で次をつかめ、押さなくても次の面へ進み、結果からもう1回', 'play', null, async function () {
+  moving('3面を続ける：出した直後に別の指で次をつかめ、押さなくても次の面へ進む', 'play', 'normal', async function () {
     ui.motionOverride = 'normal';
-    ui.start('normal');
+    begin('normal', FULL);
     var during = 0;
     var row = 0;
     var longest = 0;
     for (var stage = 1; stage <= 3; stage++) {
       need(view().stage === stage, stage + '面にならない');
       if (stage === 1) await sleep(ui.timing().enter * 3);
-      ui.app.solution[stage - 1].forEach(function (m, i, all) {
+      ui.app.solution[ui.app.boards.normal[stage - 1]].forEach(function (m, i, all) {
         // 1つも待たない。出すときは押し出して、指を画面に残したまま、次を別の指でつかむ
         var to = { x: m[1], y: m[2] };
         var pid = (i % 5) + 1;
@@ -594,16 +653,260 @@
       if (stage > 1) tapCell(1, 1); // 1面めは待ち、あとは押して進める
       if (stage === 2) need(view().stage === 3, '押しても進まない');
       var next = stage;
-      need(await until(function () { return next === 3 ? ui.app.screen === 'result' : view().stage === next + 1; }, 4000), '押さないと進まない');
+      need(await until(function () { return view().stage === next + 1; }, 4000), '押さないと進まない');
     }
     need(during >= 5 && longest >= 5, '演出の途中で指せていない（' + during + '回）');
-    var total = ui.app.solution.reduce(function (n, s) { return n + s.length; }, 0);
-    need($('.result-moves b').textContent === String(total), '結果の手数が違う');
-    need($('.medal-number b').textContent === String(longest), '結果のれんぞくが違う');
-    await sleep(ui.timing().guard + 30);
-    $('[data-go="again"]').click();
-    need(ui.app.screen === 'play' && view().mode === 'normal' && view().stage === 1 && used() === 0, 'もう1回で始まらない');
     return { ok: true, detail: '待たずに続けて最大 ' + longest + '個' };
+  });
+
+  moving('8面めを消し切ると、結果に着く。もう1回で1面めから始まる', 'play', 'big', async function () {
+    begin('normal', { stage: 8, items: FULL.items });
+    var way = ui.app.solution[ui.app.boards.normal[7]];
+    solve('n196', way.length, function () {
+      var bad = mismatch() || wrongNumbers();
+      need(!bad, bad);
+    });
+    var best = view().streak.best;
+    need(view().phase === 'clear' && best > 9, '消し切れない');
+    need(await until(function () { return ui.app.screen === 'result'; }, 4000), '結果に着かない');
+    need($('.result-moves b').textContent === String(way.length), '結果の手数が違う');
+    need($('.medal-number b').textContent === String(best), '結果のれんぞくが違う');
+    await sleep(ui.timing().guard + 30);
+    click('[data-go="again"]');
+    need(ui.app.screen === 'play' && view().mode === 'normal' && view().stage === 1 && used() === 0, 'もう1回で始まらない');
+  });
+
+  // ---- T-203：残り手数・もどす・おわる・ロケット・古い指 ----
+  moving('持ち手数：1手で1減り、れんぞくの5個めで戻って「＋1」が出る。次の面で足されたときも出る', 'play', 'last', async function () {
+    begin('normal', { stage: 3, movesLeft: 9 });
+    solve('n006', 7);
+    need(view().moves.left === 2 && !$('.plus') && $('.stat-moves.low'), '7手で残り2手にならない');
+    solve('n006', 0);
+    var m = ui.app.solution.n006[7];
+    pushOut(m[0], { x: m[1], y: m[2] }, 3, 1);
+    need(view().streak.now === 5 && view().moves.left === 2, '5個めで戻らない');
+    var chip = $('[data-moves] .plus');
+    need(chip && chip.textContent === '＋1', '「＋1」が出ない');
+    var box = $('[data-moves]').getBoundingClientRect();
+    var num = $('[data-moves] .stat-value').getBoundingClientRect();
+    await sleep(500);
+    var r = chip.getBoundingClientRect();
+    need(r.left >= box.left - 1 && r.right <= num.left + 2 && r.bottom <= box.bottom + 1, '「＋1」が数字に重なるか、はみ出した');
+    need(await until(function () { return !$('.plus'); }, 2000), '「＋1」が消えない');
+    // 1手だけ残して消し切ると、次の面で3手になる
+    startWith('normal', 5, 6, [{ color: 'red', side: 'top', at: 0, len: 2 }], [['red', 0, 0, 1, 1]]);
+    ui.play.enter((ui.play.leave(), $('#app').textContent = '', $('#app')), Object.assign({}, ui.app.state, { movesLeft: 2 }), { still: false });
+    pushOut(0, { x: 0, y: 0 }, 2, 1);
+    need(await until(function () { return view().stage === 2; }, 4000), '次の面に進まない');
+    need(view().moves.left === 3 && $('.plus').textContent === '＋2' && !wrongNumbers(), '足された分が出ない');
+  });
+
+  moving('もどす：置き直した手も、出した手も、演出の途中で押しても、1手前と同じになる。続けては戻せない', 'play', 'streak', async function () {
+    var motions = ['normal', 'reduce'];
+    for (var k = 0; k < 2; k++) {
+      ui.motionOverride = motions[k];
+      begin('normal', { stage: 3 });
+      need($('[data-undo]').disabled, '始めから押せる');
+      var way = ui.app.solution.n006;
+      for (var i = 0; i < 9; i++) {
+        var before = look();
+        var to = { x: way[i][1], y: way[i][2] };
+        var out = goesOut(way[i][0], to);
+        var play = function () { if (out) pushOut(way[i][0], to, 3, 1); else dragTo(way[i][0], to, 3); };
+        play();
+        need(look() !== before && !$('[data-undo]').disabled, (i + 1) + '手めのあとに押せない');
+        if (i % 3 === 1) await sleep(40); // 飛んでいる途中・砕けたあとも
+        if (i % 3 === 2) await sleep(300);
+        click('[data-undo]');
+        need(look() === before, (i + 1) + '手めの前に戻らない');
+        need($all('[data-ghost="' + way[i][0] + '"]').every(function (g) { return getComputedStyle(g).visibility === 'hidden'; }), '戻したブロックが、まだ飛んでいる');
+        var bad = mismatch() || wrongNumbers();
+        need(!bad, (i + 1) + '手め：' + bad);
+        need($('[data-undo]').disabled, '続けて戻せそうに見える');
+        var n = view().streak.now;
+        need(n < 2 ? !$('[data-streak]') : $('[data-streak]').getAttribute('data-streak') === String(n) && !$('.shout'), '戻したあとの、れんぞくの数字');
+        need(!$('.streak.big') || n % 5 === 0, '戻したあとも、数字が大きい');
+        if (i % 4 === 3) {
+          await sleep(ui.timing().back + 400);
+          bad = floating() || (ui.play.ghosts() ? '飛んでいたブロックが残っている' : '');
+          need(!bad, bad);
+        }
+        play();
+      }
+      // 途切れた手を戻すと、れんぞくの数も戻る
+      var had = view().streak.now;
+      var id = view().board.blocks.filter(function (b) { return Dopa.board.reach(view().board, b.id).some(function (r) { return r.steps && !r.exit; }); })[0].id;
+      dragTo(id, Dopa.board.reach(view().board, id).filter(function (r) { return r.steps && !r.exit; })[0], 3);
+      need(had > 1 && view().streak.now === 0 && !$('[data-streak]'), '途切れない');
+      click('[data-undo]');
+      need(view().streak.now === had && $('[data-streak]').getAttribute('data-streak') === String(had), '途切れた数が戻らない');
+      await sleep(ui.timing().fade + 100);
+      need($all('.streak').length === 1 && getComputedStyle($('.streak')).opacity === '1', '戻った数字が薄れて消えた');
+      // 引いている途中で押しても、宙に残らない
+      dragTo(id, Dopa.board.reach(view().board, id).filter(function (r) { return r.steps && !r.exit; })[0], 3);
+      var c = middle(view().board.blocks[0]);
+      fire('pointerdown', point(c.x, c.y));
+      fire('pointermove', point(c.x + 0.4, c.y));
+      click('[data-undo]');
+      await sleep(ui.timing().back + ui.timing().settle + 60);
+      var rest = mismatch() || floating();
+      need(!rest, rest);
+    }
+  });
+
+  moving('持ち手数が0で止まっても、もどすとアイテムとおわるが効き、例外が出ない', 'play', 'last', async function () {
+    ['undo', 'item', 'end'].forEach(function (kind) {
+      begin('normal', { stage: 3, movesLeft: 1, items: { hammer: 1 } });
+      solve('n006', 1);
+      need(view().phase === 'stuck' && !wrongNumbers(), '止まらない');
+      tapBlock(5);
+      dragTo(6, { x: 0, y: 0 }, 3);
+      need(view().phase === 'stuck' && !$('.held'), '止まっているのに引ける');
+      if (kind === 'undo') {
+        click('[data-undo]');
+        need(view().phase === 'play' && view().moves.left === 1, '戻せない');
+      } else if (kind === 'item') {
+        press('hammer');
+        tapBlock(5);
+        need(view().phase === 'play' && view().moves.left === 3 && $('.plus').textContent === '＋3', 'アイテムで続けられない');
+      } else {
+        click('[data-giveup]');
+        click('[data-giveup]');
+        need(ui.app.screen === 'result', 'おわれない');
+      }
+    });
+  });
+
+  // 「おわる」：2回押し。1回めで言葉が変わり、盤・アイテムを触るか、待つと戻る
+  async function watchEnd(mode) {
+    begin(mode);
+    var end = $('[data-giveup]');
+    var plain = end.textContent;
+    var away = function () { return end.textContent !== plain && end.classList.contains('sure'); };
+    var r = end.getBoundingClientRect();
+    need(r.height >= 44 && r.width >= 44 && r.top >= 0 && r.bottom <= $('.stage').getBoundingClientRect().top, '押すところが ' + r.width + '×' + r.height);
+    end.click();
+    need(away() && ui.app.screen === 'play', '1回めで言葉が変わらない');
+    var wide = end.getBoundingClientRect();
+    need(wide.left >= 0 && wide.right <= window.innerWidth && Math.abs(wide.right - r.right) < 1, '確かめの言葉がはみ出した');
+    need(end.scrollWidth <= end.clientWidth + 1, '確かめの言葉が入りきらない');
+    fire('pointerdown', point(0.5, 0.5));
+    need(!away(), '盤を触っても戻らない');
+    fire('pointercancel', point(0.5, 0.5));
+    end.click();
+    $('[data-item="hammer"]').dispatchEvent(new PointerEvent('pointerdown', { bubbles: true, isPrimary: true }));
+    need(!away(), 'アイテムを触っても戻らない');
+    end.click();
+    need(away(), 'もう一度押しても変わらない');
+    need(await until(function () { return !away(); }, ui.timing().confirm + 500), '待っても戻らない');
+    end.click();
+    end.click();
+    need(ui.app.screen === 'result' && !Dopa.engine.view(ui.app.state).result.cleared, '2回めで終わらない');
+    need($('h1').textContent.indexOf('クリア') < 0, '途中で終わったのに「クリア」');
+  }
+  moving('おわる：2回押しで結果へ。1回めで言葉が変わり、ほかを触るか待つと戻る（通常）', 'play', 'last', function () { return watchEnd('normal'); });
+  moving('おわる：2回押しで結果へ（ドパモード）。漢字がない', 'play', 'blocked', async function (ctx) {
+    begin('dopa');
+    click('[data-giveup]');
+    var kanji = noKanji(ctx, 'dopa');
+    need(kanji === true, kanji);
+    await watchEnd('dopa');
+    kanji = noKanji(ctx, 'dopa');
+    need(kanji === true, kanji);
+  });
+
+  moving('ロケット：横 → 縦 → 手を離す。持ち替えて戻ると横から。ねらった列だけが、端から端まで壊れる', 'play', 'rocket', async function () {
+    var motions = ['normal', 'reduce'];
+    for (var k = 0; k < 2; k++) {
+      ui.motionOverride = motions[k];
+      begin('normal', { stage: 3, items: { hammer: 1, rocket: 2 } });
+      var turn = function () { return $('[data-item="rocket"] .icon').getBoundingClientRect() && getComputedStyle($('[data-item="rocket"] .icon')).transform; };
+      var idle = turn();
+      press('rocket');
+      need(pressed('rocket') && facing() === 'row', '始めが横でない');
+      var row = turn();
+      press('rocket');
+      need(pressed('rocket') && facing() === 'col' && turn() !== row && turn() !== idle, '2回めで縦にならない');
+      press('rocket');
+      need(!pressed('rocket') && facing() === null && !ui.play.held(), '3回めで手を離れない');
+      press('rocket');
+      press('rocket');
+      press('hammer');
+      need(pressed('hammer') && facing() === null, '持ち替えられない');
+      press('rocket');
+      need(facing() === 'row', '戻ったときに横から始まらない');
+      var dirs = ['row', 'col'];
+      for (var i = 0; i < 2; i++) {
+        if (i) { press('rocket'); press('rocket'); }
+        var at = { x: 2, y: 3, dir: dirs[i] };
+        var hits = Dopa.board.targets(view().board, 'rocket', at);
+        var rest = JSON.stringify(view().board.blocks.filter(function (b) { return hits.indexOf(b.id) < 0; }));
+        var log = [];
+        ui.sound.spy = function (name) { log.push({ name: name, at: performance.now() }); };
+        tapCell(2.5, 3.5);
+        need(hits.length > 1 && JSON.stringify(view().board.blocks) === rest, dirs[i] + ' で壊れたものが targets と違う');
+        need(!ui.play.held() && facing() === null && view().items[2].left === 1 - i, '使っても手を離れない');
+        need(used() === 0, '手数が増えた');
+        var bad = mismatch() || wrongNumbers();
+        need(!bad, bad);
+        need(await until(function () { return log.some(function (x) { return x.name === 'rocket'; }); }, 1000), '音がない');
+        need(log[0].name === 'charge' && log[log.length - 1].at - log[0].at > ui.timing().fuse.rocket * 0.8, 'ためがない');
+        need(Boolean($('.beam')) === (k === 0), '通ったあとの光');
+        need(await until(function () { return !ui.play.ghosts(); }, 1000), '壊れたブロックが残っている');
+        need(JSON.stringify(view().board.blocks) === rest, 'あとから、ほかのブロックが動いた');
+        need(await until(function () { return !$('.beam') && !$('.tool'); }, 1000), 'ロケットが残っている');
+      }
+      need($('[data-item="rocket"]').disabled, 'なくなったのに押せる');
+    }
+  });
+
+  moving('ロケット（ドパモード）：使っても、向きごと持ったまま。面の最後の1個も壊れて進む', 'play', 'rocket', async function () {
+    ui.motionOverride = 'normal';
+    begin('dopa');
+    press('rocket');
+    press('rocket');
+    for (var i = 0; i < 40 && view().phase === 'play'; i++) {
+      var before = view().blocksLeft;
+      tapBlock(view().board.blocks[0].id);
+      need(view().blocksLeft < before, '壊れない');
+      need(pressed('rocket') && facing() === 'col', '向きが変わったか、手を離れた');
+      need(!mismatch(), mismatch());
+    }
+    need(view().phase === 'clear', '消し切れない');
+    need(await until(function () { return $('.banner'); }, 3000) && !ui.play.ghosts(), '壊し終わる前に「クリア」が出た');
+    tapCell(1, 1);
+    need(view().stage === 2 && !ui.play.held(), '次の面に進まない');
+  });
+
+  moving('古い指：離した知らせが届かなかった指が残っていても、次に触ればつかめる。2本めの指では捨てない', 'play', 'call', async function () {
+    begin('normal', FULL);
+    var touch = function (type, b, dx, dy, pid, primary) {
+      var p = point(middle(b).x + dx, middle(b).y + dy);
+      $('.stage').dispatchEvent(new PointerEvent(type, { pointerId: pid, pointerType: 'touch', isPrimary: primary, clientX: p.x, clientY: p.y, bubbles: true, cancelable: true }));
+    };
+    var a = blockOf(7);
+    var b = blockOf(2);
+    touch('pointerdown', a, 0, 0, 11, true);
+    touch('pointermove', a, 0.1, -0.9, 11, true);
+    need($('.held').getAttribute('data-block') === '7', 'つかめない');
+    touch('pointerdown', b, 0, 0, 12, false); // 2本めの指
+    need($('.held').getAttribute('data-block') === '7', '2本めの指で、1本めを捨てた');
+    touch('pointerup', b, 0, 0, 12, false);
+    // 11 の知らせがないまま、新しい指
+    touch('pointerdown', b, 0, 0, 13, true);
+    need($all('.held').length === 1 && $('.held').getAttribute('data-block') === '2', '新しい指でつかめない');
+    need(used() === 0 && blockOf(7), '古い指の分が動いた');
+    touch('pointermove', a, 0, -2, 11, true);
+    need(blockOf(7) && $('.held').getAttribute('data-block') === '2', '捨てた指が、まだ動かせる');
+    touch('pointerup', b, 0, 0, 13, true);
+    // アイテムのねらいでも同じ
+    press('hammer');
+    touch('pointerdown', a, 0, 0, 14, true);
+    touch('pointerdown', b, 0, 0, 15, true);
+    touch('pointerup', a, 0, 0, 14, true);
+    need(blockOf(7), '捨てた指で、アイテムを使った');
+    touch('pointerup', b, 0, 0, 15, true);
+    need(!blockOf(2), '新しい指で、アイテムを使えない');
   });
 
   // ---- T-110：ドパモードの操作 ----
@@ -649,8 +952,9 @@
 
   moving('ドパモード：連打しても取りこぼさず、結果まで着く', 'play', 'dopa', async function () {
     ui.motionOverride = 'reduce';
-    ui.start('dopa');
-    for (var stage = 1; stage <= 3; stage++) {
+    begin('dopa');
+    var stages = view().stages;
+    for (var stage = 1; stage <= stages; stage++) {
       var left = view().blocksLeft;
       var pid = 0;
       while (view().phase === 'play') {
@@ -684,7 +988,7 @@
 
   moving('アイテム（ドパモード）：持ったままで続けて使える', 'play', 'dopa', async function () {
     ui.motionOverride = 'normal';
-    ui.start('dopa');
+    begin('dopa');
     press('bomb');
     for (var i = 0; i < 3 && view().phase === 'play'; i++) {
       var before = view().blocksLeft;
@@ -706,7 +1010,7 @@
       ui.reopen();
       await sleep(260);
       need(!$('.items.hop'), '見本ではねた');
-      ui.start('dopa');
+      begin('dopa');
       await sleep(90);
       need(!$('.items.hop'), '早すぎる');
       var open = view().board.blocks.filter(function (k) { return !Dopa.board.tap(view().board, k.id).blocked; })[0];
@@ -888,7 +1192,7 @@
 
   moving('音：アイテムは、ためてから破裂する。切ったら鳴らない', 'play', null, async function () {
     ui.motionOverride = 'normal';
-    ui.start('normal');
+    begin('normal', FULL);
     var log = [];
     ui.sound.spy = function (name) { log.push({ name: name, at: performance.now() }); };
     press('bomb');

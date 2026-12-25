@@ -31,20 +31,40 @@
 
   // 画面の一覧（tools/shot.mjs と e2e が読む）
   var SCREENS = ['title', 'play', 'result'];
+  // 見本と自己テストに出す盤の id（面の順。null はエンジンが選ぶ）。ふだんの回は、シードで盤が変わる
+  var BOARDS = {
+    normal: ['n004', 'n005', 'n006', null, null, null, null, 'n196'],
+    dopa: ['d006', 'd007', 'd008'],
+  };
+  // 通常の盤の解き方（見本と自己テスト用。node tools/boards.mjs --check が出すもの）。[ブロックの id, x, y]。
+  // 盤が変わって合わなくなったら、見本が例外で落ちて気づく
+  var SOLUTION = {
+    n004: [[10, 2, 3], [2, 0, 1], [7, 2, 0], [8, 4, 3], [9, 3, 5], [12, 2, 0], [13, 2, 0], [0, 3, 0], [1, 3, 3], [3, 2, 0], [4, 0, 1], [5, 2, 0], [6, 3, 0], [10, 4, 3], [11, 0, 3], [14, 2, 0]],
+    n005: [[9, 3, 3], [11, 4, 3], [0, 3, 0], [3, 2, 5], [4, 0, 4], [5, 2, 2], [7, 4, 2], [9, 3, 0], [10, 0, 4], [11, 3, 0], [12, 0, 4], [1, 3, 0], [2, 2, 0], [6, 3, 3], [8, 4, 2]],
+    n006: [[6, 4, 6], [3, 4, 5], [14, 2, 5], [2, 3, 4], [8, 3, 0], [9, 3, 4], [13, 3, 5], [14, 3, 0], [15, 5, 3], [0, 3, 0], [3, 4, 0], [4, 5, 4], [6, 2, 6], [11, 5, 3], [12, 4, 3], [1, 3, 0], [5, 1, 5], [7, 3, 0], [10, 1, 5]],
+    n196: [[0, 5, 2], [4, 4, 2], [17, 4, 4], [18, 5, 4], [2, 0, 6], [9, 5, 6], [12, 0, 5], [20, 0, 0], [22, 5, 5], [13, 5, 5], [15, 5, 5], [8, 5, 5], [16, 0, 5], [17, 0, 7], [18, 0, 7], [3, 4, 5], [7, 4, 5], [10, 5, 5], [11, 0, 7], [19, 5, 5], [21, 5, 5], [0, 1, 6], [1, 1, 0], [4, 1, 0], [5, 0, 0], [6, 1, 0], [14, 0, 7]],
+  };
+
   // 見本：開くたびに同じ見た目になる状態（乱数は固定。時刻や終わらないアニメーションを入れない）
   // series：タイトルの見本でシリーズの見分けを上書きする値（ホスト名を見ない）
+  // run：回の作り方。from はエンジンの create へ（boards は BOARDS を足す）、moves と then は playOut（下）
+  var THIRD = { stage: 3, items: { hammer: 1, bomb: 1 } };
   var PRESETS = [
     { screen: 'title', preset: 'series-link', series: 'link' },
     { screen: 'title', preset: 'moved', series: 'moved' },
-    { screen: 'play', preset: 'normal', run: { mode: 'normal', from: { stage: 3, items: { hammer: 1, bomb: 1 } } } },
-    { screen: 'play', preset: 'item', run: { mode: 'normal', from: { stage: 3, items: { hammer: 1, bomb: 1 } } }, look: { held: 'bomb', aim: { x: 3, y: 4 } } },
+    { screen: 'play', preset: 'normal', run: { mode: 'normal', from: THIRD } },
+    { screen: 'play', preset: 'big', run: { mode: 'normal', from: { stage: 8, items: { hammer: 1, bomb: 1, rocket: 1 } } } },
+    // 残り1手、ブロック3個。解き方の24手のあと、1手置き直したところ（5の倍数で4手戻っている）
+    { screen: 'play', preset: 'last', run: { mode: 'normal', from: { stage: 8, movesLeft: 22, items: { hammer: 1 } }, moves: 24, then: [[6, 3, 4]] } },
+    { screen: 'play', preset: 'item', run: { mode: 'normal', from: THIRD }, look: { held: 'bomb', aim: { x: 3, y: 4 } } },
+    { screen: 'play', preset: 'rocket', run: { mode: 'normal', from: { stage: 3, items: { hammer: 1, rocket: 1 } } }, look: { held: 'rocket', aim: { x: 2, y: 3, dir: 'col' } } },
     { screen: 'play', preset: 'dopa', run: { mode: 'dopa' } },
     { screen: 'play', preset: 'blocked', run: { mode: 'dopa' }, look: { blocked: 3 } },
     {
       screen: 'play',
       preset: 'streak',
-      // 下ごしらえ3手のあと、続けて5個出したところ（下の SOLUTION の3面の始めの8手）
-      run: { mode: 'normal', from: { stage: 3, items: { hammer: 1, bomb: 1 } }, moves: 8 },
+      // 下ごしらえ3手のあと、続けて5個出したところ
+      run: { mode: 'normal', from: THIRD, moves: 8 },
       look: {
         big: true,
         bits: [
@@ -56,16 +76,9 @@
       },
     },
     // れんぞく11個め。かけ声の字と、盤のうしろの光（下ごしらえ3手のあと、続けて11個）
-    { screen: 'play', preset: 'call', run: { mode: 'normal', from: { stage: 3, items: { hammer: 1, bomb: 1 } }, moves: 14 }, look: { shout: true } },
+    { screen: 'play', preset: 'call', run: { mode: 'normal', from: THIRD, moves: 14 }, look: { shout: true } },
     { screen: 'result', preset: 'clear', run: { mode: 'normal', moves: 'all' } },
     { screen: 'result', preset: 'dopa', run: { mode: 'dopa', moves: 'all' } },
-  ];
-  // 通常の3面の解き方（見本と自己テスト用。node tools/boards.mjs --check が出すもの）。[ブロックの id, x, y]。
-  // 盤が変わって合わなくなったら、見本が例外で落ちて気づく
-  var SOLUTION = [
-    [[10, 2, 3], [2, 0, 1], [7, 2, 0], [8, 4, 3], [9, 3, 5], [12, 2, 0], [13, 2, 0], [0, 3, 0], [1, 3, 3], [3, 2, 0], [4, 0, 1], [5, 2, 0], [6, 3, 0], [10, 4, 3], [11, 0, 3], [14, 2, 0]],
-    [[9, 3, 3], [11, 4, 3], [0, 3, 0], [3, 2, 5], [4, 0, 4], [5, 2, 2], [7, 4, 2], [9, 3, 0], [10, 0, 4], [11, 3, 0], [12, 0, 4], [1, 3, 0], [2, 2, 0], [6, 3, 3], [8, 4, 2]],
-    [[6, 4, 6], [3, 4, 5], [14, 2, 5], [2, 3, 4], [8, 3, 0], [9, 3, 4], [13, 3, 5], [14, 3, 0], [15, 5, 3], [0, 3, 0], [3, 4, 0], [4, 5, 4], [6, 2, 6], [11, 5, 3], [12, 4, 3], [1, 3, 0], [5, 1, 5], [7, 3, 0], [10, 1, 5]],
   ];
   ui.listScreens = function () {
     return SCREENS.slice();
@@ -78,7 +91,7 @@
 
   // seriesKind：見本で上書きしたシリーズの見分け（undefined なら location.hostname で決める）
   // state：いまの回。look：見本の途中の形。still：見本として開いた（動かない）
-  var app = { screen: 'title', seriesKind: undefined, state: null, look: null, still: false, solution: SOLUTION };
+  var app = { screen: 'title', seriesKind: undefined, state: null, look: null, still: false, solution: SOLUTION, boards: BOARDS, createFixed: createFixed };
 
   function params() {
     try {
@@ -94,28 +107,30 @@
     return r.state;
   }
 
-  // 見本の回：決まった操作を順に指す。moves が数なら、その面の解き方の始めの moves 手。'all' なら、最後の面まで消し切る
+  // 見本と自己テストの回を始める。盤は BOARDS で決める
+  function createFixed(mode, from) {
+    return Dopa.engine.create({ seed: 1, mode: mode, from: Object.assign({ boards: BOARDS[mode] }, from) });
+  }
+
+  // 見本の回：決まった操作を順に指す。moves が数なら、その面の解き方の始めの moves 手（then は、そのあとの手）。
+  // 'all' なら、最後の面まで消し切る（出せるものを出し、出せるものがなくなったら、数を足したハンマーで壊す）
   function playOut(run) {
-    var state = Dopa.engine.create({ seed: 1, mode: run.mode, from: run.from });
-    var move = function (m) { state = act(state, { type: 'move', id: m[0], to: { x: m[1], y: m[2] } }); };
-    if (run.moves !== 'all') {
-      SOLUTION[Dopa.engine.view(state).stage - 1].slice(0, run.moves || 0).forEach(move);
+    var all = run.moves === 'all';
+    var state = createFixed(run.mode, all && run.mode === 'normal' ? { items: { hammer: 99 } } : run.from);
+    if (!all) {
+      var way = run.moves ? SOLUTION[BOARDS.normal[Dopa.engine.view(state).stage - 1]].slice(0, run.moves) : [];
+      way.concat(run.then || []).forEach(function (m) { state = act(state, { type: 'move', id: m[0], to: { x: m[1], y: m[2] } }); });
       return state;
     }
-    while (state.phase !== 'result') {
-      if (run.mode === 'normal') SOLUTION[Dopa.engine.view(state).stage - 1].forEach(move);
-      else {
-        // ドパモード：先頭から順にタップして、出たものを採る（何も出なければ次のブロック）
-        while (state.phase === 'play') {
-          Dopa.engine.view(state).board.blocks.some(function (b) {
-            var r = Dopa.engine.apply(state, { type: 'tap', id: b.id });
-            state = r.state;
-            return r.events[0].type === 'blockMoved';
-          });
-        }
+    var once = function () {
+      var b = Dopa.engine.view(state).board;
+      for (var i = 0; i < b.blocks.length; i++) {
+        var out = Dopa.board.reach(b, b.blocks[i].id).filter(function (r) { return r.exit; })[0];
+        if (out && state.phase === 'play') return { type: 'move', id: b.blocks[i].id, to: { x: out.x, y: out.y } };
       }
-      state = act(state, { type: 'next' });
-    }
+      return { type: 'item', item: 'hammer', x: b.blocks[0].x, y: b.blocks[0].y };
+    };
+    while (state.phase !== 'result') state = act(state, state.phase === 'clear' ? { type: 'next' } : once());
     return state;
   }
 
@@ -246,7 +261,7 @@
   }
 
   // ---- 回を始める ----
-  // シードは起動時の引数か時刻（M1 の盤は決まっているので、まだ中身は変わらない）
+  // シードは起動時の引数か時刻。盤はシードで変わる
   function start(mode) {
     app.state = Dopa.engine.create({ seed: ui.params && ui.params.seed ? ui.params.seed : Date.now(), mode: mode });
     app.look = null;
@@ -262,8 +277,8 @@
   // ---- 結果 ----
   // ドパモードは、ひらがな・カタカナだけで、手数を出さない（D-018）
   var RESULT_WORDS = {
-    normal: { done: '面クリア！', best: 'いちばん長いれんぞく', unit: '個', moves: 'つかった手数', movesUnit: '手', again: 'もう1回', title: 'タイトルへ' },
-    dopa: { done: 'めん クリア！', best: 'いちばん ながい れんぞく', unit: 'こ', again: 'もう1かい', title: 'タイトルへ' },
+    normal: { done: '面クリア！', until: '面まで', best: 'いちばん長いれんぞく', unit: '個', moves: 'つかった手数', movesUnit: '手', again: 'もう1回', title: 'タイトルへ' },
+    dopa: { done: 'めん クリア！', until: 'めんまで', best: 'いちばん ながい れんぞく', unit: 'こ', again: 'もう1かい', title: 'タイトルへ' },
   };
 
   function renderResult(root) {
@@ -277,7 +292,7 @@
     root.setAttribute('data-phase', v.phase);
     root.appendChild(
       el('div', { class: 'screen result', 'data-mode': v.mode }, [
-        el('h1', { 'data-nowrap': true, text: v.result.stages + w.done }),
+        el('h1', { 'data-nowrap': true, text: v.result.cleared ? v.result.stages + w.done : v.result.stage + w.until }),
         el('div', { class: 'medal' }, [
           el('div', { class: 'medal-row' }, Dopa.config.colors.map(function (c) { return kit.jelly({ color: c.key, x: 0, y: 0, w: 1, h: 1 }); })),
           el('p', { class: 'medal-label', 'data-nowrap': true, text: w.best }),

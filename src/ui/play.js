@@ -36,6 +36,8 @@
   var view = null;
   var still = false; // 見本：動きも誘いも出さない
   var held = null; // 持っているアイテム
+  var dir = null; // その向き（ロケットだけ：'row' ／ 'col'）
+  var sure = 0; // 「おわる」を1回押したあとの、元に戻す予約
   var dom = {}; // root・stage・streak・board・inner・fx・items…
   var nodes = {}; // ブロックの id → 要素（view.board と同じもの）
   var ghosts = 0; // 見送り中のブロックの数
@@ -155,28 +157,36 @@
     dom.board.style.height = view.board.h * fit.cell + fit.wall * 2 + 'px';
   }
 
-  function stat(label, value, cls) {
+  function stat(label, value, unit, cls) {
     return el('div', { class: 'stat ' + cls }, [
       label ? el('span', { class: 'stat-label', 'data-nowrap': true, text: label }) : null,
       el('span', { class: 'stat-value', 'data-nowrap': true, text: value }),
+      unit ? el('span', { class: 'stat-label', 'data-nowrap': true, text: unit }) : null,
     ]);
   }
 
   // ドパモードは、ひらがな・カタカナだけ（企画書6節）。画面の言葉はここにまとめる
   var WORDS = {
-    normal: { stage: '面', left: 'のこり', moves: 'つかった手数', clear: 'クリア！', next: 'タップで次へ', streak: 'れんぞく' },
-    dopa: { stage: 'めん', left: 'のこり', clear: 'クリア！', next: 'タップで つぎへ', streak: 'れんぞく' },
+    normal: { stage: '面', left: 'ブロック', moves: 'あと', unit: '手', undo: 'もどす', end: 'おわる', sure: 'もう1回で おわる', clear: 'クリア！', next: 'タップで次へ', streak: 'れんぞく' },
+    dopa: { stage: 'めん', left: 'ブロック', end: 'おわる', sure: 'もう1かいで おわる', clear: 'クリア！', next: 'タップで つぎへ', streak: 'れんぞく' },
   };
   function words() { return WORDS[view.mode]; }
 
+  // 上の帯：面、残りのブロック、持ち手数（数えるモードだけ）、おわる
   function drawHead() {
     var w = words();
+    calm();
     dom.head.textContent = '';
-    dom.head.appendChild(stat(null, view.stage + '/' + view.stages + w.stage, 'stat-stage'));
-    dom.head.appendChild(stat(w.left, String(view.blocksLeft), 'stat-left'));
-    if (w.moves) dom.head.appendChild(stat(w.moves, String(view.moves.used), 'stat-moves'));
-    dom.left = dom.head.querySelector('.stat-left .stat-value');
-    dom.moves = dom.head.querySelector('.stat-moves .stat-value');
+    dom.head.appendChild(stat(null, view.stage + '/' + view.stages, w.stage, 'stat-stage'));
+    dom.head.appendChild(stat(w.left, '', null, 'stat-left'));
+    dom.moves = null;
+    if (view.moves.left !== null) {
+      dom.moves = stat(w.moves, '', w.unit, 'stat-moves');
+      dom.head.appendChild(dom.moves);
+    }
+    dom.end = el('button', { type: 'button', class: 'end', 'data-giveup': true, 'data-confirm': true, onclick: pressEnd }, [el('span', { 'data-nowrap': true, text: w.end })]);
+    dom.head.appendChild(el('div', { class: 'end-box' }, [dom.end]));
+    syncNumbers();
   }
 
   function drawItems() {
@@ -184,31 +194,55 @@
     view.items.forEach(function (item) {
       var count = item.infinite
         ? el('span', { class: 'count', 'aria-label': 'いくつでも' }, [kit.icon('infinite')])
-        : el('span', { class: 'count', 'data-nowrap': true, text: '×' + item.left });
+        : el('span', { class: 'count', 'data-nowrap': true });
       dom.items.appendChild(
-        el('button', {
-          type: 'button',
-          'data-item': item.key,
-          'aria-pressed': held === item.key ? 'true' : 'false',
-          disabled: !item.infinite && item.left === 0,
-          onclick: function () { pressItem(item.key); },
-        }, [kit.icon(item.key), el('span', { class: 'item-label', 'data-nowrap': true, text: item.label }), count]),
+        el('button', { type: 'button', 'data-item': item.key, onclick: function () { pressItem(item.key); } }, [
+          kit.icon(item.key),
+          el('span', { class: 'item-label', 'data-nowrap': true, text: item.label }),
+          count,
+        ]),
       );
     });
+    dom.undo = null;
+    if (words().undo) {
+      dom.undo = el('button', { type: 'button', class: 'undo', 'data-undo': true, onclick: pressUndo }, [kit.icon('undo'), el('span', { class: 'item-label', 'data-nowrap': true, text: words().undo })]);
+      dom.items.appendChild(dom.undo);
+    }
+    syncItems();
   }
 
   function syncNumbers() {
-    dom.left.textContent = String(view.blocksLeft);
-    if (dom.moves) dom.moves.textContent = String(view.moves.used);
+    dom.head.querySelector('.stat-left .stat-value').textContent = String(view.blocksLeft);
+    if (!dom.moves) return;
+    dom.moves.setAttribute('data-moves', view.moves.left);
+    dom.moves.querySelector('.stat-value').textContent = String(view.moves.left);
+    dom.moves.classList.toggle('low', view.moves.left <= Dopa.config.rules.minStageMoves);
+  }
+
+  // 手数が戻った・足されたとき、「あと」の場所に「＋1」を出す（数字のすぐ左。ほかの字に重ならない）
+  function showPlus(events) {
+    events.forEach(function (e) {
+      if (e.type !== 'movesChanged' || e.delta <= 0) return;
+      var T = ui.timing();
+      dom.moves.querySelectorAll('.plus').forEach(function (old) { dom.moves.removeChild(old); });
+      var chip = el('span', { class: 'plus', 'data-nowrap': true, text: '＋' + e.delta });
+      dom.moves.appendChild(chip);
+      if (T.tick) animate(chip, [{ transform: 'scale(.3)' }, { transform: 'scale(1.3)', offset: 0.12 }, { transform: 'scale(1)', offset: 0.24 }, { transform: 'scale(1)' }], { duration: T.plus, easing: 'ease-out' });
+      dropLater(chip, T.plus);
+    });
   }
 
   function syncItems() {
     view.items.forEach(function (item) {
       var node = dom.items.querySelector('[data-item="' + item.key + '"]');
-      node.setAttribute('aria-pressed', held === item.key ? 'true' : 'false');
+      var on = held === item.key;
+      node.setAttribute('aria-pressed', on ? 'true' : 'false');
+      if (on && dir) node.setAttribute('data-dir', dir);
+      else node.removeAttribute('data-dir');
       node.disabled = !item.infinite && item.left === 0;
       if (!item.infinite) node.querySelector('.count').textContent = '×' + item.left;
     });
+    if (dom.undo) dom.undo.disabled = !view.canUndo;
     if (held) dom.root.setAttribute('data-held', held);
     else dom.root.removeAttribute('data-held');
   }
@@ -235,6 +269,7 @@
     setState(r.state);
     perform(r.events, hand || { from: null, trail: [], speed: 0 });
     syncNumbers();
+    showPlus(r.events);
     syncItems();
     regrab();
     return true;
@@ -266,6 +301,7 @@
     if (out) time = launch(out, moved, hand);
     else if (moved) land(moved, hand);
     if (used) time = strike(used, of('blockBroken'));
+    if (of('undone').length) rewind();
     if (out || used) armHint();
     syncStreak(out);
     if (view.phase === 'clear') clearing = at(time + ui.timing().clearWait, showClear);
@@ -280,6 +316,35 @@
     var off = hand.from ? shift(hand.from.x - block.x, hand.from.y - block.y) : shift(0, 0);
     animate(node, [Object.assign({ easing: 'cubic-bezier(.2,.8,.4,1)' }, off), Object.assign({ offset: 0.55 }, shift(0, 0, 'scale(1.04,.96)')), shift(0, 0)], { duration: ui.timing().settle });
     ui.sound.play('land');
+  }
+
+  // 1手もどす：盤を view に合わせる。出たブロックは元のマスにふくらんで帰り、置いたブロックは前のマスへ滑る
+  function rewind() {
+    var ms = ui.timing().back;
+    var box = dom.streak.querySelector('[data-streak]');
+    hush();
+    if (box) {
+      stopAnim(box);
+      box.classList.remove('big');
+    }
+    dom.fx.querySelectorAll('.label').forEach(function (n) { dom.fx.removeChild(n); });
+    view.board.blocks.forEach(function (b) {
+      var node = nodes[b.id];
+      if (!node) {
+        // まだ飛んでいる途中なら、その姿は消す（砕けさせない）
+        dom.inner.querySelectorAll('[data-ghost="' + b.id + '"]').forEach(function (g) { g.classList.add('recalled'); });
+        node = nodes[b.id] = drawBlock(b);
+        dom.inner.insertBefore(node, dom.aim);
+        animate(node, [{ transform: 'scale(.3)', opacity: 0.4 }, { transform: 'scale(1.1)', opacity: 1, offset: 0.7 }, { transform: 'scale(1)' }], { duration: ms, easing: 'ease-out' });
+        return;
+      }
+      var dx = Number(node.getAttribute('data-x')) - b.x;
+      var dy = Number(node.getAttribute('data-y')) - b.y;
+      if (!dx && !dy) return;
+      markPlace(node, b);
+      animate(node, [shift(dx, dy), shift(0, 0)], { duration: ms, easing: 'cubic-bezier(.2,.8,.4,1)' });
+    });
+    ui.sound.play('undo');
   }
 
   // 出口を抜ける。いま見えている位置から、指の（タップなら走った）勢いのまままっすぐ外へ出て、盤の外で砕ける。
@@ -335,6 +400,7 @@
     if (!tapped) fire(beat);
     at(ms, function () {
       gone(node);
+      if (node.classList.contains('recalled')) return;
       var edge = way[0] ? { x: way[0] < 0 ? -0.35 : view.board.w + 0.35, y: e.y, w: 0, h: e.h } : { x: e.x, y: way[1] < 0 ? -0.35 : view.board.h + 0.35, w: e.w, h: 0 };
       burst(dom.fx, edge, { color: e.color, count: T.bits + e.w * e.h * 2 + Math.min(8, e.n), power: e.last ? 1.8 : 1 + Math.min(8, e.n) * 0.06, way: way });
     });
@@ -530,9 +596,13 @@
     var T = ui.timing();
     var ms = T.fuse[used.item];
     var node = place(el('span', { class: 'tool tool-' + used.item }, [kit.icon(used.item)]), { x: used.x, y: used.y, w: 1, h: 1 });
+    if (used.dir) node.setAttribute('data-dir', used.dir);
     dom.fx.appendChild(node);
     if (used.item === 'hammer') {
       animate(node, [{ transform: 'translate(40%,-40%) rotate(20deg)' }, { transform: 'translate(50%,-60%) rotate(50deg)', offset: 0.55 }, { transform: 'translate(10%,-10%) rotate(-25deg)' }], { duration: ms, fill: 'forwards' });
+    } else if (used.item === 'rocket') {
+      // 小刻みにふるえながら、ふくらむ
+      animate(node, [0, 5, -6, 7, -8, 0].map(function (x, i) { return { transform: 'translate(' + (used.dir === 'col' ? x : 0) + '%,' + (used.dir === 'col' ? 0 : x) + '%) scale(' + (0.7 + i * 0.16) + ')' }; }), { duration: ms, fill: 'forwards' });
     } else {
       animate(node, [{ transform: 'scale(.6)' }, { transform: 'scale(1.5)', offset: 0.7 }, { transform: 'scale(1.2)' }], { duration: ms, fill: 'forwards' });
     }
@@ -543,19 +613,56 @@
       animate(t, [{ transform: 'scale(1)' }, { transform: 'scale(.86)' }], { duration: ms, easing: 'ease-out', fill: 'forwards' });
     });
     ui.sound.play('charge', { ms: ms });
+    // ロケットは、通ったところから順に壊れる。ほかは一度に壊れる
+    var waits = broken.map(function (e) {
+      if (used.item !== 'rocket') return 0;
+      return (used.dir === 'col' ? gap(used.y, e.y, e.h) : gap(used.x, e.x, e.w)) * T.sweep;
+    });
     at(ms, function () {
       ui.sound.play(used.item);
       if (used.item === 'bomb') blastRing(used);
+      if (used.item === 'rocket') blastOff(used);
       broken.forEach(function (e, i) {
-        if (!e.last) {
-          crack(e, targets[i], 1);
-          return;
-        }
-        animate(targets[i], [{ transform: 'scale(.86)' }, { transform: 'scale(1.25)' }], { duration: T.lastBreak, easing: 'cubic-bezier(.2,.7,.5,1)', fill: 'forwards' });
-        at(T.lastBreak, function () { crack(e, targets[i], 1.7); });
+        var hit = function () {
+          if (!e.last) {
+            crack(e, targets[i], 1);
+            return;
+          }
+          animate(targets[i], [{ transform: 'scale(.86)' }, { transform: 'scale(1.25)' }], { duration: T.lastBreak, easing: 'cubic-bezier(.2,.7,.5,1)', fill: 'forwards' });
+          at(T.lastBreak, function () { crack(e, targets[i], 1.7); });
+        };
+        if (waits[i]) at(waits[i], hit);
+        else hit();
       });
     });
-    return ms + (broken.some(function (e) { return e.last; }) ? T.lastBreak : 0);
+    return ms + Math.max.apply(null, waits) + (broken.some(function (e) { return e.last; }) ? T.lastBreak : 0);
+  }
+
+  // マス at から、start から len マスの範囲まで、何マス離れているか（中なら0）
+  function gap(at, start, len) { return Math.max(0, start - at, at - (start + len - 1)); }
+
+  // ロケットが2つに分かれて、列の両端へ抜ける。通ったところが光って消える
+  function blastOff(used) {
+    var T = ui.timing();
+    if (still || !T.sweep) return;
+    var col = used.dir === 'col';
+    var area = Dopa.board.area(view.board, used.item, used);
+    var origin = col ? '50% ' + ((used.y + 0.5) / area.h) * 100 + '%' : ((used.x + 0.5) / area.w) * 100 + '% 50%';
+    var thin = function (k, wide) { return { transform: col ? 'scale(' + wide + ',' + k + ')' : 'scale(' + k + ',' + wide + ')' }; };
+    var beam = place(el('span', { class: 'beam', 'data-dir': used.dir }), area);
+    beam.style.transformOrigin = origin;
+    dom.fx.appendChild(beam);
+    animate(beam, [Object.assign({ opacity: 1 }, thin(0.1, 0.9)), Object.assign({ opacity: 1, offset: 0.4 }, thin(1, 0.8)), Object.assign({ opacity: 0 }, thin(1, 0.05))], { duration: T.ring, easing: 'ease-out', fill: 'forwards' });
+    dropLater(beam, T.ring);
+    [-1, 1].forEach(function (way) {
+      var cells = way < 0 ? (col ? used.y : used.x) + 0.6 : (col ? area.h - used.y : area.w - used.x) - 0.4; // 枠のところまで
+      var node = place(el('span', { class: 'tool tool-rocket', 'data-dir': used.dir, 'data-way': way }, [kit.icon('rocket')]), { x: used.x, y: used.y, w: 1, h: 1 });
+      dom.fx.appendChild(node);
+      var ms = Math.max(1, cells) * T.sweep;
+      animate(node, [Object.assign({ opacity: 1 }, shift(0, 0, 'scale(1.3)')), Object.assign({ opacity: 1, offset: 0.8 }, shift(col ? 0 : way * cells * 0.8, col ? way * cells * 0.8 : 0, 'scale(1.3)')), Object.assign({ opacity: 0 }, shift(col ? 0 : way * cells, col ? way * cells : 0, 'scale(1.1)'))], { duration: ms, easing: 'linear', fill: 'forwards' });
+      dropLater(node, ms);
+    });
+    shake();
   }
 
   function crack(e, node, power) {
@@ -672,6 +779,12 @@
     at(ui.timing().clearHold, goNext);
   }
 
+  // 面の終わりに押した：待たずに「クリア！」を出す。もう出ていたら、次の面へ
+  function onClear() {
+    if (banner) goNext();
+    else if (clearing) fire(clearing);
+  }
+
   function goNext() {
     if (view.phase !== 'clear') return;
     clearJobs();
@@ -681,16 +794,18 @@
     hush();
     dropPointers();
     held = null;
+    dir = null;
     dom.streak.querySelectorAll('.bit, .streak:not([data-streak])').forEach(function (n) { dom.streak.removeChild(n); });
-    setState(Dopa.engine.apply(state, { type: 'next' }).state);
+    var r = Dopa.engine.apply(state, { type: 'next' });
+    setState(r.state);
     if (view.phase === 'result') {
       ui.show('result');
       return;
     }
     drawBoard();
     drawHead();
+    showPlus(r.events);
     drawItems();
-    syncItems();
     enterBlocks();
     armHint();
   }
@@ -721,18 +836,62 @@
     var item = view.items.filter(function (i) { return i.key === key; })[0];
     if (!item.usable) return;
     dropPointers();
-    held = held === key ? null : key;
+    turnItem(key);
     hideAim();
     syncItems();
     if (held) ui.sound.play('pick');
   }
 
+  // 持つ → 手を離す。向きのあるもの（ロケット）は、手を離す前に、押すたびに次の向きへ。持ち替えたら始めの向きから
+  function turnItem(key) {
+    var dirs = Dopa.config.items.filter(function (i) { return i.key === key; })[0].dirs || [null];
+    var next = held === key ? dirs.indexOf(dir) + 1 : 0;
+    held = next < dirs.length ? key : null;
+    dir = held ? dirs[next] : null;
+  }
+
+  // ねらう操作に、いまの向きを足す
+  function aimed(c) { return { x: c.x, y: c.y, dir: dir }; }
+
+  // ---- 1手もどす・おわる ----
+  function pressUndo() {
+    if (!view.canUndo) return;
+    dropPointers();
+    commit({ type: 'undo' });
+  }
+
+  // 「おわる」は2回押し。1回めで言葉が変わり、ほかを触るか少したつと元に戻る
+  function pressEnd() {
+    if (view.phase === 'clear') {
+      onClear(); // 面の終わりは、どこを押しても先へ進む
+      return;
+    }
+    if (!sure) {
+      dropPointers();
+      dom.end.classList.add('sure');
+      dom.end.firstChild.textContent = words().sure;
+      sure = setTimeout(calm, ui.timing().confirm);
+      ui.sound.play('pick');
+      return;
+    }
+    calm();
+    setState(Dopa.engine.apply(state, { type: 'giveUp' }).state);
+    ui.show('result');
+  }
+  function calm() {
+    if (!sure) return;
+    clearTimeout(sure);
+    sure = 0;
+    dom.end.classList.remove('sure');
+    dom.end.firstChild.textContent = words().end;
+  }
+
   // ねらい。当たる範囲も、壊れるブロックも Dopa.board に聞く
   function showAim(c) {
     hideAim();
-    place(dom.aim, Dopa.board.area(view.board, held, c));
+    place(dom.aim, Dopa.board.area(view.board, held, aimed(c)));
     dom.aim.classList.add('on');
-    Dopa.board.targets(view.board, held, c).forEach(function (id) { nodes[id].classList.add('target'); });
+    Dopa.board.targets(view.board, held, aimed(c)).forEach(function (id) { nodes[id].classList.add('target'); });
   }
   function hideAim() {
     dom.aim.classList.remove('on');
@@ -741,13 +900,16 @@
 
   function useItem(c) {
     var key = held;
-    if (!key || !commit({ type: 'item', item: key, x: c.x, y: c.y })) {
+    if (!key || !commit(Object.assign({ type: 'item', item: key }, aimed(c)))) {
       if (key) ui.sound.play('no');
       return;
     }
     // 通常は1回で手を離れる。いくらでも使えるモードは、持ったまま
     var item = view.items.filter(function (i) { return i.key === key; })[0];
-    if (!item.infinite) held = null;
+    if (!item.infinite) {
+      held = null;
+      dir = null;
+    }
     syncItems();
   }
 
@@ -1036,16 +1198,14 @@
   }
 
   function onDown(e) {
-    if (still && e.isTrusted) wake();
     if (e.pointerType === 'mouse' && e.button !== 0) return;
-    if (banner) {
-      goNext();
+    // isPrimary の指が触った＝ほかに触っている指はない。離した知らせが届かなかった古い指が残っていたら、捨てる
+    if (e.isPrimary && (drag || Object.keys(pointers).length)) dropPointers();
+    if (view.phase === 'clear') {
+      onClear();
       return;
     }
-    if (view.phase !== 'play') {
-      if (clearing) fire(clearing); // 面の終わり：押したら、待たずに「クリア！」を出す
-      return;
-    }
+    if (view.phase === 'stuck' && !held) return;
     try { dom.stage.setPointerCapture(e.pointerId); } catch (err) { /* 使えなくても、document で受ける */ }
     if (held) {
       var c = aimAt(toCell(e));
@@ -1131,6 +1291,7 @@
     leave();
     still = Boolean(opts.still);
     held = null;
+    dir = null;
     dom = { app: root };
     dom.head = el('div', { class: 'head' });
     dom.stage = el('div', { class: 'stage' });
@@ -1144,8 +1305,12 @@
     drawBoard();
     drawHead();
     drawItems();
-    syncItems();
     syncStreak();
+    // 見本を人が触ったら動かす。「おわる」を1回押したあと、ほかを触ったら元に戻す
+    dom.root.addEventListener('pointerdown', function (e) {
+      if (still && e.isTrusted) wake();
+      if (!dom.end.contains(e.target)) calm();
+    }, true);
     dom.stage.addEventListener('pointerdown', onDown);
     dom.stage.addEventListener('contextmenu', function (e) { e.preventDefault(); });
     // 古い iPhone でも、盤の上でページが動かない・拡大しないように
@@ -1162,6 +1327,7 @@
   function freeze(p) {
     if (p.held) {
       held = p.held;
+      dir = p.aim.dir || null;
       syncItems();
       showAim(p.aim);
     }
@@ -1177,6 +1343,8 @@
     clearJobs();
     clearTimeout(hintTimer);
     clearTimeout(blockedOff);
+    clearTimeout(sure);
+    sure = 0;
     blockedOff = null;
     if (drag && drag.frame) cancelAnimationFrame(drag.frame);
     drag = null;

@@ -36,8 +36,8 @@ html:has(#app[data-screen="play"]) { overscroll-behavior: none; }
   display: flex;
   align-items: center;
   justify-content: center;
-  gap: 5px;
-  padding: 0 6px;
+  gap: 4px;
+  padding: 0 4px;
   border-radius: 12px;
   background: var(--surface);
   box-shadow: inset 0 0 0 2px var(--line);
@@ -53,6 +53,68 @@ html:has(#app[data-screen="play"]) { overscroll-behavior: none; }
   font-weight: 900;
   line-height: 1.15;
   font-variant-numeric: tabular-nums;
+}
+.stat .stat-label { white-space: nowrap; }
+.stat-stage .stat-label { color: var(--ink); }
+
+/* 持ち手数。少なくなったら濃い色で目立たせる（点滅はしない） */
+.stat-moves { position: relative; flex-grow: 1.4; }
+.stat-moves.low {
+  background: var(--warn);
+  box-shadow: inset 0 0 0 2px var(--warn-deep), 0 0 0 3px var(--warn-soft);
+}
+.stat-moves.low .stat-label,
+.stat-moves.low .stat-value { color: #ffffff; }
+.stat-moves.low .stat-value { font-size: 28px; line-height: 1; }
+/* 「＋1」。「あと」の字の上に重ねる */
+.plus {
+  position: absolute;
+  left: 3px;
+  top: 5px;
+  bottom: 5px;
+  min-width: 34px;
+  padding: 0 5px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  border-radius: 9px;
+  background: var(--gain);
+  color: #ffffff;
+  font-size: 17px;
+  font-weight: 900;
+  line-height: 1;
+}
+
+/* おわる（2回押し）。見える大きさは帯の高さ、押せる範囲は上下の余白まで */
+.end-box { position: relative; flex: none; width: 58px; }
+.screen.play .end {
+  position: absolute;
+  z-index: 2;
+  top: calc(var(--pad) * -1 + 2px);
+  bottom: calc(var(--gap) * -1 + 1px);
+  right: 0;
+  min-width: 100%;
+  padding: 0;
+  border: 0;
+  background: none;
+  font-size: var(--fs-label);
+  line-height: 1.2;
+  white-space: nowrap;
+}
+.play .end span {
+  width: 100%;
+  padding: 0 8px;
+  border-radius: 12px;
+  line-height: var(--head);
+  text-align: center;
+  box-shadow: inset 0 0 0 2px var(--line);
+  color: var(--ink-weak);
+}
+.play .end.sure span {
+  background: var(--warn);
+  box-shadow: inset 0 0 0 2px var(--warn-deep), 0 0 0 3px var(--canvas);
+  color: #ffffff;
+  font-size: var(--fs-body);
 }
 
 /* 盤 */
@@ -108,6 +170,7 @@ html:has(#app[data-screen="play"]) { overscroll-behavior: none; }
 }
 .board .jelly[data-ghost] { pointer-events: none; }
 .board .jelly.leaving { z-index: 5; will-change: transform; }
+.board .jelly.recalled { visibility: hidden; }
 
 /* 離したら入るマス */
 .landing {
@@ -158,6 +221,13 @@ html:has(#app[data-screen="play"]) { overscroll-behavior: none; }
 }
 .icon { width: 28px; height: 28px; fill: currentColor; flex: none; }
 .icon-shine { stroke: var(--surface); }
+.icon-hole { fill: var(--surface); }
+/* ロケットの向き。持っていなければ斜め */
+.icon-rocket { transform: rotate(45deg); }
+[data-dir="row"] > .icon-rocket { transform: rotate(90deg); }
+[data-dir="col"] > .icon-rocket { transform: rotate(0deg); }
+[data-dir="row"][data-way="-1"] > .icon-rocket { transform: rotate(-90deg); }
+[data-dir="col"][data-way="1"] > .icon-rocket { transform: rotate(180deg); }
 .tool { color: var(--ink); }
 .tool .icon { width: 100%; height: 100%; }
 .tool .icon { stroke: var(--surface); stroke-width: 0.6; paint-order: stroke; }
@@ -165,6 +235,18 @@ html:has(#app[data-screen="play"]) { overscroll-behavior: none; }
   border: 5px solid var(--surface);
   border-radius: 50%;
   box-shadow: 0 0 0 4px var(--block-yellow);
+}
+
+/* ロケットの通ったあと */
+.beam {
+  position: absolute;
+  left: calc(var(--cell) * var(--x));
+  top: calc(var(--cell) * var(--y));
+  width: calc(var(--cell) * var(--w));
+  height: calc(var(--cell) * var(--h));
+  border-radius: calc(var(--cell) * 0.4);
+  background: #ffffff;
+  box-shadow: inset 0 0 0 5px var(--block-yellow-hi), 0 0 14px 6px var(--block-yellow);
 }
 
 /* しずく・輪・光の玉・浮かぶ数 */
@@ -333,7 +415,7 @@ html:has(#app[data-screen="play"]) { overscroll-behavior: none; }
 .banner strong { font-size: 40px; font-weight: 900; line-height: 1.2; }
 .banner span { font-size: var(--fs-body); font-weight: 700; }
 
-/* アイテム */
+/* アイテムと「もどす」。上の段に絵と数、下の段に名前 */
 .play .items {
   flex: none;
   height: var(--items);
@@ -343,34 +425,62 @@ html:has(#app[data-screen="play"]) { overscroll-behavior: none; }
 .play .items button {
   flex: 1;
   min-width: 0;
-  gap: 6px;
-  padding: 4px 8px;
-  font-size: 16px;
+  display: grid;
+  grid-template-columns: auto auto;
+  align-content: center;
+  justify-content: center;
+  justify-items: center;
+  gap: 0 4px;
+  padding: 0 2px;
+  line-height: 1.15;
   touch-action: manipulation;
+}
+.play .items .item-label {
+  grid-column: 1 / -1;
+  grid-row: 2;
+  font-size: var(--fs-label);
+  white-space: nowrap;
 }
 .play .items button[aria-pressed="true"] {
   background: var(--accent);
   border-color: var(--accent-deep);
   color: #ffffff;
-  box-shadow: inset 0 4px 0 var(--accent-deep);
+  box-shadow: inset 0 3px 0 var(--accent-deep);
 }
 .play .items button[aria-pressed="true"] .icon-shine { stroke: var(--accent); }
+.play .items button[aria-pressed="true"] .icon-hole { fill: var(--accent); }
 .play .items .count {
   display: inline-flex;
   align-items: center;
-  min-width: 30px;
+  min-width: 28px;
+  height: 20px;
   justify-content: center;
-  padding: 0 6px;
+  padding: 0 5px;
   border-radius: 999px;
   background: var(--accent-soft);
   color: var(--accent-deep);
-  font-size: 15px;
+  font-size: 14px;
   font-weight: 900;
 }
-.play .items .count .icon { width: 22px; height: 22px; }
+.play .items .count .icon { width: 20px; height: 20px; }
+/* 「もどす」はアイテムではないので、すき間と色で分ける */
+.play .items .undo {
+  flex: 0.85;
+  margin-left: 4px;
+  grid-template-columns: auto;
+  border-color: transparent;
+  background: var(--accent-soft);
+  color: var(--accent-deep);
+}
+.play .items .undo:disabled { background: transparent; border-color: var(--line); color: var(--ink-weak); }
+.play .items .undo:disabled .icon { opacity: 0.45; }
 @media (max-width: 340px) {
-  .play .items button { gap: 4px; padding: 4px; font-size: 15px; }
-  .play .items button > .icon { width: 24px; height: 24px; }
+  .play .items { gap: 6px; }
+  .play .head { gap: 4px; }
+  .play .head .stat { padding: 0 2px; gap: 2px; }
+  .play .head .stat-value { font-size: 18px; }
+  .play .end-box { width: 48px; }
+  .play .end:not(.sure) span { padding: 0; }
 }
 .items.hop button {
   border-color: var(--accent);

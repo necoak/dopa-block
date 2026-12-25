@@ -202,6 +202,16 @@
       tone({ from: 150, to: 38, len: 0.42, vol: 0.9 });
       hiss({ from: 4200, to: 160, len: 0.5, vol: 0.7 });
     },
+    // 噴き出して、列を駆け抜ける
+    rocket: function () {
+      tone({ from: 170, to: 45, len: 0.3, vol: 0.8 });
+      tone({ from: 300, to: 1500, bend: 0.22, len: 0.32, vol: 0.2, type: 'sawtooth', soft: 2400 });
+      hiss({ type: 'bandpass', from: 700, to: 5200, len: 0.4, vol: 0.75 });
+    },
+    // もどす：巻き戻る「シュルッ」
+    undo: function () {
+      [880, 659.26, 523.25].forEach(function (hz, i) { tone({ from: hz, to: hz * 0.8, len: 0.09, vol: 0.2, at: i * 0.045, type: 'triangle' }); });
+    },
     // 面を消し切った：駆け上がって、和音で決める
     clear: function () {
       [523.25, 659.26, 783.99, 1046.5, 1318.51].forEach(function (hz, i) { bell(hz, 0.3, 0.26, i * 0.075); });

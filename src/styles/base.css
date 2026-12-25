@@ -15,6 +15,11 @@
   --accent-deep: #4f1c93;
   --accent-soft: #e3d3f8; /* 数の札、アイテムを持っているときの盤の枠 */
 
+  --warn: #c2185b;        /* 手数が少ない・「おわる」の確かめ（白い字に対して 5.8:1 以上） */
+  --warn-deep: #8e0f41;
+  --warn-soft: #ffd3e2;
+  --gain: #0b7437;        /* 手数が増えた「＋1」（白い字に対して 5.8:1 以上） */
+
   /* ブロックの色（タイトルの絵と盤で同じものを使う。-hi 明るい面、-lo 影と印のふち）。
      名前は Dopa.config.colors の key に合わせる。使い方は src/styles/blocks.css */
   --block-red: #ff4560;
