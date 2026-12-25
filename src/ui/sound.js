@@ -136,7 +136,7 @@
       bell(hz, 0.34, 0.5, 0.012);
       tone({ from: 210, to: 75, len: 0.09 + 0.02 * o.size, vol: 0.3 + 0.06 * o.size });
       hiss({ type: 'bandpass', from: 1400, to: 4200, len: 0.1, vol: 0.3 });
-      if (o.last) [1, 1.25, 1.5, 2].forEach(function (k, i) { bell(hz * k * 0.5, 0.6, 0.2, 0.05 * i); });
+      if (o.last) [1, 1.5, 2, 3].forEach(function (k, i) { bell(hz * k * 0.5, 0.6, 0.2, 0.05 * i); });
     },
     // れんぞく9個めから：和音が「シャラン」と鳴り、絵に合わせた音が重なる
     call: function (o) {
@@ -211,6 +211,35 @@
     // もどす：巻き戻る「シュルッ」
     undo: function () {
       [880, 659.26, 523.25].forEach(function (hz, i) { tone({ from: hz, to: hz * 0.8, len: 0.09, vol: 0.2, at: i * 0.045, type: 'triangle' }); });
+    },
+    // 持ち手数がなくなった：やわらかく、問いかけるように
+    stuck: function () {
+      [659.26, 523.25, 587.33].forEach(function (hz, i) { bell(hz, 0.3, 0.2, i * 0.13); });
+    },
+    // ドパリール：1つ進むごとに「カタッ」。止まる前ほど、低くはっきり鳴る。step は 0（始め）〜 1（終わり）
+    reel: function (o) {
+      tone({ from: 1180 - 380 * o.step, to: 700 - 200 * o.step, len: 0.04, vol: 0.1 + 0.1 * o.step, type: 'triangle' });
+      hiss({ type: 'bandpass', from: 2600, to: 1800, len: 0.016, vol: 0.14 + 0.1 * o.step });
+    },
+    // 止まった：「ドン」と鳴ってから、倍率が大きいほど長く駆け上がる。アイテムは、箱が開くように「ポンッ、キラン」
+    hit: function (o) {
+      tone({ from: 240, to: 80, len: 0.16, vol: 0.5 });
+      if (o.item) {
+        tone({ from: 420, to: 1300, bend: 0.09, len: 0.12, vol: 0.3, at: 0.05 });
+        [1567.98, 2093, 2637.02].forEach(function (hz, i) { bell(hz, 0.4, 0.2, 0.15 + i * 0.07); });
+        return;
+      }
+      var notes = [783.99, 1046.5, 1318.51, 1567.98, 2093, 1567.98, 2093, 2637.02];
+      var count = o.big ? notes.length : Math.min(5, o.multiplier + 1);
+      for (var i = 0; i < count; i++) bell(notes[i], 0.32, 0.24, i * 0.06);
+      if (!o.big) return;
+      // ×10：花火が3つ開いて、和音が長く響く
+      [0.05, 0.3, 0.55].forEach(function (at, k) {
+        tone({ from: 160 + k * 25, to: 46, len: 0.3, vol: 0.6, at: at });
+        hiss({ from: 3800, to: 260, len: 0.3, vol: 0.45, at: at });
+      });
+      [523.25, 783.99, 1046.5, 1318.51].forEach(function (hz) { tone({ from: hz, len: 1.3, vol: 0.13, at: 0.48, type: 'triangle', echo: true }); });
+      hiss({ type: 'highpass', from: 6000, to: 9500, len: 1, vol: 0.1, at: 0.48, attack: 0.05 });
     },
     // 面を消し切った：駆け上がって、和音で決める
     clear: function () {

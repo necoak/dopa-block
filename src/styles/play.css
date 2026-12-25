@@ -303,12 +303,12 @@ html:has(#app[data-screen="play"]) { overscroll-behavior: none; }
   paint-order: stroke;
 }
 
-/* かけ声。れんぞくの数字のすぐ上（低い画面では、上の帯に重なる）。盤には重ならない。どの色の上でも読めるように、濃いふちと白いふちを付ける */
+/* かけ声。れんぞくの数字のすぐ上。大きさ --shout-max は play.js の fitShout が決める。上の帯にも盤にも重ならない。どの色の上でも読めるように、濃いふちと白いふちを付ける */
 .shout {
-  --size: min(54px, calc((min(100vw, var(--app-max)) - 20px) / var(--n)));
+  --size: min(var(--shout-max), calc((min(100vw, var(--app-max)) - 20px) / var(--n)));
   --edge: #3a0f6e;
   position: absolute;
-  bottom: calc(var(--streak) * 0.8);
+  bottom: var(--shout-low);
   left: 0;
   right: 0;
   display: flex;
@@ -332,6 +332,23 @@ html:has(#app[data-screen="play"]) { overscroll-behavior: none; }
 .shout[data-shout="rainbow"] span:nth-child(4n + 2) { color: #ffd84d; }
 .shout[data-shout="rainbow"] span:nth-child(4n + 3) { color: #7ee8a2; }
 .shout[data-shout="rainbow"] span:nth-child(4n) { color: #8fd0ff; }
+
+/* 少し低い画面：かけ声のあいだだけ数字を小さくして、字の場所を空ける */
+.shout-tight[data-call] .streak b { font-size: var(--shout-low); }
+.shout-tight[data-call] .streak span { font-size: calc(var(--shout-low) * 0.5); }
+/* 低い画面：数字の上に場所がないので、数字を左に寄せて、右に並べる */
+.shout-side[data-call] .streak {
+  left: 4px;
+  right: auto;
+  gap: 3px;
+}
+.shout-side[data-call] .streak b { font-size: 30px; }
+.shout-side[data-call] .streak span { font-size: 14px; }
+.shout-side .shout {
+  --size: min(34px, calc((min(100vw, var(--app-max)) - 144px) / var(--n)));
+  bottom: 5px;
+  left: 118px; /* 数字が3桁でも重ならない */
+}
 
 /* 盤のうしろの光（かけ声が続いているあいだ） */
 .screen.play { isolation: isolate; }
@@ -398,22 +415,125 @@ html:has(#app[data-screen="play"]) { overscroll-behavior: none; }
 .streak.big b { font-size: calc(var(--streak) * 0.96); }
 .streak.big span { font-size: calc(var(--streak) * 0.48); }
 
-/* 面の終わり */
-.banner {
+/* 持ち手数がなくなった知らせ。れんぞくの数字の場所に出る（数字はそのあいだ隠す） */
+.stuck {
   position: absolute;
-  z-index: 9;
+  left: 0;
+  right: 0;
+  bottom: 0;
+  width: max-content;
+  max-width: 100%;
+  margin: 0 auto;
+  padding: 1px 12px 2px;
   display: flex;
   flex-direction: column;
   align-items: center;
-  gap: 4px;
-  padding: 16px 28px;
+  border-radius: 14px;
+  background: var(--surface);
+  box-shadow: inset 0 0 0 2px var(--accent);
+  line-height: 1.2;
+  white-space: nowrap;
+}
+.stuck strong { font-size: 16px; font-weight: 900; color: var(--accent-deep); }
+.stuck span { font-size: var(--fs-label); font-weight: 700; }
+.choosing .streak { visibility: hidden; }
+.choosing .items button:not(:disabled),
+.choosing .end:not(.sure) span { box-shadow: 0 0 0 3px var(--accent); color: var(--accent-deep); }
+.choosing .items button[aria-pressed="true"] { color: #ffffff; }
+.play .items .add {
+  position: absolute;
+  top: -14px;
+  right: 2px;
+  min-width: 32px;
+  padding: 1px 6px;
+  border-radius: 999px;
+  background: var(--gain);
+  color: #ffffff;
+  font-size: 15px;
+  font-weight: 900;
+  line-height: 1.2;
+}
+
+/* 面の終わり。「クリア！」の札の中で、ドパリールがまわる。盤のまん中に出し、ほめ言葉と数字には重ねない */
+.banner {
+  position: absolute;
+  inset: 0;
+  z-index: 9;
+  width: max-content;
+  height: max-content;
+  margin: auto;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  padding: 10px 22px 12px;
   border-radius: 24px;
   background: var(--accent);
   color: #ffffff;
   box-shadow: 0 0 0 5px var(--surface), 0 8px 0 5px var(--accent-deep);
 }
-.banner strong { font-size: 40px; font-weight: 900; line-height: 1.2; }
-.banner span { font-size: var(--fs-body); font-weight: 700; }
+.banner p { margin: 0; line-height: 1.35; font-variant-numeric: tabular-nums; }
+.banner strong { font-size: 34px; font-weight: 900; line-height: 1.2; }
+.banner-tap { margin-top: 4px; font-size: var(--fs-body); font-weight: 700; }
+.banner:not(.open) .late { visibility: hidden; } /* 場所だけ空けておく（札の大きさが変わらない） */
+.reel {
+  --face: 76px;
+  position: relative;
+  width: 204px;
+  height: var(--face);
+  margin: 4px 0;
+  overflow: hidden;
+  border-radius: 18px;
+  background: var(--surface);
+  box-shadow: 0 0 0 4px var(--block-yellow), 0 0 0 6px var(--accent-deep);
+}
+.strip { position: absolute; left: 0; right: 0; top: 0; }
+.face {
+  height: var(--face);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  color: var(--accent-deep);
+  font-size: 50px;
+  font-weight: 900;
+  line-height: 1.1;
+}
+.face b { font-weight: 900; }
+.face .icon { width: 48px; height: 48px; }
+.face span { font-size: 24px; white-space: nowrap; }
+.face[data-face="x1"] { color: var(--ink-weak); }
+.face[data-face="x2"] { color: #0b55ad; background: #e3f1ff; }
+.face[data-face="x3"] { color: #0b7437; background: #ddf8e6; }
+.face[data-face="x5"] { color: #b3112f; background: #ffe3e7; }
+.face[data-face="x10"] {
+  color: #ffffff;
+  background: linear-gradient(100deg, #ff4560, #ff9f1a 28%, #2fb866 52%, #2d8bff 76%, #a34df0);
+  text-shadow: 2px 0 0 #3a0f6e, -2px 0 0 #3a0f6e, 0 2px 0 #3a0f6e, 0 -2px 0 #3a0f6e, 2px 2px 0 #3a0f6e, -2px 2px 0 #3a0f6e, 2px -2px 0 #3a0f6e, -2px -2px 0 #3a0f6e, 0 5px 0 #3a0f6e;
+}
+.face[data-face="item"] { background: #fff3c9; }
+.reel-word { margin-top: 2px !important; font-size: 20px; font-weight: 900; }
+.reel-sum { position: relative; font-size: 18px; font-weight: 700; }
+.reel-sum .ask { position: absolute; inset: 0; margin: auto; height: max-content; text-align: center; white-space: nowrap; }
+.reel-sum b { font-size: 26px; font-weight: 900; color: #ffe98a; line-height: 1; }
+.reel-total { font-size: var(--fs-body); font-weight: 700; }
+.pop {
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+}
+
+/* ×10：札が金色になり、盤のうしろが虹色に光る */
+.banner.jackpot {
+  background: linear-gradient(180deg, #fff3b8, #ffc61a);
+  color: #4f1c93;
+  box-shadow: 0 0 0 5px var(--surface), 0 0 0 10px #ff4560, 0 0 34px 18px #ffe98a;
+}
+.jackpot .reel { --face: 88px; }
+.jackpot .face { font-size: 66px; }
+.jackpot .reel-word { font-size: 22px; color: #a50d38; }
+.jackpot .reel-sum b { font-size: 34px; color: #a50d38; }
+.play.jackpot .sky { opacity: 1; transition: opacity 200ms; }
+.play.jackpot .sky::before { background: repeating-conic-gradient(#ffd0d8 0 10deg, #fff0b8 10deg 20deg, #c9f5d6 20deg 30deg, #cfe8ff 30deg 40deg); }
 
 /* アイテムと「もどす」。上の段に絵と数、下の段に名前 */
 .play .items {
@@ -423,6 +543,7 @@ html:has(#app[data-screen="play"]) { overscroll-behavior: none; }
   gap: 8px;
 }
 .play .items button {
+  position: relative;
   flex: 1;
   min-width: 0;
   display: grid;
@@ -481,6 +602,8 @@ html:has(#app[data-screen="play"]) { overscroll-behavior: none; }
   .play .head .stat-value { font-size: 18px; }
   .play .end-box { width: 48px; }
   .play .end:not(.sure) span { padding: 0; }
+  .stuck { padding: 1px 8px 2px; }
+  .stuck strong { font-size: 15px; }
 }
 .items.hop button {
   border-color: var(--accent);
@@ -499,11 +622,15 @@ html:has(#app[data-screen="play"]) { overscroll-behavior: none; }
   text-align: center;
 }
 .result h1 {
-  margin: auto 0 0;
+  margin: 0;
   font-size: min(10.5vw, 42px);
   font-weight: 900;
   line-height: 1.2;
 }
+.result .until { font-size: min(8.6vw, 34px); }
+.result-head { margin-top: auto; }
+.result-word { margin: 2px 0 0; font-size: 17px; font-weight: 700; }
+.result-word b { font-size: 24px; color: var(--accent); }
 .medal {
   display: flex;
   flex-direction: column;
@@ -520,6 +647,17 @@ html:has(#app[data-screen="play"]) { overscroll-behavior: none; }
 .medal-number { color: var(--accent); font-size: min(24vw, 96px); font-weight: 900; line-height: 1.1; }
 .medal-number b { line-height: 1; }
 .medal-number span { margin-left: 4px; font-size: 26px; }
+/* かけら：この回に集めた数 */
+.result-shards {
+  margin: 0;
+  padding: 4px 12px;
+  border-radius: 16px;
+  background: var(--accent-soft);
+  color: var(--accent-deep);
+  font-size: 17px;
+  font-weight: 700;
+}
+.result-shards b { font-size: 30px; font-weight: 900; line-height: 1.2; font-variant-numeric: tabular-nums; }
 .result-moves { margin: 0; font-weight: 700; }
 .result-moves b { font-size: 22px; }
 .result button.primary { min-height: 60px; font-size: 20px; }

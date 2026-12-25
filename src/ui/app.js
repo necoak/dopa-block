@@ -31,9 +31,9 @@
 
   // 画面の一覧（tools/shot.mjs と e2e が読む）
   var SCREENS = ['title', 'play', 'result'];
-  // 見本と自己テストに出す盤の id（面の順。null はエンジンが選ぶ）。ふだんの回は、シードで盤が変わる
+  // 見本と自己テストに出す盤の id（面の順）。ふだんの回は、シードで盤が変わる
   var BOARDS = {
-    normal: ['n004', 'n005', 'n006', null, null, null, null, 'n196'],
+    normal: ['n004', 'n005', 'n006', 'n079', 'n129', 'n154', 'n080', 'n196'],
     dopa: ['d006', 'd007', 'd008'],
   };
   // 通常の盤の解き方（見本と自己テスト用。node tools/boards.mjs --check が出すもの）。[ブロックの id, x, y]。
@@ -42,12 +42,17 @@
     n004: [[10, 2, 3], [2, 0, 1], [7, 2, 0], [8, 4, 3], [9, 3, 5], [12, 2, 0], [13, 2, 0], [0, 3, 0], [1, 3, 3], [3, 2, 0], [4, 0, 1], [5, 2, 0], [6, 3, 0], [10, 4, 3], [11, 0, 3], [14, 2, 0]],
     n005: [[9, 3, 3], [11, 4, 3], [0, 3, 0], [3, 2, 5], [4, 0, 4], [5, 2, 2], [7, 4, 2], [9, 3, 0], [10, 0, 4], [11, 3, 0], [12, 0, 4], [1, 3, 0], [2, 2, 0], [6, 3, 3], [8, 4, 2]],
     n006: [[6, 4, 6], [3, 4, 5], [14, 2, 5], [2, 3, 4], [8, 3, 0], [9, 3, 4], [13, 3, 5], [14, 3, 0], [15, 5, 3], [0, 3, 0], [3, 4, 0], [4, 5, 4], [6, 2, 6], [11, 5, 3], [12, 4, 3], [1, 3, 0], [5, 1, 5], [7, 3, 0], [10, 1, 5]],
+    n079: [[5, 3, 0], [14, 5, 4], [4, 4, 6], [10, 3, 5], [13, 2, 5], [0, 0, 4], [3, 0, 3], [11, 0, 3], [13, 5, 4], [15, 4, 3], [0, 4, 3], [1, 3, 3], [7, 0, 3], [10, 0, 3], [12, 5, 5], [4, 0, 3], [6, 3, 5], [8, 3, 5], [9, 3, 6], [2, 5, 3]],
+    n129: [[1, 0, 3], [3, 0, 4], [4, 0, 3], [5, 0, 4], [7, 4, 1], [9, 0, 5], [10, 2, 1], [11, 0, 5], [0, 1, 5], [2, 0, 4], [6, 2, 1], [8, 3, 3]],
+    n154: [[0, 4, 0], [10, 1, 6], [1, 4, 0], [13, 5, 0], [9, 5, 4], [11, 5, 2], [2, 4, 5], [4, 3, 4], [12, 3, 5], [1, 3, 4], [2, 5, 1], [5, 4, 1], [6, 0, 6], [7, 3, 5], [8, 3, 0], [9, 3, 4], [14, 3, 0], [3, 0, 4]],
+    n080: [[4, 2, 4], [13, 1, 0], [5, 2, 5], [11, 0, 4], [15, 5, 5], [12, 5, 3], [3, 3, 4], [10, 4, 3], [0, 3, 3], [6, 4, 3], [7, 0, 0], [8, 5, 3], [11, 1, 0], [14, 1, 0], [2, 1, 0], [3, 1, 0], [5, 3, 3], [9, 2, 0], [1, 2, 6], [15, 5, 2]],
     n196: [[0, 5, 2], [4, 4, 2], [17, 4, 4], [18, 5, 4], [2, 0, 6], [9, 5, 6], [12, 0, 5], [20, 0, 0], [22, 5, 5], [13, 5, 5], [15, 5, 5], [8, 5, 5], [16, 0, 5], [17, 0, 7], [18, 0, 7], [3, 4, 5], [7, 4, 5], [10, 5, 5], [11, 0, 7], [19, 5, 5], [21, 5, 5], [0, 1, 6], [1, 1, 0], [4, 1, 0], [5, 0, 0], [6, 1, 0], [14, 0, 7]],
   };
 
   // 見本：開くたびに同じ見た目になる状態（乱数は固定。時刻や終わらないアニメーションを入れない）
   // series：タイトルの見本でシリーズの見分けを上書きする値（ホスト名を見ない）
-  // run：回の作り方。from はエンジンの create へ（boards は BOARDS を足す）、moves と then は playOut（下）
+  // run：回の作り方。seed と from はエンジンの create へ（boards は BOARDS を足す）、moves・then・until は playOut（下）。
+  // リールの目は、seed を選んで出す（画面が目を決めない）
   var THIRD = { stage: 3, items: { hammer: 1, bomb: 1 } };
   var PRESETS = [
     { screen: 'title', preset: 'series-link', series: 'link' },
@@ -77,8 +82,16 @@
     },
     // れんぞく11個め。かけ声の字と、盤のうしろの光（下ごしらえ3手のあと、続けて11個）
     { screen: 'play', preset: 'call', run: { mode: 'normal', from: THIRD, moves: 14 }, look: { shout: true } },
-    { screen: 'result', preset: 'clear', run: { mode: 'normal', moves: 'all' } },
-    { screen: 'result', preset: 'dopa', run: { mode: 'dopa', moves: 'all' } },
+    // 持ち手数がなくなったところ（続けて7個出したあと）
+    { screen: 'play', preset: 'stuck', run: { mode: 'normal', from: { stage: 3, movesLeft: 9, items: { hammer: 1, bomb: 1 } }, moves: 10 } },
+    // 面の終わり。リールが止まったところ（×10、バクダン、ドパモードの ×5）
+    { screen: 'play', preset: 'reel', run: { seed: 23, mode: 'normal', from: THIRD, moves: 19 } },
+    { screen: 'play', preset: 'reel-item', run: { seed: 34, mode: 'normal', from: THIRD, moves: 19 } },
+    { screen: 'play', preset: 'reel-dopa', run: { seed: 11, mode: 'dopa', until: 'clear' } },
+    { screen: 'result', preset: 'clear', run: { mode: 'normal', until: 'result' } },
+    // 6面めで手数がなくなって、おわった（残り3個）
+    { screen: 'result', preset: 'miss', run: { mode: 'normal', from: { movesLeft: 60 }, until: 'result', quit: 6 } },
+    { screen: 'result', preset: 'dopa', run: { mode: 'dopa', until: 'result' } },
   ];
   ui.listScreens = function () {
     return SCREENS.slice();
@@ -108,29 +121,31 @@
   }
 
   // 見本と自己テストの回を始める。盤は BOARDS で決める
-  function createFixed(mode, from) {
-    return Dopa.engine.create({ seed: 1, mode: mode, from: Object.assign({ boards: BOARDS[mode] }, from) });
+  function createFixed(mode, from, seed) {
+    return Dopa.engine.create({ seed: seed || 1, mode: mode, from: Object.assign({ boards: BOARDS[mode] }, from) });
   }
 
-  // 見本の回：決まった操作を順に指す。moves が数なら、その面の解き方の始めの moves 手（then は、そのあとの手）。
-  // 'all' なら、最後の面まで消し切る（出せるものを出し、出せるものがなくなったら、数を足したハンマーで壊す）
+  // 見本の回：決まった操作を順に指す。moves は、その面の解き方の始めの何手か（then は、そのあとの手）。
+  // until があれば、その局面まで進める（出せるものを出し、出せるものがなくなったら、数を足したハンマーで壊す）。
+  // quit があれば、その面で持ち手数がなくなったときに「おわる」
   function playOut(run) {
-    var all = run.moves === 'all';
-    var state = createFixed(run.mode, all && run.mode === 'normal' ? { items: { hammer: 99 } } : run.from);
-    if (!all) {
+    var from = run.until && run.mode === 'normal' ? Object.assign({ items: { hammer: 99 } }, run.from) : run.from;
+    var state = createFixed(run.mode, from, run.seed);
+    if (!run.until) {
       var way = run.moves ? SOLUTION[BOARDS.normal[Dopa.engine.view(state).stage - 1]].slice(0, run.moves) : [];
       way.concat(run.then || []).forEach(function (m) { state = act(state, { type: 'move', id: m[0], to: { x: m[1], y: m[2] } }); });
       return state;
     }
     var once = function () {
       var b = Dopa.engine.view(state).board;
+      if (state.phase === 'stuck' && state.stage === run.quit) return { type: 'giveUp' };
       for (var i = 0; i < b.blocks.length; i++) {
         var out = Dopa.board.reach(b, b.blocks[i].id).filter(function (r) { return r.exit; })[0];
         if (out && state.phase === 'play') return { type: 'move', id: b.blocks[i].id, to: { x: out.x, y: out.y } };
       }
       return { type: 'item', item: 'hammer', x: b.blocks[0].x, y: b.blocks[0].y };
     };
-    while (state.phase !== 'result') state = act(state, state.phase === 'clear' ? { type: 'next' } : once());
+    while (state.phase !== run.until) state = act(state, state.phase === 'clear' ? { type: 'next' } : once());
     return state;
   }
 
@@ -277,12 +292,12 @@
   // ---- 結果 ----
   // ドパモードは、ひらがな・カタカナだけで、手数を出さない（D-018）
   var RESULT_WORDS = {
-    normal: { done: '面クリア！', until: '面まで', best: 'いちばん長いれんぞく', unit: '個', moves: 'つかった手数', movesUnit: '手', again: 'もう1回', title: 'タイトルへ' },
-    dopa: { done: 'めん クリア！', until: 'めんまで', best: 'いちばん ながい れんぞく', unit: 'こ', again: 'もう1かい', title: 'タイトルへ' },
+    normal: { done: '面クリア！', until: '面まで いけたね！', praise: 'ぜんぶ消せたね、すごーい！', rest: ['面めは、あと', '個だったよ'], best: 'いちばん長いれんぞく', unit: '個', shards: 'かけら', moves: 'つかった手数', movesUnit: '手', again: 'もう1回', title: 'タイトルへ' },
+    dopa: { done: 'めん クリア！', until: 'めんまで いけたね！', praise: 'ぜんぶ けせたね、すごーい！', rest: ['めんめは、あと', 'こ だったよ'], best: 'いちばん ながい れんぞく', unit: 'こ', shards: 'かけら', again: 'もう1かい', title: 'タイトルへ' },
   };
 
   function renderResult(root) {
-    if (!app.state) app.state = playOut({ mode: 'normal', moves: 'all' });
+    if (!app.state) app.state = playOut({ mode: 'normal', until: 'result' });
     var v = Dopa.engine.view(app.state);
     var w = RESULT_WORDS[v.mode];
     var openAt = app.still ? 0 : performance.now() + ui.timing().guard; // 盤の連打が、ボタンに届かないように
@@ -292,12 +307,16 @@
     root.setAttribute('data-phase', v.phase);
     root.appendChild(
       el('div', { class: 'screen result', 'data-mode': v.mode }, [
-        el('h1', { 'data-nowrap': true, text: v.result.cleared ? v.result.stages + w.done : v.result.stage + w.until }),
+        el('div', { class: 'result-head' }, [
+          el('h1', { 'data-nowrap': true, class: v.result.cleared ? null : 'until', text: v.result.cleared ? v.result.stages + w.done : v.result.stage + w.until }),
+          el('p', { class: 'result-word', 'data-nowrap': true }, v.result.cleared ? [w.praise] : [v.result.stage + w.rest[0] + ' ', el('b', { text: String(v.result.blocksLeft) }), ' ' + w.rest[1]]),
+        ]),
         el('div', { class: 'medal' }, [
           el('div', { class: 'medal-row' }, Dopa.config.colors.map(function (c) { return kit.jelly({ color: c.key, x: 0, y: 0, w: 1, h: 1 }); })),
           el('p', { class: 'medal-label', 'data-nowrap': true, text: w.best }),
           el('p', { class: 'medal-number', 'data-nowrap': true }, [el('b', { text: String(v.result.bestStreak) }), el('span', { text: w.unit })]),
         ]),
+        el('p', { class: 'result-shards', 'data-nowrap': true }, [w.shards + ' ', el('b', { text: String(v.result.shards) }), ' ' + w.unit]),
         w.moves
           ? el('p', { class: 'result-moves', 'data-nowrap': true }, [w.moves + ' ', el('b', { text: String(v.result.movesUsed) }), ' ' + w.movesUnit])
           : null,
