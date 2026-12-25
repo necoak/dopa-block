@@ -278,7 +278,7 @@
   function setState(next) {
     state = next;
     view = Dopa.engine.view(state);
-    ui.app.state = state;
+    if (ui.app.state !== state) ui.app.changed(state);
     dom.app.setAttribute('data-phase', view.phase);
   }
 
@@ -1501,6 +1501,7 @@
     root.appendChild(dom.root);
     setState(first);
     dom.root.setAttribute('data-mode', view.mode);
+    if (view.phase === 'clear') reel = { open: false, at: 0, hurry: false }; // 面の終わりから始まった。当たったアイテムは、止まるまで見せない
     drawBoard();
     drawHead();
     drawItems();
@@ -1517,8 +1518,7 @@
     ['touchstart', 'touchmove'].forEach(function (type) {
       dom.stage.addEventListener(type, function (e) { if (e.cancelable) e.preventDefault(); }, { passive: false });
     });
-    if (view.phase === 'clear') { // 面の終わりから始まった（見本は、リールが止まった形）
-      reel = { open: false, at: 0, hurry: false };
+    if (reel) { // 見本は、リールが止まった形
       if (still) {
         drawBanner();
         stopReel();
