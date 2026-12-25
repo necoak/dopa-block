@@ -772,6 +772,18 @@
       tapBlock(5);
       dragTo(6, { x: 0, y: 0 }, 3);
       need(view().phase === 'stuck' && !$('.held'), '止まっているのに引ける');
+      // 指を離す前（引いている途中）も、持ち上がらず、動かない
+      view().board.blocks.forEach(function (b) {
+        var c = middle(b);
+        var rest = rectOf(b.id);
+        fire('pointerdown', point(c.x, c.y));
+        [[0.4, 0], [0, 0.4], [-0.4, 0], [0, -0.4], [1, 0], [0, 1], [-1, 0], [0, -1]].forEach(function (d) {
+          fire('pointermove', point(c.x + d[0], c.y + d[1]));
+          var now = rectOf(b.id);
+          need(!$('.held') && Math.abs(now.left - rest.left) < 0.5 && Math.abs(now.top - rest.top) < 0.5, '止まっているのに、引いている途中でブロック' + b.id + ' が動く');
+        });
+        fire('pointerup', point(c.x, c.y));
+      });
       if (kind === 'undo') {
         click('[data-undo]');
         need(view().phase === 'play' && view().moves.left === 1, '戻せない');
@@ -1005,6 +1017,43 @@
     need($('.result-shards b').textContent === String(r.shards), 'かけらが違う');
   });
 
+  // れんぞく9個め以上の手で止まったとき。場所がぶつかる画面では、ほめ言葉 → 知らせの順に出る
+  moving('持ち手数が0：ほめ言葉と知らせが重ならず、どちらも読める。先にもどしたら、知らせは出ない', 'play', 'stuck', async function () {
+    var seen = function (n) { return Boolean(n) && getComputedStyle(n).visibility === 'visible'; };
+    var motions = ['normal', 'reduce'];
+    var waits = [];
+    for (var k = 0; k < 2; k++) {
+      ui.motionOverride = motions[k];
+      var T = ui.timing();
+      begin('normal', { stage: 3, movesLeft: 11 });
+      solve('n006', 12);
+      var start = performance.now();
+      var word = $('.shout');
+      need(view().phase === 'stuck' && view().streak.now === 9 && word, '9個めで止まる形にならない');
+      var noted = 0;
+      while (doc.contains(word) && performance.now() - start < 2500) {
+        var note = $('[data-stuck]');
+        need(seen(word), 'ほめ言葉が見えない');
+        need(seen(note) !== seen($('[data-streak]')), '数字と知らせの、どちらか1つでない');
+        need(!seen(note) || !crosses(note.getBoundingClientRect(), word.getBoundingClientRect()), '知らせが、ほめ言葉に重なる');
+        if (seen(note) && !noted) noted = performance.now() - start;
+        await sleep(20);
+      }
+      var life = performance.now() - start;
+      need(life >= T.shout - 20 && life < T.shout + 400, 'ほめ言葉が ' + Math.round(life) + 'ms で消えた');
+      need(seen($('[data-stuck]')) && !seen($('[data-streak]')), 'ほめ言葉のあとに、知らせが出ない');
+      waits.push(Math.round(noted || life));
+    }
+    // ほめ言葉のあいだに、もどす
+    begin('normal', { stage: 3, movesLeft: 11 });
+    solve('n006', 12);
+    click('[data-undo]');
+    need(view().phase === 'play' && !$('[data-stuck]') && seen($('[data-streak]')), 'もどしたのに、知らせが残っている');
+    need(await until(function () { return !$('.shout'); }, 1600), 'ほめ言葉が消えない');
+    need(!$('[data-stuck]') && !$('.note-later') && seen($('[data-streak]')), 'もどしたあとに、知らせが出た');
+    return { ok: true, detail: '知らせが出るまで ' + waits.join('ms、') + 'ms' };
+  });
+
   // 1面だけの盤（赤1個）を消して、リールを見る。seed で目が変わる
   function lastOne(mode, seed, items) {
     var s = Dopa.engine.create({ seed: seed, mode: mode, from: { items: items } });
@@ -1089,6 +1138,15 @@
       clearInterval(watch);
       need(cut >= T.shout, '早送りで、ほめ言葉が ' + Math.round(cut) + 'ms で切れた');
     }
+    // 当たりを見せ終えたあとの2回めのタップは、待たずにその場で次の面へ
+    lastOne('normal', 1, { hammer: 1 });
+    need(await until(function () { return $('.banner'); }, 2000), '札が出ない');
+    tapCell(2, 2);
+    need($('.banner.open'), '1回押しても止まらない');
+    await sleep(T.reelSeen.plain + 60);
+    need(view().stage === 1, 'タップする前に進んだ');
+    tapCell(2, 2);
+    need(view().stage === 2 && !$('.banner') && !mismatch(), '見せ終えたあとに押しても、すぐ進まない');
     return { ok: true, detail: '早送りで ' + Math.round(worst) + 'ms' };
   });
 

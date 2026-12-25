@@ -18,8 +18,8 @@
   // 画面の並び（px）：余白、上の帯、れんぞくの数字の場所（streak から streakMax まで、空きに合わせて広げる）、盤、盤の影（foot）、アイテムの並び。
   // CSS には --pad などで渡す
   // かけ声の字は、ふつう shout の大きさで、数字の上（場所の下から over のところ）に出す
-  // 場所が足りないときは、字は shoutMin まで、数字は numberMin まで小さくする。swell は、字が出てくるときにふくらむ分
-  var LAYOUT = { shout: 54, shoutMin: 40, over: 0.8, numberMin: 30, swell: 1.25, pad: 8, gap: 6, head: 36, streak: 42, streakMax: 84, foot: 8, items: 50, wall: 0.42, maxCell: 66, minCell: 24 };
+  // 場所が足りないときは、字は shoutMin まで、数字は numberMin まで小さくする。swell は、字が出てくるときにふくらむ分、shoutEdge は、字の下のふちの太さ
+  var LAYOUT = { shout: 54, shoutMin: 40, over: 0.8, numberMin: 30, swell: 1.25, shoutEdge: 6, pad: 8, gap: 6, head: 36, streak: 42, streakMax: 84, foot: 8, items: 50, wall: 0.42, maxCell: 66, minCell: 24 };
 
   // 盤の1マスと枠の太さ、れんぞくの数字の場所の高さ。board：マスの数 { w, h }、room：画面の幅と高さ { width, height }。
   // 数字の場所は、数字が出ていなくても空けておく（出ても消えても、盤が動かない）
@@ -313,6 +313,7 @@
     dom.root.classList.toggle('choosing', on);
     if (!on) {
       if (box) dom.streak.removeChild(box);
+      dom.root.classList.remove('note-later');
       return;
     }
     if (box) return;
@@ -324,6 +325,12 @@
     ]);
     dom.streak.appendChild(box);
     if (still) return;
+    // 低い画面で、ほめ言葉と場所がぶつかるときは、ほめ言葉が消えてから出す（hush が呼ぶ）
+    var later = Boolean(dom.shout) && dom.shout.getBoundingClientRect().bottom + LAYOUT.shoutEdge > box.getBoundingClientRect().top;
+    dom.root.classList.toggle('note-later', later);
+    if (!later) popStuck(box);
+  }
+  function popStuck(box) {
     animate(box, [{ transform: 'scale(.7)', opacity: 0 }, { transform: 'scale(1.05)', opacity: 1, offset: 0.6 }, { transform: 'scale(1)', opacity: 1 }], { duration: ui.timing().banner });
     ui.sound.play('stuck');
   }
@@ -562,6 +569,9 @@
   function hush() {
     if (dom.shout && dom.shout.parentNode) dom.shout.parentNode.removeChild(dom.shout);
     dom.shout = null;
+    if (!dom.root.classList.contains('note-later')) return;
+    dom.root.classList.remove('note-later');
+    popStuck(dom.streak.querySelector('[data-stuck]'));
   }
 
   // ハートと星の絵（自作の形。24×24 の中）

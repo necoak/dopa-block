@@ -436,7 +436,9 @@ html:has(#app[data-screen="play"]) { overscroll-behavior: none; }
 }
 .stuck strong { font-size: 16px; font-weight: 900; color: var(--accent-deep); }
 .stuck span { font-size: var(--fs-label); font-weight: 700; }
-.choosing .streak { visibility: hidden; }
+.choosing:not(.note-later) .streak { visibility: hidden; }
+/* 場所がぶつかる画面では、ほめ言葉が先。消えたら知らせに入れ替わる */
+.note-later .stuck { visibility: hidden; }
 .choosing .items button:not(:disabled),
 .choosing .end:not(.sure) span { box-shadow: 0 0 0 3px var(--accent); color: var(--accent-deep); }
 .choosing .items button[aria-pressed="true"] { color: #ffffff; }
