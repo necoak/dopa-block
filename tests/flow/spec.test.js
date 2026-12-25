@@ -6,12 +6,27 @@
 // 呼び方（関数の名前・引数・イベントの形）は docs/api.md 2.5節・3節・4〜7節。
 //
 // 範囲は M2（通常8面・ドパモード5面、持ち手数、取り消し、止まったときの選択、ロケット、ドパリール、かけら）。
-// かけらが模型に入ること・保存（7節の後ろ半分）は T-205 で足す。
+// 7節の後ろ半分（模型・記録・保存の形。T-205）はこのファイルの最後。localStorage の読み書きは M3 で画面とつなぐので、ここでは見ない。
 
 const test = require('node:test');
 const assert = require('node:assert/strict');
+const fs = require('node:fs');
+const path = require('node:path');
 const { loadEngine } = require('../helpers/engine.js');
 const { keyOf, outAll, solve } = require('./solver.js');
+
+// 6節「持ち手数」の倍率は、5回めの試遊の感想でまた変わるかもしれない（D-036）。ここに数を書き直さないで、
+// 企画書の文そのものから読む。倍率を変えるときに直すのは、企画書の式と config の movesRate だけ（このファイルは直さない）。
+// config から読むのではないので、企画書と実装が食い違えば下のテストが落ちる
+const DESIGN = fs.readFileSync(path.join(__dirname, '..', '..', 'docs', 'game-design.md'), 'utf8');
+const RATE = (() => {
+  const found = DESIGN.match(/始めの持ち手数 ＝ 8面の最短手数の合計 × (\d+)(?:\.(\d+))?（切り上げ/);
+  assert.ok(found, '企画書6節の「始めの持ち手数 ＝ 8面の最短手数の合計 × 倍率（切り上げ…」の行が読めない');
+  const [, whole, frac = ''] = found;
+  return { text: frac ? `${whole}.${frac}` : whole, num: Number(whole + frac), den: 10 ** frac.length };
+})();
+// 切り上げは整数で数える（小数のまま掛けると 40×1.1 が 44 をわずかに超えて、1手増える）
+const startMovesOf = (par) => Math.floor((par * RATE.num + RATE.den - 1) / RATE.den);
 
 const Dopa = loadEngine();
 const B = Dopa.board;
@@ -812,7 +827,7 @@ test('7節：通常の始めのアイテムはハンマー1つ。数に限りが
 // ---- 回の作り方（6節の表・持ち手数） ----
 const FACES = [[5, 6, 3, 1, 1], [5, 6, 4, 2, 2], [6, 7, 3, 3, 3], [6, 7, 4, 4, 4], [5, 6, 3, 0, 0], [6, 7, 4, 3, 3], [6, 7, 4, 4, 4], [6, 8, 4, 4, 5]];
 
-test('6節の表：どの回も、8面の盤が表の大きさ・色の数・下ごしらえのとおりで、同じ盤が2度出ない。持ち手数は最短手数の合計×1.2の切り上げ（300回）', () => {
+test('6節の表：どの回も、8面の盤が表の大きさ・色の数・下ごしらえのとおりで、同じ盤が2度出ない。持ち手数は最短手数の合計×企画書の倍率の切り上げ（300回）', () => {
   const data = new Map([...boards.normal, ...boards.dopa].map((d) => [d.id, d]));
   const seen = new Set();
   for (let seed = 0; seed < 300; seed += 1) {
@@ -828,18 +843,19 @@ test('6節の表：どの回も、8面の盤が表の大きさ・色の数・下
       par += d.par;
       seen.add(id);
     });
-    // 1.2倍の切り上げ（整数で数える）
-    assert.equal(E.view(s).moves.left, Math.floor((par * 12 + 9) / 10), `seed ${seed}：par の合計 ${par}`);
+    assert.equal(E.view(s).moves.left, startMovesOf(par), `seed ${seed}：par の合計 ${par} × ${RATE.text}`);
     const d = E.create({ seed, mode: 'dopa' });
     assert.equal(new Set(Array.from(d.boards, (b) => b.id)).size, 5, `seed ${seed} dopa`);
   }
   assert.ok(seen.size > 190, `出てくる盤が少ない ${seen.size}`);
 });
 
-test('6節「持ち手数」：切り上げ（合計 40→48、41→50、45→54）', () => {
-  for (const [last, total, want] of [[5, 40, 48], [6, 41, 50], [10, 45, 54]]) {
-    const list = Array.from({ length: 8 }, (_, i) => ({ ...ONE, par: i === 7 ? last : 5 }));
-    assert.equal(handRun('normal', list).view.moves.left, want, `合計 ${total}`);
+test(`6節「持ち手数」：最短手数の合計 × ${RATE.text} の切り上げ（割り切れる合計と、割り切れない合計）`, () => {
+  assert.equal(Dopa.config.runs.normal.movesRate, RATE.num / RATE.den, '企画書の倍率と config が違う');
+  // 40・50 は 1.1 倍で割り切れる（小数のまま掛けて切り上げると1手増える）。41・45 は割り切れない
+  for (const total of [40, 41, 45, 50]) {
+    const list = Array.from({ length: 8 }, (_, i) => ({ ...ONE, par: i === 7 ? total - 35 : 5 }));
+    assert.equal(handRun('normal', list).view.moves.left, startMovesOf(total), `合計 ${total}`);
   }
 });
 
@@ -1160,4 +1176,168 @@ test('途中の state を JSON にして戻しても、続きが同じになる�
     }
   }
   assert.ok(compared > 1500, String(compared));
+});
+
+// ==========================================================================
+// 7節「かけらと模型」「保存」
+// ==========================================================================
+// 表の順に [模型, 要るかけら]。ここまでの合計は 300・700・1200・1800・2500・3300
+const MODELS = [['いえ', 300], ['きょうりゅう', 400], ['ロケット', 500], ['おしろ', 600], ['くじら', 700], ['ロボット', 800]];
+const P = Dopa.progress;
+const S = Dopa.save;
+const newProgress = (shards = 0, records = {}) => ({ shards, records: { clears: 0, bestStage: 0, bestStreak: 0, ...records } });
+const haveOf = (shards) => Array.from(P.view(newProgress(shards)).models, (m) => m.have);
+// 途中でおわった回。かけらの合計だけを直に決める（回の中の数え方は、上の「かけら」のテストが見る）
+function endedRun(shards, { mode = 'normal' } = {}) {
+  const g = handRun(mode, [SHARD_BOARD]);
+  g.act({ type: 'giveUp' });
+  return { ...plain(g.state), shards: { stage: 0, run: shards } };
+}
+
+test('7節「かけらと模型」：模型は表の順に6つ。かけらは、作りかけの1つに入り、いっぱいになると余りは次へ', () => {
+  const v = plain(P.view(newProgress(0)));
+  assert.deepEqual(v.models.map((m) => [m.label, m.need]), MODELS);
+  for (const [shards, want] of [
+    [0, [0, 0, 0, 0, 0, 0]], [299, [299, 0, 0, 0, 0, 0]], [300, [300, 0, 0, 0, 0, 0]], [301, [300, 1, 0, 0, 0, 0]],
+    [700, [300, 400, 0, 0, 0, 0]], [3299, [300, 400, 500, 600, 700, 799]], [3300, [300, 400, 500, 600, 700, 800]], [99999, [300, 400, 500, 600, 700, 800]],
+  ]) assert.deepEqual(haveOf(shards), want, `合計 ${shards}`);
+});
+
+test('7節：ちょうどいっぱいになる回、1回で2つ完成する回、全部できたあとの回（合計は数え続ける）', () => {
+  const add = (from, gain) => plain(P.addRun(newProgress(from), endedRun(gain)));
+  const exact = add(296, 4);
+  assert.equal(exact.progress.shards, 300);
+  assert.deepEqual(exact.steps.map((x) => [x.model, x.from, x.to, x.done]), [['house', 296, 300, true]]);
+  const two = add(290, 420);
+  assert.equal(two.progress.shards, 710);
+  assert.deepEqual(two.steps.map((x) => [x.model, x.from, x.to, x.done]), [['house', 290, 300, true], ['dinosaur', 0, 400, true], ['rocket', 0, 10, false]]);
+  const after = add(3300, 77);
+  assert.deepEqual([after.gained, after.progress.shards, after.steps], [77, 3377, []]);
+});
+
+test('7節：通常の始めのアイテムは、きょうりゅうでバクダン、おしろでロケットが選べて、ロボットで2つ（同じものを2つでもよい）', () => {
+  const at = (shards) => plain(P.startItems(newProgress(shards)));
+  assert.deepEqual(at(699), { count: 1, choices: ['hammer'] }, 'きょうりゅうの前');
+  assert.deepEqual(at(700), { count: 1, choices: ['hammer', 'bomb'] });
+  assert.deepEqual(at(1800), { count: 1, choices: ['hammer', 'bomb', 'rocket'] });
+  assert.equal(at(3299).count, 1, 'ロボットの前');
+  assert.equal(at(3300).count, 2);
+  const items = (shards, startItems) => Array.from(E.view(E.create({ seed: 1, mode: 'normal', progress: newProgress(shards), startItems })).items, (i) => i.left);
+  assert.deepEqual(items(3300, ['bomb', 'bomb']), [0, 2, 0]);
+  assert.deepEqual(items(1800, ['rocket']), [0, 0, 1]);
+  assert.deepEqual(items(0, ['rocket']), [1, 0, 0], '選べないものは、決まりのハンマー1つ');
+  assert.deepEqual(items(3300, undefined), [1, 0, 0]);
+});
+
+test('7節：記録は通常の回だけ。クリア回数・最高の面・最高のれんぞく。かけらは、途中で終わった回もドパモードの回も入る', () => {
+  const g = handRun('normal', [{ exits: TWO_EXITS, blocks: column(6) }]);
+  g.clearColumn();
+  g.act({ type: 'next' });
+  g.act({ type: 'giveUp' });
+  const stopped = plain(P.addRun(newProgress(10), g.state).progress);
+  assert.deepEqual(stopped, newProgress(10 + g.view.result.shards, { bestStage: 2, bestStreak: 6 }));
+  const full = handRun('normal', []);
+  for (let stage = 1; stage <= 8; stage += 1) {
+    full.clearColumn();
+    full.act({ type: 'next' });
+  }
+  assert.deepEqual(plain(P.addRun(stopped, full.state).progress.records), { clears: 1, bestStage: 8, bestStreak: 8 });
+  // ドパモードは、記録がまだ0でも、5面を消し切っても、記録を変えない（かけらだけ入る）
+  const dopa = handRun('dopa', []);
+  for (let stage = 1; stage <= 5; stage += 1) {
+    dopa.clearColumn();
+    dopa.act({ type: 'next' });
+  }
+  assert.equal(dopa.view.result.cleared, true);
+  for (const before of [newProgress(0), stopped]) {
+    const r = plain(P.addRun(before, dopa.state));
+    assert.deepEqual([r.progress.records, r.progress.shards], [before.records, before.shards + dopa.view.result.shards]);
+  }
+});
+
+test('7節「保存」：キーは dopablock.v1。残すのは、かけら・記録（模型はかけらから計算）・音の設定・途中の回だけ', () => {
+  assert.equal(Dopa.config.storage.key, 'dopablock.v1');
+  const run = E.create({ seed: 3, mode: 'normal' });
+  const data = { format: 1, progress: newProgress(1234, { clears: 2, bestStage: 8, bestStreak: 41 }), sound: false, run, extra: '残さないもの' };
+  const saved = JSON.parse(S.serialize(data));
+  assert.deepEqual(Object.keys(saved).sort(), ['format', 'progress', 'run', 'sound']);
+  assert.deepEqual(Object.keys(saved.progress).sort(), ['records', 'shards']);
+  const back = plain(S.parse(S.serialize(data)));
+  assert.equal(back.broken, false);
+  assert.deepEqual(back.data, { format: 1, progress: plain(data.progress), sound: false, run: plain(run) });
+});
+
+test('7節「続きから」：途中で保存して読み直しても、そのあとの出来事と結果が同じ（かけら・手数・リール・模型）', () => {
+  const rng = Dopa.rng.create('spec-save');
+  let reloads = 0;
+  for (let seed = 0; seed < 12; seed += 1) {
+    const mode = seed % 3 ? 'normal' : 'dopa';
+    let a = E.create({ seed, mode, from: mode === 'normal' ? { movesLeft: 60, items: { hammer: 30, bomb: 30, rocket: 30 } } : undefined });
+    let b = a;
+    for (let i = 0; i < 200 && a.phase !== 'result'; i += 1) {
+      const v = E.view(a);
+      const k = v.board.blocks.length ? rng.pick(v.board.blocks) : null;
+      const exits = k && Array.from(B.reach(v.board, k.id)).find((p) => p.exit);
+      const action = v.phase === 'clear' ? { type: 'next' }
+        : v.phase === 'stuck' || rng.int(5) === 0 ? ITEM(rng.pick(['hammer', 'bomb', 'rocket']), k.x, k.y, rng.pick(['row', 'col']))
+        : exits ? MOVE(k.id, exits.x, exits.y)
+        : ((to) => MOVE(k.id, to.x, to.y))(rng.pick(B.reach(v.board, k.id)));
+      if (rng.int(4) === 0) {
+        const read = S.parse(S.serialize({ format: 1, progress: newProgress(), sound: true, run: b }));
+        assert.equal(read.broken, false);
+        assert.ok(read.data.run, `seed ${seed} ${i}手め：途中の回が捨てられた（${v.phase}）`);
+        b = read.data.run;
+        reloads += 1;
+      }
+      const ra = E.apply(a, action);
+      const rb = E.apply(b, action);
+      assert.deepEqual(plain(rb.events), plain(ra.events), `seed ${seed} ${i}手め`);
+      a = ra.state;
+      b = rb.state;
+    }
+    assert.deepEqual(plain(E.view(b)), plain(E.view(a)), `seed ${seed}`);
+  }
+  assert.ok(reloads > 200, String(reloads));
+});
+
+test('7節：壊れた保存でも例外が出ない。読めた途中の回は、そのまま遊べる形（どこで切れても、1文字化けても）', () => {
+  let state = E.create({ seed: 5, mode: 'normal', from: { movesLeft: 30, items: { hammer: 2 } } });
+  for (const id of state.board.blocks.map((b) => b.id)) state = E.apply(state, { type: 'move', id, to: Array.from(B.reach(E.view(state).board, id)).find((p) => p.exit) || { x: 0, y: 0 } }).state;
+  const good = S.serialize({ format: 1, progress: newProgress(500), sound: true, run: state });
+  assert.ok(S.parse(good).data.run);
+  const texts = [];
+  for (let n = 0; n < good.length; n += 7) texts.push(good.slice(0, n));
+  const rng = Dopa.rng.create('spec-broken');
+  const chars = ['0', '9', '-', '"', '{', '}', '[', ']', ',', ':', 'x', 'n'];
+  for (let i = 0; i < 1500; i += 1) {
+    const at = rng.int(good.length);
+    texts.push(good.slice(0, at) + rng.pick(chars) + good.slice(at + 1));
+  }
+  texts.push('['.repeat(100000), '{"format":1,"progress":{"shards":1},"run":{"mode":"__proto__"}}');
+  let played = 0;
+  for (const text of texts) {
+    const read = S.parse(text);
+    assert.ok(Number.isSafeInteger(read.data.progress.shards) && read.data.progress.shards >= 0);
+    let now = read.data.run;
+    if (!now) continue;
+    for (let i = 0; i < 6 && now.phase !== 'result'; i += 1) {
+      const actions = E.actions(now);
+      const action = plain(rng.pick(actions));
+      const v = E.view(now);
+      const k = v.board.blocks.length ? rng.pick(v.board.blocks) : null;
+      if (action.type === 'move') Object.assign(action, { id: k.id, to: rng.pick(B.reach(v.board, k.id)) });
+      if (action.type === 'tap') action.id = k.id;
+      if (action.type === 'item') Object.assign(action, { x: k.x, y: k.y, dir: 'row' });
+      now = E.apply(now, action).state;
+    }
+    E.view(now);
+    played += 1;
+  }
+  assert.ok(played > 20, `読めた回 ${played}`);
+});
+
+test('H-013：見本の盤の名前を書きまちがえたら、黙って別の盤にしないで例外にする', () => {
+  assert.throws(() => E.create({ mode: 'normal', from: { boards: [null, null, 'n06'] } }), /n06/);
+  assert.throws(() => E.create({ mode: 'normal', from: { boards: ['d006'] } }), /d006/, 'ほかのモードの盤');
+  assert.equal(E.create({ mode: 'normal', from: { boards: [null, null, 'n006'] } }).boards[2].id, 'n006');
 });

@@ -3,7 +3,9 @@
 //
 //   node tools/gate.mjs                全部（ビルド → テスト → 静的チェック → 画面 → バランス）
 //   node tools/gate.mjs --quick        バランス（node tools/sim.mjs。数分かかる）を省く
-//   node tools/gate.mjs --only build,test,check,screen,sim   回すものを選ぶ
+//   node tools/gate.mjs --long         長い通し（node --test tests/flow/long.js：1万回の通しと全300盤の数え直し。1分強）も回す
+//                                      区切り（マイルストーンの終わり）と、規則・盤を変えたときに付ける
+//   node tools/gate.mjs --only build,test,check,long,screen,sim   回すものを選ぶ
 //   node tools/gate.mjs --shot         画面のゲートを e2e ではなく tools/shot.mjs で回す（実装の担当が自分で確かめるとき。
 //                                      e2e は基準画像のない画面を見つけると画像を書き足すので、回すのはテストエージェントに任せる）
 //   node tools/gate.mjs --json PATH    結果を JSON でも書く（既定は書かない。置き場は .gate/ を勧める）
@@ -41,17 +43,21 @@ const value = (name) => {
   return v;
 };
 const quick = flag('--quick');
+const long = flag('--long');
 const verbose = flag('--verbose');
 const forceShot = flag('--shot');
 const jsonPath = value('--json');
 const only = value('--only');
 if (flag('--help') || argv.length) {
-  console.log('使い方: node tools/gate.mjs [--quick] [--shot] [--only build,test,check,screen,sim] [--json PATH] [--verbose]');
+  console.log('使い方: node tools/gate.mjs [--quick] [--shot] [--long] [--only build,test,check,long,screen,sim] [--json PATH] [--verbose]');
   process.exit(argv.length ? 2 : 0);
 }
 
-const ALL = ['build', 'test', 'check', 'screen', 'sim'];
-const wanted = only ? only.split(',').map((s) => s.trim()) : quick ? ALL.filter((g) => g !== 'sim') : ALL;
+const ALL = ['build', 'test', 'check', 'long', 'screen', 'sim'];
+// long（長い通し）は、ふだんは回さない。--long か --only long で回す。回していないことは、いつも表の下に出す
+const wanted = only
+  ? only.split(',').map((s) => s.trim())
+  : ALL.filter((g) => (quick ? g !== 'sim' : true) && (long ? true : g !== 'long'));
 const unknown = wanted.filter((g) => !ALL.includes(g));
 if (unknown.length) {
   console.error(`知らないゲート: ${unknown.join(', ')}（使えるのは ${ALL.join(', ')}）`);
@@ -108,6 +114,11 @@ const gates = {
       notes,
     };
   },
+  long() {
+    const r = node('--test', 'tests/flow/long.js');
+    const n = (k) => pick(r.out, new RegExp(`^# ${k} (\\d+)`, 'm'));
+    return { name: '1万回の通し', cmd: 'node --test tests/flow/long.js', ...r, detail: `${n('pass') ?? '?'}件合格 / ${n('fail') ?? '?'}件不合格` };
+  },
   check() {
     const r = node('tools/check.mjs');
     return { name: '静的チェック', cmd: 'node tools/check.mjs', ...r, detail: lastLine(r.out, /^結果:/).replace(/^結果:\s*/, '') };
@@ -143,7 +154,12 @@ const results = [];
 const notRun = [];
 const notes = [];
 const left = ALL.filter((k) => !wanted.includes(k));
-if (left.length) notRun.push(`${left.join('・')}：${only ? '--only で選ばなかった' : '--quick で省いた'}`);
+if (only) {
+  if (left.length) notRun.push(`${left.join('・')}：--only で選ばなかった`);
+} else {
+  if (left.includes('long')) notRun.push('long（1万回の通しと全300盤の数え直し）：--long を付けていない');
+  if (left.includes('sim')) notRun.push('sim：--quick で省いた');
+}
 for (const key of ALL) {
   if (!wanted.includes(key)) continue;
   process.stderr.write(`[gate] ${key} …\n`);
