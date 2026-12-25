@@ -746,6 +746,28 @@
     return keys === 'fire,thunder,dopa,dopa,dopa' || 'かけ声の順が違う: ' + keys;
   }, { screen: 'play' });
 
+  ui.registerSelfTest('音：速く続けて出しても、かけ声は言葉の途中で切れず、遅れもたまらない', function () {
+    var bad = [];
+    [0.1, 0.2, 0.4, 0.8].forEach(function (gap) {
+      var free = 0;
+      var last = null;
+      var heard = [];
+      for (var n = 9; n < 40; n++) {
+        var now = (n - 9) * gap;
+        var key = ui.callOf(n).key;
+        var t = ui.sound.turnOf(now, free);
+        if (t < 0) continue;
+        if (last && t - last.t < ui.sound.hold[last.key] - 0.001) bad.push(gap + '秒おきで、' + (n - 1) + '個めまでの声が切れる');
+        if (t - now > 0.75) bad.push(gap + '秒おきで、' + n + '個めの声が ' + (t - now).toFixed(2) + '秒遅れる');
+        last = { t: t, key: key };
+        free = t + ui.sound.hold[key];
+        heard.push(key);
+      }
+      if (heard.slice(0, 3).join() !== 'fire,thunder,dopa') bad.push(gap + '秒おきで、始めの3つがそろわない: ' + heard.slice(0, 3).join());
+    });
+    return bad.join(' / ') || true;
+  }, { screen: 'play' });
+
   ui.registerSelfTest('音：かけ声の声が3つとも作れて、長すぎず、音が割れない', function () {
     var bad = [];
     var found = ui.voice.calls.map(function (c) {
@@ -850,7 +872,7 @@
     need(await until(function () { return !$('.shout'); }, 1600), 'かけ声が消えない');
   }
 
-  moving('演出：かけ声は、9個めファイアー、10個めサンダーボルト、11個めからどぱぁーん。盤に重ならず、次をすぐつかめる', 'play', null, async function () {
+  moving('演出：かけ声は、9個めファイアー、10個めサンダーボルト、11個めからどぱぁーん。盤に重ならず、次をすぐつかめる', 'play', 'call', async function () {
     await watchCalls('normal', function (box, n) {
       var top = $('[data-board]').getBoundingClientRect().top;
       Array.prototype.forEach.call(box.childNodes, function (s) {
@@ -866,13 +888,13 @@
     });
   });
 
-  moving('演出：動きを減らす設定でも、かけ声の字は出る。しずくも稲妻も出ない', 'play', null, async function () {
+  moving('演出：動きを減らす設定でも、かけ声の字は出る。しずくも稲妻も出ない', 'play', 'call', async function () {
     await watchCalls('reduce', function () {
       need(!$('.fx').childNodes.length && !$('.sky.turning'), '動く飾りが出た');
     });
   });
 
-  moving('音：ブロックを動かすと、通ったマスの数だけ段が進む', 'play', null, async function () {
+  moving('音：ブロックを動かすと、通ったマスの数だけ段が進む', 'play', 'call', async function () {
     startWith('normal', 5, 6, [{ color: 'red', side: 'left', at: 0, len: 2 }], [['red', 1, 5, 1, 1], ['red', 4, 5, 1, 1]]);
     await sleep(ui.timing().enter * 3);
     var log = [];

@@ -27,7 +27,7 @@
 
   var echo = null; // 響き（やまびこ）へ送る口
   var shouts = {}; // かけ声の波形
-  var shouting = null; // 鳴っている声。次の声が来たら、すぐ引っこめる
+  var shouting = null; // 最後の声。次の声が始まるときに引っこめる
 
   // 声は少し重いので、触られたあとの空き時間に1つずつ作る
   function prepare() {
@@ -43,18 +43,24 @@
     });
   }
 
+  // 前の声が、言葉と分かるところ（HOLD 秒）まで済んでから鳴らす。もう1つ待っているときは鳴らさない（遅れてたまらないように）
+  var HOLD = { fire: 0.46, thunder: 0.52, dopa: 0.44 };
+  var LATE = 0.7;
+  var free = 0; // 次の声を始めてよい時刻
+  // 純粋な関数：いま now で、free まで空かないとき、いつ始めるか。鳴らさないなら -1
+  function turnOf(now, until) {
+    return until - now > LATE ? -1 : Math.max(now, until);
+  }
   function shout(key, rate) {
-    if (!shouts[key]) return;
-    var t = ctx.currentTime;
-    if (shouting) {
-      shouting.gain.cancelScheduledValues(t);
-      shouting.gain.setTargetAtTime(0, t, 0.012);
-    }
+    var t = turnOf(ctx.currentTime, free);
+    if (!shouts[key] || t < 0) return;
+    free = t + HOLD[key] / rate;
+    if (shouting) shouting.gain.setTargetAtTime(0, t, 0.03);
     var src = ctx.createBufferSource();
     var g = ctx.createGain();
     src.buffer = shouts[key];
     src.playbackRate.value = rate;
-    g.gain.value = 0.85;
+    g.gain.value = 0.6;
     src.connect(g);
     g.connect(out);
     g.connect(echo);
@@ -175,11 +181,11 @@
     call: function (o) {
       CHORD[o.key].forEach(function (hz) { tone({ from: hz, len: 0.5, vol: 0.13, type: 'sawtooth', soft: 2600, echo: true }); });
       if (o.key === 'fire') {
-        hiss({ type: 'bandpass', from: 300, to: 2400, len: 0.55, vol: 0.9, attack: 0.12 });
-        tone({ from: 70, to: 150, len: 0.5, vol: 0.4, attack: 0.1 });
+        hiss({ type: 'bandpass', from: 300, to: 2400, len: 0.55, vol: 1.5, attack: 0.12 });
+        tone({ from: 90, to: 190, len: 0.5, vol: 0.6, attack: 0.1 });
       } else if (o.key === 'thunder') {
-        [0, 0.06, 0.15].forEach(function (at, i) { hiss({ type: 'highpass', from: 5200, to: 1200, len: 0.1 + 0.05 * i, vol: 0.55, at: at }); });
-        hiss({ from: 900, to: 70, len: 0.8, vol: 0.9, at: 0.04 });
+        [0, 0.06, 0.15].forEach(function (at, i) { hiss({ type: 'highpass', from: 5200, to: 1200, len: 0.1 + 0.05 * i, vol: 0.9, at: at }); });
+        hiss({ from: 1100, to: 90, len: 0.8, vol: 1.4, at: 0.04 });
         tone({ from: 110, to: 34, len: 0.7, vol: 0.7, at: 0.04 });
       } else {
         tone({ from: 170, to: 42, len: 0.4, vol: 0.8 });
@@ -239,6 +245,8 @@
     on: true,
     spy: null, // 自己テストが、鳴らしたはずの音を数える
     streakHz: streakHz,
+    turnOf: turnOf,
+    hold: HOLD,
     toggle: function (e) {
       sound.on = !sound.on;
       if (sound.on) unlock(e);
