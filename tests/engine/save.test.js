@@ -9,9 +9,9 @@ const { freeze, plain, randomAction } = require('../helpers/boards.js');
 const Dopa = loadEngine();
 const S = Dopa.save;
 const E = Dopa.engine;
-const EMPTY = { format: 1, progress: { shards: 0, records: { clears: 0, bestStage: 0, bestStreak: 0 } }, sound: true, run: null };
+const EMPTY = { format: 1, progress: { shards: 0, records: { clears: 0, bestStage: 0, bestStreak: 0 } }, sound: true, startItems: [], run: null };
 const PROGRESS = { shards: 1234, records: { clears: 3, bestStage: 8, bestStreak: 31 } };
-const dataOf = (run) => ({ format: 1, progress: PROGRESS, sound: false, run });
+const dataOf = (run) => ({ format: 1, progress: PROGRESS, sound: false, startItems: ['bomb'], run });
 const parsed = (text) => plain(S.parse(text));
 // 保存して読む
 const reload = (state) => S.parse(S.serialize(dataOf(state))).data.run;
@@ -88,6 +88,37 @@ test('記録や音だけが読めないときは、そこだけ始めの値に�
   const r = parsed(JSON.stringify({ format: 1, progress: { shards: 77, records: { clears: -1, bestStage: 4 } }, sound: 'x' }));
   assert.deepEqual(r, { data: { ...EMPTY, progress: { shards: 77, records: { clears: 0, bestStage: 4, bestStreak: 0 } } }, broken: false });
   assert.equal(parsed(JSON.stringify({ format: 1, progress: { shards: 77 } })).data.progress.shards, 77);
+});
+
+test('startItems：知っているアイテムの key が3つまでなら、そのまま残る。読めないとき・ないとき（前の形）は [] で、ほかは残す', () => {
+  const run = plain(E.create({ seed: 1 }));
+  const read = (startItems) => parsed(JSON.stringify({ ...dataOf(run), startItems }));
+  // いま選べるものかは見ない（画面がそろえる）
+  for (const ok of [[], ['hammer'], ['rocket'], ['bomb', 'bomb'], ['hammer', 'bomb', 'rocket']]) {
+    assert.deepEqual(read(ok), { data: { ...dataOf(run), startItems: ok }, broken: false });
+    assert.deepEqual(parsed(S.serialize(freeze({ ...dataOf(run), startItems: ok }))).data.startItems, ok);
+  }
+  for (const ng of [undefined, null, 'bomb', 1, {}, { 0: 'bomb', length: 1 }, ['sword'], ['bomb', 'sword'], [null], [['bomb']], ['toString'], ['bomb', 'bomb', 'bomb', 'bomb']]) {
+    assert.deepEqual(read(ng), { data: { ...dataOf(run), startItems: [] }, broken: false }, JSON.stringify(ng));
+  }
+});
+
+test('色の割り当てが、4色の並べ替えになっていない回は捨てる。かけらと記録は残す（H-016）', () => {
+  const run = plain(E.create({ seed: 3 }));
+  const withColors = (at, colors) => ({ ...run, boards: run.boards.map((plan, i) => (i === at ? { ...plan, colors } : plan)) });
+  const swap = run.boards[7].colors;
+  const { green, ...three } = swap;
+  // いまの面だけでなく、まだ来ていない面も見る（来たときに、同じ色ばかりの盤になる）
+  const bad = [
+    { red: 'red', blue: 'red', yellow: 'red', green: 'red' }, { ...swap, red: swap.blue }, { ...swap, red: 'purple' },
+    three, { ...three, purple: green }, { ...swap, purple: 'red' }, {}, [], 'red', undefined,
+  ];
+  for (const at of [0, 7]) {
+    for (const colors of bad) assert.deepEqual(parsed(JSON.stringify(dataOf(withColors(at, colors)))), { data: dataOf(null), broken: false }, JSON.stringify([at, colors]));
+  }
+  assert.deepEqual(plain(reload(run)), run, 'もとの回は読める');
+  const other = { red: 'green', blue: 'yellow', yellow: 'blue', green: 'red' };
+  assert.deepEqual(plain(reload(withColors(7, other))).boards[7].colors, other, '並べ替えなら読める');
 });
 
 test('途中の回だけが読めない・版が違うときは、回だけを null にして、かけら・記録・音を残す', () => {

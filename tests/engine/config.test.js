@@ -2,11 +2,13 @@
 // config.js のテスト。数値はすべて config に置く（CLAUDE.md）。
 //
 // 値が、企画書（docs/game-design.md）の表と同じか。期待値は企画書の表から写したもので、
-// config からは読まない。企画書の表を変えたら、config とここの両方を合わせる。
+// config からは読まない。企画書の表を変えたら、config とここの両方を合わせる
+// （持ち手数の倍率だけは、企画書の文から読む。ここは直さない。H-016）。
 
 const test = require('node:test');
 const assert = require('node:assert/strict');
 const { loadConfig } = require('../helpers/engine.js');
+const { RATE } = require('../helpers/design.js');
 
 const config = loadConfig();
 
@@ -71,8 +73,8 @@ test('企画書6節「通常の8面」：盤の大きさ・色の数・下ごし
   assert.equal(config.runs.normal.label, '通常');
 });
 
-test('企画書6節「持ち手数」・7節「アイテム」：最短手数の合計の1.1倍、始めはハンマー1つ', () => {
-  assert.equal(config.runs.normal.movesRate, 1.1);
+test('企画書6節「持ち手数」・7節「アイテム」：最短手数の合計に掛ける倍率が企画書の式と同じ、始めはハンマー1つ', () => {
+  assert.equal(config.runs.normal.movesRate, RATE.num / RATE.den, `企画書の倍率 ${RATE.text} と config が違う`);
   assert.deepEqual(config.runs.normal.startItems, ['hammer']);
 });
 
@@ -109,11 +111,11 @@ test('ドパリールの確率は、3段階とも合計がちょうど100%', () 
 test('企画書7節「かけらと模型」：模型は6つで、順・要るかけら・完成すると、が表と同じ', () => {
   assert.deepEqual(config.models.map((m) => [m.label, m.need, m.unlock]), [
     ['いえ', 300, null],
-    ['きょうりゅう', 400, { choice: 'bomb' }],
-    ['ロケット', 500, null],
-    ['おしろ', 600, { choice: 'rocket' }],
-    ['くじら', 700, null],
-    ['ロボット', 800, { count: 2 }],
+    ['きょうりゅう', 600, { choice: 'bomb' }],
+    ['ロケット', 1000, null],
+    ['おしろ', 1500, { choice: 'rocket' }],
+    ['くじら', 2200, null],
+    ['ロボット', 3000, { count: 2 }],
   ]);
   assert.equal(new Set(config.models.map((m) => m.key)).size, 6);
 });

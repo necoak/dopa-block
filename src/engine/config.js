@@ -148,17 +148,17 @@
   };
 
   // =========================================================================
-  // 模型（企画書7節「かけらと模型」の表。この順に作る）
+  // 模型（企画書7節「かけらと模型」の表。この順に作る。数は D-038）
   // =========================================================================
   // unlock：完成すると、通常の始めのアイテムがどう変わるか。
   //   { choice: 'bomb' } 選べるものが増える ／ { count: 2 } 選べる数がこうなる ／ null 変わらない
   const models = [
     { key: 'house', label: 'いえ', need: 300, unlock: null },
-    { key: 'dinosaur', label: 'きょうりゅう', need: 400, unlock: { choice: 'bomb' } },
-    { key: 'rocket', label: 'ロケット', need: 500, unlock: null },
-    { key: 'castle', label: 'おしろ', need: 600, unlock: { choice: 'rocket' } },
-    { key: 'whale', label: 'くじら', need: 700, unlock: null },
-    { key: 'robot', label: 'ロボット', need: 800, unlock: { count: 2 } },
+    { key: 'dinosaur', label: 'きょうりゅう', need: 600, unlock: { choice: 'bomb' } },
+    { key: 'rocket', label: 'ロケット', need: 1000, unlock: null },
+    { key: 'castle', label: 'おしろ', need: 1500, unlock: { choice: 'rocket' } },
+    { key: 'whale', label: 'くじら', need: 2200, unlock: null },
+    { key: 'robot', label: 'ロボット', need: 3000, unlock: { count: 2 } },
   ];
 
   Dopa.config = {

@@ -1,6 +1,7 @@
 'use strict';
 // 積み上がり Dopa.progress（docs/api.md 8節、企画書7節「かけらと模型」「保存」、docs/backlog.md T-205）のテスト。
-// 期待値は企画書7節の表から写したもの：いえ300・きょうりゅう400・ロケット500・おしろ600・くじら700・ロボット800
+// 期待値は企画書7節の表から写したもの：いえ300・きょうりゅう600・ロケット1000・おしろ1500・くじら2200・ロボット3000
+// （ここまでの合計は 300・900・1900・3400・5600・8600）
 
 const test = require('node:test');
 const assert = require('node:assert/strict');
@@ -10,7 +11,7 @@ const { freeze, plain } = require('../helpers/boards.js');
 const Dopa = loadEngine();
 const P = Dopa.progress;
 const NAMES = ['house', 'dinosaur', 'rocket', 'castle', 'whale', 'robot'];
-const NEED = [300, 400, 500, 600, 700, 800];
+const NEED = [300, 600, 1000, 1500, 2200, 3000];
 
 const progressOf = (shards, records) => freeze({ shards, records: { clears: 0, bestStage: 0, bestStreak: 0, ...records } });
 
@@ -30,21 +31,21 @@ test('addRun：かけらを足し、作りかけの模型の伸びを返す', ()
 
 test('addRun：ちょうどいっぱいなら完成だけ。次の模型は、まだ伸びない', () => {
   assert.deepEqual(add(100, 200).steps, [{ model: 'house', from: 100, to: 300, need: 300, done: true }]);
-  assert.deepEqual(add(300, 10).steps, [{ model: 'dinosaur', from: 0, to: 10, need: 400, done: false }]);
+  assert.deepEqual(add(300, 10).steps, [{ model: 'dinosaur', from: 0, to: 10, need: 600, done: false }]);
 });
 
 test('addRun：1回で2つ完成し、余りは次へ入る', () => {
-  assert.deepEqual(add(250, 460).steps, [
+  assert.deepEqual(add(250, 660).steps, [
     { model: 'house', from: 250, to: 300, need: 300, done: true },
-    { model: 'dinosaur', from: 0, to: 400, need: 400, done: true },
-    { model: 'rocket', from: 0, to: 10, need: 500, done: false },
+    { model: 'dinosaur', from: 0, to: 600, need: 600, done: true },
+    { model: 'rocket', from: 0, to: 10, need: 1000, done: false },
   ]);
 });
 
 test('addRun：全部できたあとも合計は数え続ける。模型は伸びない', () => {
-  assert.deepEqual(add(3290, 50).steps, [{ model: 'robot', from: 790, to: 800, need: 800, done: true }]);
-  const r = add(3300, 50);
-  assert.equal(r.progress.shards, 3350);
+  assert.deepEqual(add(8590, 50).steps, [{ model: 'robot', from: 2990, to: 3000, need: 3000, done: true }]);
+  const r = add(8600, 50);
+  assert.equal(r.progress.shards, 8650);
   assert.deepEqual(r.steps, []);
   assert.deepEqual(add(100, 0).steps, []);
 });
@@ -78,9 +79,9 @@ test('view：6つの模型が表の順に並び、余りは次に入る。curren
   assert.deepEqual(plain(P.view(progressOf(0)).models).map((m) => [m.key, m.label, m.need, m.have, m.done]),
     ['いえ', 'きょうりゅう', 'ロケット', 'おしろ', 'くじら', 'ロボット'].map((label, i) => [NAMES[i], label, NEED[i], 0, false]));
   assert.deepEqual(have(299), [299, 0, 0, 0, 0, 0]);
-  assert.deepEqual(have(1000), [300, 400, 300, 0, 0, 0]);
+  assert.deepEqual(have(1000), [300, 600, 100, 0, 0, 0]);
   assert.deepEqual(have(9999), NEED);
-  const current = [0, 299, 300, 700, 1200, 1800, 2500, 3299, 3300, 9999].map((shards) => P.view(progressOf(shards)).current);
+  const current = [0, 299, 300, 900, 1900, 3400, 5600, 8599, 8600, 9999].map((shards) => P.view(progressOf(shards)).current);
   assert.deepEqual(current, ['house', 'house', ...NAMES.slice(1), 'robot', null, null]);
   const v = plain(P.view(progressOf(9999, { clears: 1, bestStage: 8, bestStreak: 40 })));
   assert.equal(v.shards, 9999);
@@ -90,10 +91,10 @@ test('view：6つの模型が表の順に並び、余りは次に入る。curren
 test('startItems：きょうりゅうでバクダン、おしろでロケット、ロボットで2つ（企画書7節の表の「完成すると」）', () => {
   const at = (shards) => plain(P.startItems(progressOf(shards)));
   assert.deepEqual(at(0), { count: 1, choices: ['hammer'] });
-  assert.deepEqual(at(699), { count: 1, choices: ['hammer'] });
-  assert.deepEqual(at(700), { count: 1, choices: ['hammer', 'bomb'] });
-  assert.deepEqual(at(1799), { count: 1, choices: ['hammer', 'bomb'] });
-  assert.deepEqual(at(1800), { count: 1, choices: ['hammer', 'bomb', 'rocket'] });
-  assert.deepEqual(at(3299), { count: 1, choices: ['hammer', 'bomb', 'rocket'] });
-  assert.deepEqual(at(3300), { count: 2, choices: ['hammer', 'bomb', 'rocket'] });
+  assert.deepEqual(at(899), { count: 1, choices: ['hammer'] });
+  assert.deepEqual(at(900), { count: 1, choices: ['hammer', 'bomb'] });
+  assert.deepEqual(at(3399), { count: 1, choices: ['hammer', 'bomb'] });
+  assert.deepEqual(at(3400), { count: 1, choices: ['hammer', 'bomb', 'rocket'] });
+  assert.deepEqual(at(8599), { count: 1, choices: ['hammer', 'bomb', 'rocket'] });
+  assert.deepEqual(at(8600), { count: 2, choices: ['hammer', 'bomb', 'rocket'] });
 });

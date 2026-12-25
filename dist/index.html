@@ -182,11 +182,11 @@ itemFallback: 'x3',
 
 const models = [
 { key: 'house', label: 'いえ', need: 300, unlock: null },
-{ key: 'dinosaur', label: 'きょうりゅう', need: 400, unlock: { choice: 'bomb' } },
-{ key: 'rocket', label: 'ロケット', need: 500, unlock: null },
-{ key: 'castle', label: 'おしろ', need: 600, unlock: { choice: 'rocket' } },
-{ key: 'whale', label: 'くじら', need: 700, unlock: null },
-{ key: 'robot', label: 'ロボット', need: 800, unlock: { count: 2 } },
+{ key: 'dinosaur', label: 'きょうりゅう', need: 600, unlock: { choice: 'bomb' } },
+{ key: 'rocket', label: 'ロケット', need: 1000, unlock: null },
+{ key: 'castle', label: 'おしろ', need: 1500, unlock: { choice: 'rocket' } },
+{ key: 'whale', label: 'くじら', need: 2200, unlock: null },
+{ key: 'robot', label: 'ロボット', need: 3000, unlock: { count: 2 } },
 ];
 
 Dopa.config = {
@@ -1546,6 +1546,7 @@ Dopa.progress = { addRun, view, startItems };
 
 
 
+
 (function (global) {
 const Dopa = (global.Dopa = global.Dopa || {});
 
@@ -1556,11 +1557,11 @@ const isCount = (value) => Number.isSafeInteger(value) && value >= 0;
 const has = (object, key) => Object.prototype.hasOwnProperty.call(object, key);
 
 function empty() {
-return { format: FORMAT, progress: { shards: 0, records: { clears: 0, bestStage: 0, bestStreak: 0 } }, sound: true, run: null };
+return { format: FORMAT, progress: { shards: 0, records: { clears: 0, bestStage: 0, bestStreak: 0 } }, sound: true, startItems: [], run: null };
 }
 
-function serialize({ progress, sound, run }) {
-return JSON.stringify({ format: FORMAT, progress, sound, run });
+function serialize({ progress, sound, startItems, run }) {
+return JSON.stringify({ format: FORMAT, progress, sound, startItems, run });
 }
 
 
@@ -1577,7 +1578,8 @@ return like === null ? value === null : typeof value === typeof like;
 function isPlan(plan, mode) {
 const names = Array.from(Dopa.config.colors, (c) => c.key);
 if (!isObject(plan) || typeof plan.flip !== 'boolean' || !Dopa.boards[mode].some((data) => data.id === plan.id)) return false;
-return plan.colors === null || (isObject(plan.colors) && names.every((name) => names.includes(plan.colors[name])));
+const isAll = (list) => list.length === names.length && names.every((name) => list.includes(name));
+return plan.colors === null || (isObject(plan.colors) && isAll(Object.keys(plan.colors)) && isAll(Object.values(plan.colors)));
 }
 
 
@@ -1642,6 +1644,12 @@ return null;
 }
 
 
+function isStartItems(list) {
+const { items, rules } = Dopa.config;
+return Array.isArray(list) && list.length <= rules.maxItems && list.every((key) => items.some((item) => item.key === key));
+}
+
+
 function parse(text) {
 const data = empty();
 if (text === null || text === undefined) return { data, broken: false };
@@ -1653,6 +1661,7 @@ for (const key of Object.keys(data.progress.records)) {
 if (isObject(records) && isCount(records[key])) data.progress.records[key] = records[key];
 }
 if (typeof saved.sound === 'boolean') data.sound = saved.sound;
+if (isStartItems(saved.startItems)) data.startItems = saved.startItems;
 if (isRun(saved.run)) data.run = saved.run;
 return { data, broken: false };
 }
