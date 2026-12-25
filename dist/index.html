@@ -131,7 +131,7 @@ stages: [
 { w: 6, h: 7, colors: 4, setups: [4, 4] },
 { w: 6, h: 8, colors: 4, setups: [4, 5] },
 ],
-movesRate: 1.2,
+movesRate: 1.1,
 startItems: ['hammer'],
 },
 dopa: {
@@ -239,6 +239,13 @@ return sum / values.length;
 util.find = function (list, key) {
 for (const item of list) if (item.key === key) return item;
 return null;
+};
+
+
+util.bandOf = function (bands, streak) {
+let at = 0;
+for (let i = 0; i < bands.length; i += 1) if (streak >= bands[i].minStreak) at = i;
+return at;
 };
 
 util.keyed = function (list) {
@@ -1136,7 +1143,8 @@ return data.w === stage.w && data.h === stage.h && data.exits.length === stage.c
 function drawBoards(rng, mode, given) {
 const { runs, colors } = Dopa.config;
 const names = Array.from(colors, (c) => c.key);
-const named = runs[mode].stages.map((stage, i) => (Array.isArray(given) && dataOf(mode, given[i]) ? given[i] : null));
+const named = runs[mode].stages.map((stage, i) => (given && given[i]) || null);
+for (const id of named) if (id !== null && !dataOf(mode, id)) throw new Error('from.boards：' + mode + ' に ' + id + ' という盤はない');
 const used = named.filter((id) => id !== null);
 return runs[mode].stages.map((stage, i) => {
 const { id } = rng.pick(Dopa.boards[mode].filter((data) => fits(data, stage) && !used.includes(data.id)));
@@ -1166,8 +1174,16 @@ return Math.ceil(Dopa.util.round(par * movesRate, 6));
 }
 
 
-function startItems(mode, given) {
-const list = Dopa.config.runs[mode].startItems || [];
+
+function chosenItems(mode, asked, progress) {
+const usual = Dopa.config.runs[mode].startItems || [];
+if (mode !== 'normal' || !Array.isArray(asked)) return usual;
+const { count, choices } = Dopa.progress.startItems(progress);
+return asked.length === count && asked.every((key) => choices.includes(key)) ? asked : usual;
+}
+
+
+function startItems(list, given) {
 const out = {};
 for (const { key } of Dopa.config.items) {
 if (!given) out[key] = list.filter((k) => k === key).length;
@@ -1178,7 +1194,7 @@ return out;
 
 
 function create(options) {
-const { seed, mode: asked, from: given } = options || {};
+const { seed, mode: asked, from: given, startItems: chosen, progress } = options || {};
 const from = given || {};
 const mode = typeof asked === 'string' && has(Dopa.config.runs, asked) ? asked : 'normal';
 const stages = Dopa.config.runs[mode].stages.length;
@@ -1196,7 +1212,7 @@ stage,
 stages,
 boards,
 board: boardOf(mode, boards[stage - 1]),
-items: startItems(mode, from.items),
+items: startItems(chosenItems(mode, chosen, progress), from.items),
 movesUsed: 0,
 movesLeft: startMoves(mode, boards, from.movesLeft),
 streak: { now: 0, best: 0, stage: 0 },
@@ -1224,10 +1240,7 @@ events.push({ type: 'movesChanged', left: next.movesLeft, delta, reason });
 function spinReel(next, events) {
 const { items, rules, dopaReel } = Dopa.config;
 const rng = Dopa.rng.create(next.rng);
-let band = 0;
-dopaReel.bands.forEach(({ minStreak }, i) => {
-if (next.streak.stage >= minStreak) band = i;
-});
+const band = Dopa.util.bandOf(dopaReel.bands, next.streak.stage);
 let symbol = rng.weighted(dopaReel.symbols, (s) => s.percent[band]);
 let item = null;
 if (symbol.key === 'item') {
@@ -1455,6 +1468,457 @@ shards: shards.run,
 Dopa.engine = { create, apply, view, actions };
 })(typeof globalThis !== 'undefined' ? globalThis : this);
 //# sourceURL=src/engine/engine.js
+</script>
+<script>
+/* ---- src/engine/progress.js ---- */
+'use strict';
+
+
+
+
+
+
+(function (global) {
+const Dopa = (global.Dopa = global.Dopa || {});
+
+const shardsOf = (progress) => (progress ? progress.shards : 0);
+
+
+function modelsAt(shards) {
+let rest = shards;
+return Dopa.config.models.map(({ key, label, need }) => {
+const have = Math.min(rest, need);
+rest -= have;
+return { key, label, need, have, done: have === need };
+});
+}
+
+
+
+function addRun(progress, state) {
+const { result, mode } = Dopa.engine.view(state);
+if (!result) return { progress, gained: 0, steps: [] };
+const shards = progress.shards + result.shards;
+const records = Object.assign({}, progress.records);
+if (mode === 'normal') {
+if (result.cleared) records.clears += 1;
+records.bestStage = Math.max(records.bestStage, result.stage);
+records.bestStreak = Math.max(records.bestStreak, result.bestStreak);
+}
+const before = modelsAt(progress.shards);
+const steps = modelsAt(shards)
+.map(({ key, need, have, done }, i) => ({ model: key, from: before[i].have, to: have, need, done }))
+.filter((s) => s.to > s.from);
+return { progress: { shards, records }, gained: result.shards, steps };
+}
+
+
+function view(progress) {
+const models = modelsAt(progress.shards);
+const now = models.find((m) => !m.done);
+return { shards: progress.shards, models, current: now ? now.key : null, records: Object.assign({}, progress.records) };
+}
+
+
+function startItems(progress) {
+const { runs, items, models } = Dopa.config;
+const start = runs.normal.startItems;
+const done = modelsAt(shardsOf(progress)).filter((m) => m.done);
+const unlocks = done.map((m) => Dopa.util.find(models, m.key).unlock).filter(Boolean);
+return {
+count: Math.max(start.length, ...unlocks.map((u) => u.count || 0)),
+choices: items.map((i) => i.key).filter((key) => start.includes(key) || unlocks.some((u) => u.choice === key)),
+};
+}
+
+Dopa.progress = { addRun, view, startItems };
+})(typeof globalThis !== 'undefined' ? globalThis : this);
+//# sourceURL=src/engine/progress.js
+</script>
+<script>
+/* ---- src/engine/save.js ---- */
+'use strict';
+
+
+
+
+
+
+
+
+(function (global) {
+const Dopa = (global.Dopa = global.Dopa || {});
+
+const FORMAT = 1;
+
+const isObject = (value) => value !== null && typeof value === 'object' && !Array.isArray(value);
+const isCount = (value) => Number.isSafeInteger(value) && value >= 0;
+const has = (object, key) => Object.prototype.hasOwnProperty.call(object, key);
+
+function empty() {
+return { format: FORMAT, progress: { shards: 0, records: { clears: 0, bestStage: 0, bestStreak: 0 } }, sound: true, run: null };
+}
+
+function serialize({ progress, sound, run }) {
+return JSON.stringify({ format: FORMAT, progress, sound, run });
+}
+
+
+
+
+
+function isLike(value, like) {
+if (typeof like === 'number') return isCount(value);
+if (isObject(like)) return isObject(value) && Object.keys(like).every((key) => isLike(value[key], like[key]));
+return like === null ? value === null : typeof value === typeof like;
+}
+
+
+function isPlan(plan, mode) {
+const names = Array.from(Dopa.config.colors, (c) => c.key);
+if (!isObject(plan) || typeof plan.flip !== 'boolean' || !Dopa.boards[mode].some((data) => data.id === plan.id)) return false;
+return plan.colors === null || (isObject(plan.colors) && names.every((name) => names.includes(plan.colors[name])));
+}
+
+
+function isBoardFrom(board, first) {
+if (!isObject(board) || !Array.isArray(board.blocks) || board.w !== first.w || board.h !== first.h) return false;
+if (JSON.stringify(board.exits) !== JSON.stringify(first.exits)) return false;
+const ids = new Set();
+const cells = new Set();
+return board.blocks.every((b) => {
+const was = isObject(b) && first.blocks.find((f) => f.id === b.id);
+if (!was || ids.has(b.id) || b.color !== was.color || b.w !== was.w || b.h !== was.h) return false;
+if (!isCount(b.x) || !isCount(b.y) || b.x + b.w > board.w || b.y + b.h > board.h) return false;
+ids.add(b.id);
+for (let y = b.y; y < b.y + b.h; y += 1) {
+for (let x = b.x; x < b.x + b.w; x += 1) {
+const at = y * board.w + x;
+if (cells.has(at)) return false;
+cells.add(at);
+}
+}
+return true;
+});
+}
+
+
+function isPhaseRight({ phase, board, movesLeft, reel, reason }) {
+const left = board.blocks.length;
+if (phase === 'play') return left > 0 && movesLeft !== 0;
+if (phase === 'stuck') return left > 0 && movesLeft === 0;
+if (phase === 'clear') return left === 0 && isObject(reel) && Dopa.config.dopaReel.symbols.some((s) => s.key === reel.symbol);
+return phase === 'result' && typeof reason === 'string';
+}
+
+
+function isRun(run) {
+if (!isObject(run) || typeof run.mode !== 'string' || !has(Dopa.config.runs, run.mode)) return false;
+const like = Dopa.engine.create({ seed: 1, mode: run.mode });
+const same = ['seed', 'rng', 'phase', 'stage', 'stages', 'items', 'movesUsed', 'movesLeft', 'streak', 'shards'];
+if (run.v !== like.v || !same.every((key) => isLike(run[key], like[key]))) return false;
+if (run.stages !== like.stages || run.stage < 1 || run.stage > run.stages) return false;
+if (!Array.isArray(run.boards) || run.boards.length !== run.stages || !run.boards.every((plan) => isPlan(plan, run.mode))) return false;
+const plan = run.boards[run.stage - 1];
+const first = Dopa.board.fromData(Dopa.boards[run.mode].find((data) => data.id === plan.id), plan);
+if (!isBoardFrom(run.board, first) || !isPhaseRight(run)) return false;
+const kept = ['movesUsed', 'movesLeft', 'streak', 'shards'];
+return (
+Array.isArray(run.history) &&
+run.history.length <= Dopa.config.rules.undoDepth &&
+run.history.every((h) => isObject(h) && kept.every((key) => isLike(h[key], like[key])) && isBoardFrom(h.board, first))
+);
+}
+
+
+
+
+function read(text) {
+try {
+return JSON.parse(text);
+} catch (error) {
+return null;
+}
+}
+
+
+function parse(text) {
+const data = empty();
+if (text === null || text === undefined) return { data, broken: false };
+const saved = read(text);
+if (!isObject(saved) || saved.format !== FORMAT || !isObject(saved.progress) || !isCount(saved.progress.shards)) return { data, broken: true };
+const { shards, records } = saved.progress;
+data.progress.shards = shards;
+for (const key of Object.keys(data.progress.records)) {
+if (isObject(records) && isCount(records[key])) data.progress.records[key] = records[key];
+}
+if (typeof saved.sound === 'boolean') data.sound = saved.sound;
+if (isRun(saved.run)) data.run = saved.run;
+return { data, broken: false };
+}
+
+Dopa.save = { empty, serialize, parse };
+})(typeof globalThis !== 'undefined' ? globalThis : this);
+//# sourceURL=src/engine/save.js
+</script>
+<script>
+/* ---- src/engine/sim.js ---- */
+'use strict';
+
+
+
+
+
+
+
+
+
+
+
+
+(function (global) {
+const Dopa = (global.Dopa = global.Dopa || {});
+
+const MAX_PUTS = 60;
+
+
+
+
+const frontOf = (board, id) => Dopa.board.reach(board, id).find((p) => p.exit);
+const withBlocks = (board, blocks) => ({ w: board.w, h: board.h, exits: board.exits, blocks });
+const without = (board, id) => withBlocks(board, board.blocks.filter((b) => b.id !== id));
+
+const openCount = (board) => board.blocks.filter((b) => frontOf(board, b.id)).length;
+
+
+function outAll(board) {
+let now = board;
+for (let before = null; before !== now; ) {
+before = now;
+for (const { id } of before.blocks) if (frontOf(now, id)) now = without(now, id);
+}
+return now;
+}
+
+
+const shapeOf = (board) => board.blocks.map((b) => b.color + b.x + b.y + b.w + b.h).sort().join();
+
+
+function addCells(set, board, { w, h }, x, y) {
+for (let cy = y; cy < y + h; cy += 1) {
+for (let cx = x; cx < x + w; cx += 1) {
+const at = cy * board.w + cx;
+set[at < 24 ? 0 : 1] |= 1 << at % 24;
+}
+}
+return set;
+}
+const meets = (a, b) => (a[0] & b[0]) !== 0 || (a[1] & b[1]) !== 0;
+
+
+const AROUND = [[0, 0], [0, -1], [1, 0], [0, 1], [-1, 0]];
+function rimOf(board, block, spots) {
+const set = [0, 0];
+for (const p of spots) {
+for (const [dx, dy] of AROUND) {
+const x = p.x + dx;
+const y = p.y + dy;
+if (x >= 0 && y >= 0 && x + block.w <= board.w && y + block.h <= board.h) addCells(set, board, block, x, y);
+}
+}
+return set;
+}
+
+
+
+function putsOf(board) {
+const views = board.blocks.map((block) => {
+const spots = Dopa.board.reach(board, block.id);
+return { block, spots, rim: rimOf(board, block, spots) };
+});
+const out = [];
+for (const { block, spots } of views) {
+if (spots.length < 2) continue;
+
+const left = addCells([0, 0], board, block, block.x, block.y);
+const gone = without(board, block.id);
+const wakes = views.filter((v) => v.block !== block && meets(v.rim, left) && frontOf(gone, v.block.id)).map((v) => v.block.id);
+for (const p of spots) {
+if (!p.steps || p.exit) continue;
+const { id, color, w, h } = block;
+const placed = withBlocks(board, board.blocks.map((b) => (b === block ? { id, color, x: p.x, y: p.y, w, h } : b)));
+const after = wakes.some((other) => frontOf(placed, other)) ? outAll(placed) : placed;
+out.push({ id, to: { x: p.x, y: p.y }, placed, after, outs: board.blocks.length - after.blocks.length });
+}
+}
+return out;
+}
+
+
+
+
+
+function pickBest(rng, list, scoreOf) {
+const scores = list.map(scoreOf);
+const top = Math.max(...scores);
+return rng.pick(list.filter((_, i) => scores[i] === top));
+}
+
+const SCORES = {
+random: () => 0,
+greedy: (put) => put.outs,
+
+ahead: (put) => (put.after.blocks.length ? put.outs + Math.max(0, ...putsOf(put.after).map((next) => next.outs)) : Infinity),
+};
+
+
+function choosePut(rng, board, player, seen) {
+const all = putsOf(board);
+const fresh = all.filter((put) => !seen.has(shapeOf(put.placed)));
+return pickBest(rng, fresh.length ? fresh : all, SCORES[player]);
+}
+
+
+function chooseMove(rng, board, player, seen) {
+seen.add(shapeOf(board));
+for (const { id } of board.blocks) {
+const to = frontOf(board, id);
+if (to) return { id, to: { x: to.x, y: to.y }, out: true };
+}
+const put = choosePut(rng, board, player, seen);
+return put && { id: put.id, to: put.to, out: false };
+}
+
+
+function chooseItem(rng, board, keys) {
+const list = [];
+for (const item of keys) {
+for (const dir of Dopa.util.find(Dopa.config.items, item).dirs || [null]) {
+for (let y = 0; y < board.h; y += 1) {
+for (let x = 0; x < board.w; x += 1) {
+const result = Dopa.board.useItem(board, item, { x, y, dir });
+if (!result.error) list.push({ action: { type: 'item', item, x, y, dir }, board: result.board });
+}
+}
+}
+}
+return pickBest(rng, list, (use) => (use.board.blocks.length ? openCount(use.board) : Infinity)).action;
+}
+
+
+const rngOf = (seed) => Dopa.rng.create('player ' + seed);
+
+
+
+
+
+function playBoard({ board, player, seed }) {
+const rng = rngOf(seed);
+const seen = new Set();
+let now = board;
+let [moves, setups, streak, bestStreak] = [0, 0, 0, 0];
+while (now.blocks.length) {
+const move = chooseMove(rng, now, player, seen);
+if (!move || (!move.out && setups >= MAX_PUTS)) break;
+now = Dopa.board.move(now, move.id, move.to).board;
+moves += 1;
+if (!move.out) setups += 1;
+streak = move.out ? streak + 1 : 0;
+bestStreak = Math.max(bestStreak, streak);
+}
+return { moves, setups, cleared: !now.blocks.length, bestStreak };
+}
+
+
+
+
+
+function playOne({ seed, mode, player }) {
+const { engine } = Dopa;
+const rng = rngOf(seed);
+const log = [];
+let state = engine.create({ seed, mode });
+let seen;
+let unfinished = false;
+const enter = () => {
+seen = new Set();
+log.push({ stage: state.stage, setups: 0, stuck: 0, left: null, streak: null });
+};
+const act = (action) => {
+const { state: after, events } = engine.apply(state, action);
+state = after;
+const now = log[log.length - 1];
+for (const e of events) {
+if (e.type === 'stuck') now.stuck += 1;
+if (e.type === 'stageCleared') Object.assign(now, { left: state.movesLeft, streak: e.stageStreak });
+}
+return events;
+};
+const quit = () => {
+unfinished = true;
+act({ type: 'giveUp' });
+};
+enter();
+while (state.phase !== 'result') {
+const { board } = state;
+if (state.phase === 'clear') {
+act({ type: 'next' });
+if (state.phase === 'play') enter();
+} else if (state.phase === 'stuck') {
+const keys = engine.actions(state).filter((a) => a.type === 'item').map((a) => a.item);
+act(keys.length ? chooseItem(rng, board, keys) : { type: 'giveUp' });
+} else if (mode === 'dopa' && player === 'random') {
+const [event] = act({ type: 'tap', id: rng.pick(board.blocks).id });
+if (event.type === 'tapBlocked' && !openCount(board)) quit();
+} else {
+const move = chooseMove(rng, board, player, seen);
+const now = log[log.length - 1];
+if (!move || (!move.out && now.setups >= MAX_PUTS)) quit();
+else {
+if (!move.out) now.setups += 1;
+act({ type: 'move', id: move.id, to: move.to });
+}
+}
+}
+const { result, moves } = engine.view(state);
+return {
+seed,
+mode,
+player,
+cleared: result.cleared,
+stage: result.stage,
+movesUsed: result.movesUsed,
+movesLeft: moves.left,
+bestStreak: result.bestStreak,
+ended: unfinished ? 'unfinished' : result.reason,
+log,
+};
+}
+
+
+function many({ n, mode, player, seedFrom = 1 }) {
+return Array.from({ length: n }, (_, i) => playOne({ seed: seedFrom + i, mode, player }));
+}
+
+
+function stats(rows) {
+const { average, bandOf } = Dopa.util;
+const { bands } = Dopa.config.dopaReel;
+const reels = rows.flatMap((r) => r.log.filter((s) => s.streak !== null).map((s) => bandOf(bands, s.streak)));
+return {
+n: rows.length,
+clearRate: average(rows.map((r) => (r.cleared ? 1 : 0))),
+bestStreakMean: average(rows.map((r) => r.bestStreak)),
+movesMean: average(rows.map((r) => r.movesUsed)),
+stageMean: average(rows.map((r) => r.stage)),
+unfinished: rows.filter((r) => r.ended === 'unfinished').length,
+bandShares: bands.map((_, i) => average(reels.map((band) => (band === i ? 1 : 0)))),
+};
+}
+
+Dopa.sim = { playBoard, playOne, many, stats };
+})(typeof globalThis !== 'undefined' ? globalThis : this);
+//# sourceURL=src/engine/sim.js
 </script>
 <script>
 /* ---- src/ui/testapi.js ---- */

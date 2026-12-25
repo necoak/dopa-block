@@ -34,7 +34,7 @@ import { Worker, isMainThread, parentPort, workerData } from 'node:worker_thread
 
 const HERE = dirname(fileURLToPath(import.meta.url));
 const OUT_FILE = join(HERE, '..', 'src', 'engine', 'boards.js');
-const loadEngine = () => createRequire(import.meta.url)('../tests/helpers/engine.js').loadEngine();
+export const loadEngine = () => createRequire(import.meta.url)('../tests/helpers/engine.js').loadEngine();
 
 // ---------------------------------------------------------------------------
 // 探す手間の数（ゲームの数値ではない。盤の条件の数は config.boardGen と config.runs）
@@ -469,14 +469,14 @@ function runJob(Dopa, job) {
   return out;
 }
 
-// 仕事を workers 個に分けて回す。返す並びは仕事の順
-function runJobs(jobs, workers) {
+// 仕事を workers 個に分けて回す。返す並びは仕事の順。file は、仕事を受け取る道具（その中で serveJobs を呼んでおく）
+export function runJobs(jobs, workers, file = import.meta.url) {
   return new Promise((done, fail) => {
     const results = new Array(jobs.length);
     let next = 0;
     let running = 0;
     const start = () => {
-      const worker = new Worker(fileURLToPath(import.meta.url), { workerData: { boardsWorker: true } });
+      const worker = new Worker(fileURLToPath(file), { workerData: { jobsFor: file } });
       running += 1;
       let current = -1;
       const feed = () => {
@@ -498,6 +498,17 @@ function runJobs(jobs, workers) {
     };
     for (let k = 0; k < Math.min(workers, jobs.length); k += 1) start();
   });
+}
+
+// runJobs が並べて動かした側なら、仕事を1つずつ run(Dopa, job) に渡して答えを返す。ふつうに起動されたなら false
+export function serveJobs(file, run) {
+  if (isMainThread || !workerData || workerData.jobsFor !== file) return false;
+  const Dopa = loadEngine();
+  parentPort.on('message', (job) => {
+    if (job === null) parentPort.close();
+    else parentPort.postMessage(run(Dopa, job));
+  });
+  return true;
 }
 
 // 1つの面の盤探しを of 個に分けたうちの part 番め（1から）を回す。work があれば、候補をそこに書く（もう書いてあれば読むだけ）
@@ -772,13 +783,7 @@ function parseArgs(argv) {
   return mode && Number.isInteger(seed) && seed >= 0 && Number.isInteger(workers) && workers >= 1 ? out : null;
 }
 
-if (!isMainThread && workerData && workerData.boardsWorker) {
-  const Dopa = loadEngine();
-  parentPort.on('message', (job) => {
-    if (job === null) parentPort.close();
-    else parentPort.postMessage(runJob(Dopa, job));
-  });
-} else if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) {
+if (!serveJobs(import.meta.url, runJob) && process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) {
   const opts = parseArgs(process.argv.slice(2));
   if (!opts) {
     console.error(USAGE);

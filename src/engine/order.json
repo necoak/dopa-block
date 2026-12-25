@@ -4,5 +4,8 @@
   "rng.js",
   "board.js",
   "boards.js",
-  "engine.js"
+  "engine.js",
+  "progress.js",
+  "save.js",
+  "sim.js"
 ]

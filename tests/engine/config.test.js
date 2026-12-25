@@ -71,8 +71,8 @@ test('企画書6節「通常の8面」：盤の大きさ・色の数・下ごし
   assert.equal(config.runs.normal.label, '通常');
 });
 
-test('企画書6節「持ち手数」・7節「アイテム」：最短手数の合計の1.2倍、始めはハンマー1つ', () => {
-  assert.equal(config.runs.normal.movesRate, 1.2);
+test('企画書6節「持ち手数」・7節「アイテム」：最短手数の合計の1.1倍、始めはハンマー1つ', () => {
+  assert.equal(config.runs.normal.movesRate, 1.1);
   assert.deepEqual(config.runs.normal.startItems, ['hammer']);
 });
 

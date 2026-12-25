@@ -46,4 +46,18 @@ function randomData(Dopa, rng, { w, h, colors, fill }) {
   }
 }
 
-module.exports = { data, freeze, plain, randomData };
+// いま出せる操作を、でたらめに1つ選んで具体的にする（動けないブロックなどは断られることもある）
+function randomAction(Dopa, rng, state) {
+  const { board } = Dopa.engine.view(state);
+  const action = plain(rng.pick(Dopa.engine.actions(state)));
+  const block = rng.pick(board.blocks);
+  if (action.type === 'move') return { ...action, id: block.id, to: plain(rng.pick(Dopa.board.reach(board, block.id))) };
+  if (action.type === 'tap') return { ...action, id: block.id };
+  if (action.type === 'item') {
+    const dir = action.item === 'rocket' ? { dir: rng.pick(['row', 'col']) } : {};
+    return { ...action, x: rng.int(board.w), y: rng.int(board.h), ...dir };
+  }
+  return action;
+}
+
+module.exports = { data, freeze, plain, randomData, randomAction };

@@ -41,12 +41,13 @@
   }
 
   // 面の順に、出す盤 [{ id, flip, colors }]。同じ盤は2度出さない。
-  // given は、見本のために直に決めた id（null と足りない分、知らない id は、ふつうに選ぶ）。
+  // given は、見本のために直に決めた id（null と足りない分は、ふつうに選ぶ。知らない id は例外。H-013）。
   // 名前を書いた盤はデータのまま出すが、乱数を引く回数は変えない
   function drawBoards(rng, mode, given) {
     const { runs, colors } = Dopa.config;
     const names = Array.from(colors, (c) => c.key);
-    const named = runs[mode].stages.map((stage, i) => (Array.isArray(given) && dataOf(mode, given[i]) ? given[i] : null));
+    const named = runs[mode].stages.map((stage, i) => (given && given[i]) || null);
+    for (const id of named) if (id !== null && !dataOf(mode, id)) throw new Error('from.boards：' + mode + ' に ' + id + ' という盤はない');
     const used = named.filter((id) => id !== null);
     return runs[mode].stages.map((stage, i) => {
       const { id } = rng.pick(Dopa.boards[mode].filter((data) => fits(data, stage) && !used.includes(data.id)));
@@ -75,9 +76,17 @@
     return Math.ceil(Dopa.util.round(par * movesRate, 6)); // 小数の誤差で1手増えないように、先に丸める
   }
 
-  // 始めに持つアイテム { hammer: 1, bomb: 0, rocket: 0 }。given は、見本のために数を直に決める（書かなかったものは 0）
-  function startItems(mode, given) {
-    const list = Dopa.config.runs[mode].startItems || [];
+  // 始めに選んだアイテム ['bomb', …]。選べないもの（できた模型で決まる。Dopa.progress.startItems）や数のちがうものなら、
+  // 決まりの始めのアイテム
+  function chosenItems(mode, asked, progress) {
+    const usual = Dopa.config.runs[mode].startItems || [];
+    if (mode !== 'normal' || !Array.isArray(asked)) return usual;
+    const { count, choices } = Dopa.progress.startItems(progress);
+    return asked.length === count && asked.every((key) => choices.includes(key)) ? asked : usual;
+  }
+
+  // 始めに持つアイテムの数 { hammer: 1, bomb: 0, rocket: 0 }。given は、見本のために数を直に決める（書かなかったものは 0）
+  function startItems(list, given) {
     const out = {};
     for (const { key } of Dopa.config.items) {
       if (!given) out[key] = list.filter((k) => k === key).length;
@@ -86,9 +95,9 @@
     return out;
   }
 
-  // options: { seed, mode, from: { stage, movesLeft, items, boards } }
+  // options: { seed, mode, startItems, progress, from: { stage, movesLeft, items, boards } }
   function create(options) {
-    const { seed, mode: asked, from: given } = options || {};
+    const { seed, mode: asked, from: given, startItems: chosen, progress } = options || {};
     const from = given || {};
     const mode = typeof asked === 'string' && has(Dopa.config.runs, asked) ? asked : 'normal';
     const stages = Dopa.config.runs[mode].stages.length;
@@ -106,7 +115,7 @@
       stages,
       boards, // 面ごとの盤の割り当て
       board: boardOf(mode, boards[stage - 1]),
-      items: startItems(mode, from.items),
+      items: startItems(chosenItems(mode, chosen, progress), from.items),
       movesUsed: 0,
       movesLeft: startMoves(mode, boards, from.movesLeft), // 持ち手数。数えないモードは null
       streak: { now: 0, best: 0, stage: 0 }, // れんぞく。best はこの回の最高、stage はこの面の最高
@@ -134,10 +143,7 @@
   function spinReel(next, events) {
     const { items, rules, dopaReel } = Dopa.config;
     const rng = Dopa.rng.create(next.rng);
-    let band = 0;
-    dopaReel.bands.forEach(({ minStreak }, i) => {
-      if (next.streak.stage >= minStreak) band = i;
-    });
+    const band = Dopa.util.bandOf(dopaReel.bands, next.streak.stage);
     let symbol = rng.weighted(dopaReel.symbols, (s) => s.percent[band]);
     let item = null;
     if (symbol.key === 'item') {

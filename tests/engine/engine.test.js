@@ -8,7 +8,7 @@ const assert = require('node:assert/strict');
 const fs = require('node:fs');
 const path = require('node:path');
 const { loadEngine, ENGINE_DIR } = require('../helpers/engine.js');
-const { freeze, plain } = require('../helpers/boards.js');
+const { freeze, plain, randomAction: randomActionOf } = require('../helpers/boards.js');
 
 const Dopa = loadEngine();
 const E = Dopa.engine;
@@ -35,19 +35,7 @@ function rejected(state, action, reason) {
   assert.deepEqual(plain(r.events), [{ type: 'rejected', reason }], JSON.stringify(action));
 }
 
-// いま出せる操作を、でたらめに1つ選んで具体的にする（動けないブロックなどは断られることもある）
-function randomAction(rng, state) {
-  const { board } = E.view(state);
-  const action = plain(rng.pick(E.actions(state)));
-  const block = rng.pick(board.blocks);
-  if (action.type === 'move') return { ...action, id: block.id, to: plain(rng.pick(Dopa.board.reach(board, block.id))) };
-  if (action.type === 'tap') return { ...action, id: block.id };
-  if (action.type === 'item') {
-    const dir = action.item === 'rocket' ? { dir: rng.pick(['row', 'col']) } : {};
-    return { ...action, x: rng.int(board.w), y: rng.int(board.h), ...dir };
-  }
-  return action;
-}
+const randomAction = (rng, state) => randomActionOf(Dopa, rng, state);
 
 // 操作を順に渡す。{ state, events }（events は全部をつないだもの）
 function play(state, actions) {
@@ -131,7 +119,7 @@ const STAGES = {
   dopa: Array.from({ length: 5 }, () => [5, 6, 3, 0, 0]),
 };
 
-test('create：面の順に、表の条件に合う盤を選ぶ。同じ盤は2度出ず、反転と色の入れ替えがある。持ち手数は最短手数の合計の1.2倍', () => {
+test('create：面の順に、表の条件に合う盤を選ぶ。同じ盤は2度出ず、反転と色の入れ替えがある。持ち手数は最短手数の合計の1.1倍', () => {
   for (const mode of ['normal', 'dopa']) {
     const seen = { ids: new Set(), flip: 0, green: 0, total: 0 };
     for (let seed = 1; seed <= 60; seed += 1) {
@@ -153,7 +141,7 @@ test('create：面の順に、表の条件に合う盤を選ぶ。同じ盤は2�
       });
       assert.equal(ids.size, STAGES[mode].length, `${mode} ${seed}：同じ盤が2度出た`);
       const v = E.view(start({ seed, mode }));
-      assert.equal(v.moves.left, mode === 'normal' ? Math.ceil((par * 12) / 10) : null);
+      assert.equal(v.moves.left, mode === 'normal' ? Math.ceil((par * 11) / 10) : null);
       assert.deepEqual(plain(v.items).map((i) => [i.key, i.left]), [
         ['hammer', mode === 'normal' ? 1 : null], ['bomb', mode === 'normal' ? 0 : null], ['rocket', mode === 'normal' ? 0 : null],
       ]);
@@ -207,7 +195,36 @@ test('create の from.boards：名前を書いた面はデータのまま出る�
   // 持ち手数は、名前を書いた盤の最短手数で数える（1・2・3面めだけがちがう）
   const parOf = (id) => Dopa.boards.normal.find((d) => d.id === id).par;
   const rest = STAGES.normal.slice(3).reduce((sum, _, i) => sum + identify('normal', boardAt(1, i + 4, BOARDS.normal)).data.par, 0);
-  assert.equal(E.view(fixed('normal')).moves.left, Math.ceil(((BOARDS.normal.reduce((sum, id) => sum + parOf(id), 0) + rest) * 12) / 10));
+  assert.equal(E.view(fixed('normal')).moves.left, Math.ceil(((BOARDS.normal.reduce((sum, id) => sum + parOf(id), 0) + rest) * 11) / 10));
+});
+
+test('H-013：from.boards に知らない id やほかのモードの盤を書いたら例外にする（null と足りない分は、ふつうに選ぶ）', () => {
+  assert.throws(() => E.create({ from: { boards: ['n004', 'n999'] } }), /n999/);
+  assert.throws(() => E.create({ from: { boards: [null, null, 'd006'] } }), /d006/);
+  assert.throws(() => E.create({ mode: 'dopa', from: { boards: ['n004'] } }), /n004/);
+  for (const boards of [undefined, null, [], [null], [undefined, 'n007']]) assert.equal(E.create({ from: { boards } }).phase, 'play');
+});
+
+test('create の startItems：できた模型で選べるものだけ。選べないものと数のちがうものは、決まりのハンマー1つ', () => {
+  const items = (startItems, shards, more) => {
+    const progress = { shards, records: { clears: 0, bestStage: 0, bestStreak: 0 } };
+    return Array.from(E.view(start({ startItems, progress, ...more })).items, (i) => i.left);
+  };
+  const hammer = [1, 0, 0]; // ハンマー・バクダン・ロケットの数
+  // きょうりゅう（300＋400）でバクダン、おしろ（＋500＋600）でロケット、ロボット（＋700＋800）で2つ
+  assert.deepEqual(items(['bomb'], 699), hammer);
+  assert.deepEqual(items(['bomb'], 700), [0, 1, 0]);
+  assert.deepEqual(items(['rocket'], 1799), hammer);
+  assert.deepEqual(items(['rocket'], 1800), [0, 0, 1]);
+  assert.deepEqual(items(['bomb', 'rocket'], 3299), hammer);
+  assert.deepEqual(items(['bomb', 'rocket'], 3300), [0, 1, 1]);
+  assert.deepEqual(items(['bomb', 'bomb'], 3300), [0, 2, 0]);
+  for (const ng of [undefined, null, [], 'bomb', ['bomb'], ['bomb', 'bomb', 'bomb'], ['bomb', 'sword']]) assert.deepEqual(items(ng, 3300), hammer, String(ng));
+  assert.deepEqual(Array.from(E.view(start({ startItems: ['bomb'] })).items, (i) => i.left), hammer, 'progress がなければ、選べるのはハンマーだけ');
+  assert.deepEqual(items(['bomb'], 700, { from: { items: { rocket: 2 } } }), [0, 0, 2], '見本の items が先');
+  assert.deepEqual(items(['bomb'], 700, { mode: 'dopa' }), [null, null, null]);
+  // 乱数と盤は変わらない
+  assert.equal(E.create({ seed: 5, startItems: ['bomb'], progress: { shards: 700 } }).rng, E.create({ seed: 5 }).rng);
 });
 
 // ---- 通しで遊ぶ ----
