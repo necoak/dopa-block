@@ -5,6 +5,8 @@
 // - parse が「続けて遊べる」として残した回は、そのまま遊んで、結果に着いて、かけらを足して、また保存できる
 // - 途中で閉じて読み直しながら遊んでも、かけらの合計は、結果に着いた回の runEnded の合計と同じ
 // 画面がいつ足して、いつ消すか（2度足さない）は、ブラウザの自己テスト（src/ui/selftest-save.js）が見る。
+// ここの run は、前の形（8面・5面）の途中の回（T-505 で消す。docs/api.md 11.8節）。
+// モードごとの途中の回・★・前の版（format 1）からの引き継ぎは stage.test.js。
 
 const test = require('./thread.js')(__filename); // 別のスレッドで走る（./thread.js）
 const assert = require('node:assert/strict');

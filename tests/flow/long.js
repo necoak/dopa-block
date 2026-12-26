@@ -191,7 +191,10 @@ test('300盤の全部を、実装を使わない数え方で数え直す（解�
   const rand = () => (seed = (seed * 48271) % 2147483647) / 2147483647;
   let minShare = 1;
   let orders = 0;
-  for (const [mode, list] of Object.entries(boards)) {
+  // boards.islands は盤の一覧ではなく、面ごとの盤の id（D-061、docs/api.md 11.2節）。盤を持つのは normal と dopa
+  assert.deepEqual(Object.keys(boards).sort(), ['dopa', 'islands', 'normal']);
+  for (const mode of ['normal', 'dopa']) {
+    const list = boards[mode];
     for (const d of list) {
       const g = G.load(d);
       const found = answerOf(d);

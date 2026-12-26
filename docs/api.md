@@ -700,7 +700,7 @@ Dopa.sim.stats(rows) -> { n, clearRate, bestStreakMean, movesMean, stageMean, un
 
 ## 11. ステージ制【M5】
 
-企画の正は `docs/stage-plan.md`、細部の決定は `docs/decisions.md` の D-061〜D-066。**この節と、前の節（8面・5面、盤300、`replay`、途中の回が1つ、など）が食い違うところは、この節が正。** 書いていないこと（規則、イベント、手数、れんぞく、評価、スコア、警告、クリア不能、演出の口）は、前の節のまま。
+企画の正は `docs/stage-plan.md`、細部の決定は `docs/decisions.md` の D-061〜D-070（半分とセーブポイントは D-068、しまの スコアは D-069、その細部は D-070。印は【T-510】）。**この節と、前の節（8面・5面、盤300、`replay`、途中の回が1つ、など）が食い違うところは、この節が正。** 書いていないこと（規則、イベント、手数、れんぞく、評価、スコア、警告、クリア不能、演出の口）は、前の節のまま。
 
 作る順は、足す（T-501・T-502）→ 画面を切りかえる（T-503・T-504）→ 前の形を消す（T-505）。途中のどのコミットでも、ゲームが動きテストが通るように、T-505 までは前の形も残す（11.8）。
 
@@ -719,6 +719,7 @@ Dopa.config.islands = [
 
 - 入れるのは**できている島だけ**（T-501 は島1、T-507 で島2）。画面は `islands` の長さで、次の島があるかを見る
 - 1島の面の数は、`normal`・`dopa` の配列の長さ（どちらも10）。10 を画面やエンジンに直書きしない
+- 【T-510】`Dopa.config.halfStages = 5`：半分の面の数。**半分の始め**は、`(stage − 1) % halfStages === 0` の面（いまは1と6）。**セーブポイント**は、通常の、1面めでない半分の始め（6）。5 と 6 を画面やエンジンに直書きしない。1島の面の数は `halfStages` で割り切れること
 - `config.runs[mode]` に残るのは `label`・`movesRate`・`startItems`・`infiniteItems`。`stages` と `boardGen.count` は T-505 で消す
 - `config.rating.grades[]` に `stars`（3・3・2・2・1）を足す。`best` だけ `crown: true` も付く
 
@@ -757,43 +758,58 @@ Dopa.boards.islands = [{ normal: ['n004', /* 10個 */], dopa: ['d006', /* 10個 
 | 名前 | 中身 |
 | --- | --- |
 | `create({ island })` | 島の番号（1から）。範囲の外か、省いたときは1（T-505 まで、省くと前の形の回） |
-| `create({ stage })` | 始める面（1から）。**ドパモードだけ**効く。通常はいつも1面め。範囲の外は1。着いた面かどうかはエンジンでは見ない（画面が、11.5 の `open` の面だけを渡す） |
+| `create({ stage })` | 始める面（1から）。ドパモードは、どの面でも効く。通常は、**半分の始め（1か6）だけ**効き、ほかは1に丸める【T-510】（T-501 では、通常はいつも1面め）。範囲の外は1。どの面から始めても、アイテムは始めの数、れんぞくは0から。着いた面かどうかはエンジンでは見ない（画面が、11.5 の `open` の面だけを渡す） |
 | `create({ from })` | 見本だけ。前と同じ。`from.stage` はどちらのモードでも効く。`from.boards` に名前を書いた面だけ、島の盤の代わりにその盤になる |
 | 乱数 | `create` では引かない。引くのは、評価でもらうアイテムの種類だけ |
 | `state` | `island` が増える。`STATE_VERSION` は5。前の版の途中の回は読まない |
 | `view` | `island`（番号）・`islandLabel`・`islands`（できている島の数）が増える。`stage`・`stages` は、島の中の 1〜10 と 10 |
-| `view.clear` | `stars`（1〜3）・`crown`（真偽）が増える |
+| `view.clear` | `stars`（1〜3）・`crown`（真偽）が増える。`stageRated` のイベントにも同じものが入る（前の形の回では、どちらにもない） |
+| `view.result.restart` | 【T-510】失敗したとき、始め直す面。通常で `cleared` が `false` なら、終わった面と同じ半分の始め（1〜5面めなら1、6〜10面めなら6）。クリアした回とドパモードは `null`。前の形の回にはない。画面はこの面を、同じ `island` といっしょに `create` へ渡すだけ（自分で計算しない） |
+| `stageStarted` の `save` | 【T-510】`next` でセーブポイントに入ったときだけ `save: true` が付く（通常の6面め）。ほかの面とドパモードでは、項目ごとない。「セーブ！」の知らせはこれで出す |
 | `next` | 島の最後の面のあとは、前と同じに `result`（`cleared: true`）。次の島へは、エンジンは進まない（画面が新しく `create` する） |
 | `giveUp` | 前と同じ。使うのは、`stuck`・`over` で終わるときと、残っている回を閉じるとき |
 | `replay` | T-505 で消す。地図から面を選ぶ形に替わる |
 
-ドパモードで途中の面から始めた回の `view.result.grades` は、始めた面からの分だけ入る（`finale` は、もうこの並びを描ける）。
+途中の面から始めた回（ドパモードと、通常の6面めから）の `view.result.grades` は、始めた面からの分だけ入る（`finale` は、もうこの並びを描ける）。
 
-### 11.5 ★と進み具合 `Dopa.progress`
+### 11.5 ★・スコアと進み具合 `Dopa.progress`
 
 ```js
 progress = {
   shards,
-  records: { clears, bestStage, bestStreak, bestScore: { normal, dopa } },
+  records: { clears, bestStage, bestStreak, bestScore: { normal, dopa } },   // bestScore は T-505 で消す（下の「スコア」）
   stars: { normal: [[2, 3, 0, …10個], …島の順], dopa: [[…], …] },   // 0 まだ ／ 1〜3 ★の数 ／ 4 ★3つとかんむり
+  scores: { normal: [[…]], dopa: [[…]] },   // 【T-510】面ごとの、いちばんよかったスコア。形は stars と同じ。0 まだ
+  shown: { normal: [[…]], dopa: [[…]] },    // 【T-510】前にその島をクリアしたときの scores の写し（「上がった面」をくらべる相手）。0 まだ
 }
 
-Dopa.progress.addStars(progress, state) -> { progress, stars, crown, better }   // state は phase が clear のもの
+Dopa.progress.addStars(progress, state) -> { progress, stars, crown, better,    // state は phase が clear のもの
+                                             score, scoreBetter, islandScore }   // 【T-510】
+Dopa.progress.addRun(progress, state) -> { progress, gained, steps, beats, island }   // island は【T-510】。島の回の結果でなければ null
+//   island = { island, label, cleared, stages: [{ stage, stars, crown, score, up }], score, before, record, gold }
+Dopa.progress.view(progress) -> { …, scores: { normal, dopa } }                 // 【T-510】モードごとの、全部の島のスコアの合計（図鑑）
+Dopa.progress.cleanStars(stars) -> { normal: [[…], …], dopa: [[…], …] }         // いまの島と面の数にそろえた写し（save.js も使う）
+Dopa.progress.cleanScores(scores) -> 同じ形                                    // 【T-510】scores と shown に使う。0以上の整数でない所だけ0にする
 Dopa.progress.map(progress, mode) -> {
   now: { island, stage },                    // 次に遊ぶところ（下の決まり）
-  islands: [{ island, key, label, open, cleared, gold, stars, starsMax,
-              stages: [{ stage, open, cleared, stars, crown }] }],
+  islands: [{ island, key, label, open, cleared, gold, stars, starsMax, score,
+              stages: [{ stage, open, cleared, stars, crown, save, score }] }],   // save・score は【T-510】
 }
 ```
 
-- 保存するのは面ごとの最高の★だけ。**開いた島・着いた面・金の旗・★の合計は、毎回 `stars` から計算する**（二重の正を作らない）
-- `addStars` は、面を消し切ったその場（`clear` になった `apply` のすぐあと）に1回。前より低ければ変えない。同じ `state` で何度呼んでも同じ結果。`better` は、前より上がったか。`clear` でない `state` では何も変えない
+- 保存するのは、面ごとの最高の★と最高のスコアだけ（と、くらべる相手の `shown`）。**開いた島・着いた面・金の旗・★の合計は `stars` から、島のスコアは `scores` から、毎回計算する**（二重の正を作らない）
+- `addStars` は、面を消し切ったその場（`clear` になった `apply` のすぐあと）に1回。前より低ければ変えない。同じ `state` で何度呼んでも同じ結果。`better` は、前より上がったか。返る `stars`（1〜3）・`crown` は、残っている最高ではなく、**その面でいま取った分**。`clear` でない `state` と、前の形の回では何も変えず、`stars` は0、`crown` と `better` は `false`
 - 島 k が `open` なのは、k が1か、同じモードの島 k−1 の10面めが済み（1以上）のとき。★の数では止めない
-- 面の `open`：ドパモードは、開いた島の1面めと、前の面が済んだ面。通常は、開いた島なら1面めだけ（途中からは始められない）
+- 面の `open`：ドパモードは、開いた島の1面めと、前の面が済んだ面。通常は「そこから始められる」の意味で、開いた島の1面めと、セーブポイント（前の5面めが済んだとき）だけ【T-510】（T-502 では1面めだけ）
+- 【T-510】`save` は、その面がセーブポイントか（通常の6面めなら、着く前から `true`。ほかの面とドパモードは `false`）。旗が立っているかは `save && open`。**そのための保存は増やさない**（5面めの★から分かる）
+- 【T-510】**スコア**（D-069）：面のスコアは `view.clear.score`。`addStars` は、★とスコアを**別々に**くらべて、高いほうを残す（★が同じでもスコアだけ上がることがある）。返る `score` はその面でいま取った分、`scoreBetter` は前より上がったか、`islandScore` は足したあとの島のスコア（同じ `state` で何度呼んでも同じ）。`clear` でない `state` と前の形の回では `0`・`false`・`0`
+- 【T-510】**島のスコア** ＝ その島の面の `scores` の合計。やり直しても、後半だけ遊んでも減らない
+- 【T-510】`addRun` の `island`：`stages` は島の全部の面の、いま残っている最高（この回で遊んでいない面も）。`up` は `scores` が `shown` より上で、`shown` が0でない。`before` は `shown` の合計。`record` は `score > before` で、`before` が0でない（はじめてのクリアでは、`up` も `record` も付けない）。`gold` は10面とも★3つ。**島をクリアした回だけ**、くらべたあとに `shown` をいまの `scores` に置きかえる。失敗した回では `up`・`record` はみな `false` で、`shown` は変えない（途中で上がった分は、次にクリアしたときに印が付く）
+- 回のスコア（`view.score.run`・`view.result.score`）は、エンジンと自動プレイには残すが、T-511 からは画面に出さない。`records.bestScore` と `beats` の `'bestScore'` は、T-511 で画面が読むのをやめ、T-505 で消す。図鑑の記録は `view(progress).scores`
 - `cleared` は、面なら済み、島なら10面めが済み。`gold` は、10面とも3以上
-- `now`：通常は、開いた島でまだ `cleared` でないものの1面め。ドパモードは、`open` でまだ済んでいない、いちばん先の面。全部済んでいれば、最後の島の1面め
-- `stars` の長さが島の数や面の数と合わない・中身が0〜4の整数でないときは、そこだけ0にする（島が増えても前の★が残る）
-- `addRun`（かけらと記録）は、前と同じに、回の終わりに1回だけ。`records.bestStage` は通しの番号（(島 − 1) × 10 ＋ 面）、`clears` は通常で島をクリアした回数
+- `now`：通常は、開いた島でまだ `cleared` でないものの、`open` でいちばん先の面（5面めが済んでいれば6、まだなら1）【T-510】。ドパモードは、`open` でまだ済んでいない、いちばん先の面。全部済んでいれば、最後の島の1面め
+- `stars` の長さが島の数や面の数と合わない・中身が0〜4の整数でないときは、そこだけ0にする（島が増えても前の★が残る）。これをするのは `cleanStars` の1か所で、`addStars`・`map`・`save.js` がみな使う
+- `addRun`（かけらと記録）は、前と同じに、回の終わりに1回だけ。`records.bestStage` は通しの番号（(島 − 1) × 10 ＋ 面）、`clears` は通常で島をクリアした回数（後半から始めた回も数える）
 
 ### 11.6 保存
 
@@ -810,10 +826,11 @@ data = {
 - キーは `dopablock.v1` のまま。`format` が1の保存からは、**`shards`・`sound`・`startItems` だけ**を引き継ぎ、記録・★・途中の回は始めの値にする（`broken` は `false`）
 - 途中の回は、モードごとに別々に確かめ、だめなほうだけを `null` にする。確かめることは前と同じ（盤が島の面の盤と同じこと。`walls` も比べる）に、`island` が範囲の中にあること、を足す。盤を入れ替えた版で前の回が合わなくなったら、その回だけを捨てる
 - `mode` が読めなければ `null`
+- 【T-510】`progress.scores`・`shown` のない `format` 2 の保存（T-502 の形）も読め、そこだけ0から始まる。`format` は2のまま（まだ外に出していない）
 
 | こと | 決まり（8節「画面とのつなぎ」に足す・変える所） |
 | --- | --- |
-| 書く | 前と同じ。`clear` になったときは、`addStars` した `progress` と途中の回を**1回で**書く。結果に着いたら、`addRun` した `progress` と、そのモードの `runs` を `null` にしたものを1回で書く |
+| 書く | 前と同じ。`clear` になったときは、`addStars` した `progress`（★とスコア）と途中の回を**1回で**書く。結果に着いたら、`addRun` した `progress` と、そのモードの `runs` を `null` にしたものを1回で書く |
 | 地図へもどる | 途中の回を閉じない（`giveUp` も `addRun` もしない）。次に、その続きから始まる |
 | 続きから | タイトル：`mode` の回。なければ、もう1つのモードの回。地図：そのモードの回 |
 | 新しく始める | **同じモードの**回が残っていれば、前と同じに閉じて（`giveUp` → `addRun`）から始める。もう1つのモードの回には触らない |
@@ -827,13 +844,16 @@ data = {
 | `[data-map]` | 地図の根もと。値はモード |
 | `[data-island="1"]` | 島1つ。`data-open`・`data-cleared`・`data-gold` は、そうであるときだけ付く |
 | `[data-flag]` | 島の旗。`data-gold` の島では金色 |
+| `[data-island-score]` | 島の名前の横の、島のスコア。値は `map` の `islands[].score`。0の島には出さない |
 | `[data-stage="3"]` | 面1つ（島の中）。`data-stars` は保存の値（0〜4）、`data-open`・`data-now` は、そうであるときだけ付く。ドパモードの `open` の面だけがボタン |
-| `[data-start="1"]` | 通常の、開いた島の「はじめから」。値は島の番号。同じモードの回が残っていれば2回押し（`data-confirm`） |
+| `[data-start="1"]` | 通常の、開いた島の「はじめから」（1面めから）。値は島の番号。同じモードの回が残っていれば2回押し（`data-confirm`） |
+| `[data-start-save="1"]` | 通常の「セーブポイントから」（6面めから）。値は島の番号。`save && open` の面がある島だけに出る。2回押しの決まりは「はじめから」と同じ |
+| `[data-save]` | セーブの旗。`save` の面（通常の6面め）に付く。着く前は薄く、`open` になると `data-saved` が付いて色がつく。島の旗（`data-flag`）とは、形と大きさを変える。ドパモードにはない |
 | `[data-resume]` | 途中の回があるときの「つづきから」。値はモード。地図でもタイトルでも `data-primary` |
 | `[data-bridge]` | 次の島へかかる橋。島をクリアして地図へ来た最初の1回だけ、かかる動きを見せる（T-508） |
 | `[data-more]` | できている最後の島の先の1行（「つづきの しまは つくっているよ」） |
 
-- 地図は `Dopa.progress.map` と `Dopa.save` の `runs` だけを描き、開いているかを自分で計算しない。下から上へ進み、開いたとき `data-now` の面（途中の回があれば、その面）が見える所までスクロールしてある。スクロールするのは地図の中だけ（`data-allow-scroll`）。いちばん下に主ボタンを固定する：途中の回があれば「つづきから」、なければ `now` から始めるボタン
+- 地図は `Dopa.progress.map` と `Dopa.save` の `runs` だけを描き、開いているかを自分で計算しない。下から上へ進み、開いたとき `data-now` の面（途中の回があれば、その面）が見える所までスクロールしてある。スクロールするのは地図の中だけ（`data-allow-scroll`）。いちばん下に主ボタンを固定する：途中の回があれば「つづきから」、なければ `now` から始めるボタン（`now` が1面めなら「はじめる」、セーブポイントなら「セーブポイントから」）
 - 途中の回があるとき、ドパモードの別の面は1回押しで始められる（★もかけらも減らないため）
 
 ほかの画面で増える・変わる目印：
@@ -843,10 +863,15 @@ data = {
 | `[data-go]` | 行き先に `map` が増える。`play` の上の帯の「ちず」もこれ（1回押し。途中の回は残る） |
 | `[data-giveup]` | 「おわる」は、通常の `stuck` のあいだだけ、「ちず」の場所に出る（2回押し）。ドパモードでは出ない |
 | `[data-stage-stars]` | 評価の札と結果の★。値は `view.clear.stars`（1〜3）。かんむりがあれば `data-crown` |
+| `[data-go="again"]` | 結果で失敗したときの主ボタン。同じ島を `view.result.restart` の面から始める。言葉は、1なら「はじめから」、ほかなら「セーブポイントから」。島をクリアしたときは出さず、主ボタンは地図へ。ドパモードは失敗がないので、どちらの言葉も出ない |
+| `[data-island-result]` | 「しまの スコア」（結果の画面）の根もと。値は島の番号。描くのは `addRun` の `island` だけで、画面でくらべたり足したりしない。クリアのときは `data-cleared`、金の旗は `[data-flag]` と `data-gold`（T-511） |
+| `[data-result-stage="3"]` | その中の面1つ。`data-stars`（0〜4）・`data-score`、上がった面に `[data-up]`（T-511） |
+| `[data-score]` | 結果とお祝いの大きな数は、回のスコアから島のスコアに替わる。`[data-beat="island"]` は島の新記録の印（T-511） |
+| `[data-saved-now]` | 6面めに入ったとき（`stageStarted` の `save`）だけ出る「セーブ！」。上の帯の、面の数（6/10）の場所に、短いあいだだけ代わりに出る。押せない・止めない |
 | `[data-wall]` | 盤のかべのマス。`data-x`・`data-y`（T-508） |
 | `[data-replay]` | なくなる（T-504） |
 
-見本：`map`（始めたばかりの通常）・`map:normal`（途中の回あり）・`map:dopa`（途中まで）・`map:full`（全部★3つ）を T-503 で、`play:wall`・`play:wall-dopa`・`map:bridge` を T-508 で足す。`result:dopa-stop` は T-504 で消す。
+見本：`map`（始めたばかりの通常）・`map:normal`（途中の回あり）・`map:dopa`（途中まで）・`map:save`（5面めまで済んで、途中の回なし）・`map:full`（全部★3つ）を T-503 で、`play:save`（「セーブ！」が出ているところ）・`result:miss-front`（前半で失敗）を T-504 で、`play:wall`・`play:wall-dopa`・`map:bridge` を T-508 で足す。`result:dopa-stop` は T-504 で消す。`result:up`（2回めのクリア。上がった面と新記録）・`result:gold`（10面とも★3つ）を T-511 で足す。
 
 URL の引数は変えない（島を直接開く引数は作らない。見本で開く）。
 
@@ -856,10 +881,11 @@ URL の引数は変えない（島を直接開く引数は作らない。見本�
 | --- | --- | --- |
 | `config.runs[].stages`、`config.boardGen.count`、`island` を省いた `create`（前の8面・5面の回）、`Dopa.engine.replay` | 画面とテストが切りかわるまで使う | T-505 |
 | `data.run`（途中の回が1つの形） | T-503 まで画面が読む。`format` 2 の中に、`runs` とならべて残す。T-505 のあとの `parse` は、`run` があっても見ない | T-505 |
+| `records.bestScore` と、`beats` の `'bestScore'`（回のスコアの最高） | T-511 まで画面が読む。T-505 のあとの `parse` は、あっても見ない | T-505 |
 | `Dopa.boards` の、島で使わない盤 | T-505 まで前の回とテストが使う | T-505（`tests/helpers/` へ） |
 
 ### 11.9 道具と自動プレイ
 
-- `Dopa.sim.playOne`・`many` に `island` を足す（省くと1。T-505 まで、省くと前の形）。`tools/sim.mjs` は、できている島ごとに I2・I3・I4・I7 を測る
+- `Dopa.sim.playOne`・`many` に `island` を足す（省くと1。T-505 まで、省くと前の形）。【T-510】始める面 `stage` も足す（`create` にそのまま渡す。省くと1）。`tools/sim.mjs` は、できている島ごとに I2・I3・I4・I7 を測る。I3 は通しの割合（目標はこれ）に、半分ごとの割合をそえる：前半は、通しの回のうち6面めに着いた割合。後半は、6面めから始めの数のアイテムで始めて（`stage` に6）、10面めまで消し切った割合。自動プレイはやり直さない
 - `playBoard` と、`tools/boards.mjs` の `openBlocks`・`findSetups` などは、かべのある盤でも同じに動く（盤を写すときに `walls` を落とさない）
 - `tools/boards.mjs` の `--make` は、T-507 で「材料の盤（`tests/helpers/`）から、ブロックを0〜2個はずし、空いたマスにかべを置き、条件に合うものを残す」形にする。`--check` は、`boards.islands` の面ごとの条件で確かめる

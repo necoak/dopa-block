@@ -1602,27 +1602,43 @@ test('5節・7節：記録は、通常のクリア回数・最高の面・最高
   assert.equal(HAND.progress.addRun(high, low.state).progress.records.bestScore.dopa, dopa.view.result.score);
 });
 
-test('7節「保存」：キーは dopablock.v1。残すのは、かけら・記録（模型はかけらから計算）・音の設定・始めのアイテム・途中の回だけ', () => {
+// 保存の形は D-062・docs/api.md 11.6節（format 2。stage-plan.md 8節）。run は、前の形の回のためで T-505 まで残る（11.8節）
+test('7節「保存」（D-062）：キーは dopablock.v1。残すのは、かけら・記録（模型はかけらから計算）・面ごとの★・音の設定・始めのアイテム・モードごとの途中の回・最後のモードだけ', () => {
   assert.equal(Dopa.config.storage.key, 'dopablock.v1');
   const run = E.create({ seed: 3, mode: 'normal' });
-  const progress = newProgress(1234, { clears: 2, bestStage: 8, bestStreak: 41, bestScore: { normal: 34000, dopa: 2100 } });
-  const data = { format: 1, progress, sound: false, startItems: ['bomb'], run, extra: '残さないもの' };
+  const runs = { normal: E.create({ seed: 4, mode: 'normal', island: 1 }), dopa: E.create({ seed: 5, mode: 'dopa', island: 1, stage: 4 }) };
+  const stars = { normal: [[4, 3, 2, 1, 0, 0, 0, 0, 0, 0]], dopa: [[3, 3, 3, 3, 3, 3, 3, 3, 3, 4]] };
+  const progress = { ...newProgress(1234, { clears: 2, bestStage: 8, bestStreak: 41, bestScore: { normal: 34000, dopa: 2100 } }), stars };
+  const rest = { sound: false, startItems: ['bomb'], runs, mode: 'dopa', run };
+  const data = { format: 2, progress, ...rest, extra: '残さないもの' };
   const saved = JSON.parse(S.serialize(data));
-  assert.deepEqual(Object.keys(saved).sort(), ['format', 'progress', 'run', 'sound', 'startItems']);
-  assert.deepEqual(Object.keys(saved.progress).sort(), ['records', 'shards']);
+  assert.deepEqual(Object.keys(saved).sort(), ['format', 'mode', 'progress', 'run', 'runs', 'sound', 'startItems']);
+  assert.deepEqual(Object.keys(saved.progress).sort(), ['records', 'shards', 'stars']);
   assert.deepEqual(Object.keys(saved.progress.records).sort(), ['bestScore', 'bestStage', 'bestStreak', 'clears']);
   const back = plain(S.parse(S.serialize(data)));
   assert.equal(back.broken, false);
-  assert.deepEqual(back.data, { format: 1, progress: plain(progress), sound: false, startItems: ['bomb'], run: plain(run) });
-  // 最高のスコアがない前の形も読める
-  const old = S.parse('{"format":1,"progress":{"shards":50,"records":{"clears":1,"bestStage":8,"bestStreak":9}},"sound":true,"run":null}');
+  assert.deepEqual(back.data, { format: 2, progress: plain(progress), ...plain(rest) });
+  // 前の保存（format 1）からは、かけら・音・始めのアイテムだけ。記録・★・途中の回は始めの値（D-062(4)）
+  const old = S.parse(JSON.stringify({ format: 1, progress: { shards: 50, records: { clears: 1, bestStage: 8, bestStreak: 9 } }, sound: false, startItems: ['rocket'], run: plain(run) }));
   assert.equal(old.broken, false);
-  assert.deepEqual(plain(old.data.progress.records), newRecords({ clears: 1, bestStage: 8, bestStreak: 9 }));
-  assert.deepEqual(plain(old.data.startItems), [], '始めのアイテムがない前の形');
-  // 選んだ始めのアイテムがおかしければ、そこだけ捨てる
-  for (const bad of ['"bomb"', '["sword"]', '["bomb","bomb","bomb","bomb"]']) {
-    const read = S.parse(`{"format":1,"progress":{"shards":7},"startItems":${bad}}`);
-    assert.deepEqual([read.broken, plain(read.data.startItems), read.data.progress.shards], [false, [], 7], bad);
+  assert.deepEqual(plain(old.data), { ...plain(S.empty()), progress: { ...plain(S.empty().progress), shards: 50 }, sound: false, startItems: ['rocket'] });
+  assert.deepEqual(plain(S.empty().progress), { ...newProgress(0), stars: { normal: [Array(10).fill(0)], dopa: [Array(10).fill(0)] } });
+  // 記録の一部がない形は、ないものだけ0
+  const part = S.parse('{"format":2,"progress":{"shards":50,"records":{"clears":1,"bestStage":8,"bestStreak":9}},"sound":true}');
+  assert.equal(part.broken, false);
+  assert.deepEqual(plain(part.data.progress.records), newRecords({ clears: 1, bestStage: 8, bestStreak: 9 }));
+  assert.deepEqual(plain(part.data.startItems), [], '始めのアイテムがない形');
+  // 選んだ始めのアイテムがおかしければ、そこだけ捨てる（どちらの版でも）
+  for (const format of [1, 2]) {
+    for (const bad of ['"bomb"', '["sword"]', '["bomb","bomb","bomb","bomb"]']) {
+      const read = S.parse(`{"format":${format},"progress":{"shards":7},"startItems":${bad}}`);
+      assert.deepEqual([read.broken, plain(read.data.startItems), read.data.progress.shards], [false, [], 7], `${format} ${bad}`);
+    }
+  }
+  // 知らない版は読まない
+  for (const format of [0, 3, '2', null]) {
+    const read = S.parse(JSON.stringify({ ...plain(data), format }));
+    assert.deepEqual([read.broken, plain(read.data)], [true, plain(S.empty())], `format ${format}`);
   }
 });
 
