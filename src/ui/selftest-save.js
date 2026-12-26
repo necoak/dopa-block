@@ -529,7 +529,7 @@
   // ---- 9. 見本 title:resume ----
   ui.registerSelfTest('タイトル：見本 resume は、いちばん下が「つづきから」で、どの回かが分かり、新しく始める2つも見える', function (ctx) {
     var button = $('[data-resume]');
-    if (ctx.params.preset !== 'resume') return !button || '続きがないのに「つづきから」がある';
+    if (['resume', 'busy'].indexOf(ctx.params.preset) < 0) return !button || '続きがないのに「つづきから」がある';
     var v = Dopa.engine.view(ui.saved.data.run);
     if (!button || !button.hasAttribute('data-primary') || button.getAttribute('data-resume') !== v.mode) return '「つづきから」が主ボタンでない';
     if (button.textContent !== 'つづきから' + v.modeLabel + '・' + v.stage + 'めんめ') return '言葉が違う: ' + button.textContent;
@@ -588,4 +588,7 @@
     need(third.gained > 0 && same(kept(disk).progress, third.progress) && kept(disk).run.mode === 'normal', '新しく始めたら、やり直しの分が合わない');
     return { ok: true, detail: 'かけら ' + first.shards + ' → ' + second.progress.shards + ' → ' + third.progress.shards };
   });
+
+  // 図鑑とタイトルの自己テスト（selftest-album.js）も使う道具
+  Object.assign(kit, { makeDisk: makeDisk, saving: saving, reopen: reopen, openWith: openWith, resume: resume, kept: kept, same: same, giveUp: giveUp });
 })();

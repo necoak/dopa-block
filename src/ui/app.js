@@ -1,4 +1,4 @@
-// ドパブロックの画面：タイトル・結果と、画面の切り替え・見本・起動。プレイ画面は src/ui/play.js。
+// ドパブロックの画面：タイトル・結果と、画面の切り替え・見本・起動。プレイ画面は src/ui/play.js、図鑑は src/ui/album.js。
 // UI はゲームのルールを持たない（CLAUDE.md「コードの決まり」）。エンジンから受け取った状態とイベントを描くだけ。
 // 画面と見本は Dopa.ui.listScreens()・listPresets() に登録する（docs/api.md 9節）。
 (function () {
@@ -31,7 +31,7 @@
 
   // 画面の一覧（tools/shot.mjs と e2e が読む）
   // clear（面の終わり）は、プレイ画面に札を重ねたもの。遊んでいる途中は play のままで、見本として開いたときだけ clear になる
-  var SCREENS = ['title', 'play', 'clear', 'finale', 'result'];
+  var SCREENS = ['title', 'play', 'clear', 'finale', 'result', 'album'];
   // 見本と自己テストに出す盤の id（面の順）。ふだんの回は、シードで盤が変わる
   var BOARDS = {
     normal: ['n004', 'n005', 'n006', 'n079', 'n129', 'n154', 'n080', 'n196'],
@@ -63,7 +63,10 @@
     { screen: 'title', preset: 'series-link', series: 'link' },
     { screen: 'title', preset: 'moved', series: 'moved' },
     // left：残っている途中の回（run と同じ作り方）
-    { screen: 'title', preset: 'resume', left: { mode: 'normal', from: THIRD, moves: 8 } },
+    // saved：積み上げたもの [かけら, 始めのアイテムの選び, 記録]。かけら 340 は、2つめの模型の始めのほう（残りの文がいちばん長い）
+    { screen: 'title', preset: 'resume', left: { mode: 'normal', from: THIRD, moves: 8 }, saved: [340] },
+    // いちばん混む形：続き、始めのアイテム2つ、シリーズのリンク
+    { screen: 'title', preset: 'busy', series: 'link', left: { mode: 'normal', from: THIRD, moves: 8 }, saved: [12860, ['bomb', 'rocket']] },
     { screen: 'play', preset: 'normal', run: { mode: 'normal', from: THIRD } },
     { screen: 'play', preset: 'big', run: { mode: 'normal', from: { stage: 8, items: { hammer: 1, bomb: 1, rocket: 1 } } } },
     // 残り1手、ブロック3個。解き方の24手のあと、1手置き直したところ
@@ -119,6 +122,9 @@
     { screen: 'result', preset: 'model', run: MIXED, had: [560, { bestStage: 8, bestStreak: 30, bestScore: { normal: 9000, dopa: 0 } }] },
     // 6つともできたあと
     { screen: 'result', preset: 'all', run: MIXED, had: [9100] },
+    { screen: 'album', preset: 'empty' },
+    { screen: 'album', preset: 'half', saved: [1360, ['bomb'], { clears: 2, bestStage: 8, bestStreak: 64, bestScore: { normal: 12480, dopa: 0 } }] },
+    { screen: 'album', preset: 'full', saved: [48260, [], { clears: 128, bestStage: 8, bestStreak: 148, bestScore: { normal: 48650, dopa: 36540 } }] },
   ];
   ui.listScreens = function () {
     return SCREENS.slice();
@@ -231,6 +237,11 @@
       if (PRESETS[i].series) app.seriesKind = PRESETS[i].series;
       if (PRESETS[i].run) app.state = playOut(PRESETS[i].run);
       if (PRESETS[i].had) ui.saved.arrive(app.state, PRESETS[i].had[0], PRESETS[i].had[1]);
+      if (PRESETS[i].saved) {
+        var kept = PRESETS[i].saved;
+        ui.saved.data.progress = { shards: kept[0], records: Object.assign({}, ui.saved.data.progress.records, kept[2]) };
+        ui.saved.data.startItems = kept[1] || [];
+      }
       if (PRESETS[i].left) ui.saved.data.run = playOut(PRESETS[i].left);
       app.look = PRESETS[i].look || null;
       return true;
@@ -383,18 +394,25 @@
   }
 
   function renderTitle(root) {
+    var picker = ui.album.picker();
     var screen = root.appendChild(
-      el('div', { class: 'screen title' }, [
+      el('div', { class: picker ? 'screen title packed' : 'screen title' }, [
         el('div', { class: 'title-head' }, [
           el('h1', { 'data-nowrap': true, text: 'ドパブロック' }),
           el('p', { class: 'sub', 'data-nowrap': true, text: 'スイスイ出して、ぜんぶ消す' }),
         ]),
-        titleArt(),
+        el('div', { class: 'art-box' }, [titleArt()]),
         el('div', { class: 'title-row' }, [el('p', { class: 'ver', text: 'ver ' + Dopa.config.version }), soundButton()]),
+        ui.album.card(function () {
+          show('album');
+          ui.sound.play('pick');
+        }),
         seriesNote(),
+        picker,
         titleActions(),
       ]),
     );
+    ui.saved.newsSeen = true;
     screen.addEventListener('pointerdown', function (e) {
       screen.querySelectorAll('[data-confirm]').forEach(function (b) { if (!b.contains(e.target)) b.calm(); });
     }, true);
@@ -522,7 +540,12 @@
     growth.start();
   }
 
-  var RENDER = { title: renderTitle, play: renderPlay, clear: renderClear, finale: renderFinale, result: renderResult };
+  // ---- 図鑑 ----
+  function renderAlbum(root) {
+    ui.album.render(root, function () { show('title'); });
+  }
+
+  var RENDER = { title: renderTitle, play: renderPlay, clear: renderClear, finale: renderFinale, result: renderResult, album: renderAlbum };
 
   function show(screen) {
     app.screen = screen;

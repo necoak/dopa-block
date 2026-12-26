@@ -15,7 +15,7 @@
   // 見本から期待する見分け（見本なしは location.hostname から決める。ファイル・手元のサーバー・e2e では null）
   function expectedSeriesKind(ctx) {
     var preset = ctx.params && ctx.params.preset;
-    if (preset === 'series-link') return 'link';
+    if (preset === 'series-link' || preset === 'busy') return 'link';
     if (preset === 'moved') return 'moved';
     return ui.seriesLinkKind(globalThis.location ? globalThis.location.hostname : '');
   }

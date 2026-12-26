@@ -93,15 +93,55 @@
 
 /* タイトル */
 .title {
-  /* 絵は横7.2マス・縦5.9マス。幅320pxでも高さ568pxでも収まる大きさにする */
-  --cell: min(12.5vw, 6.9vh, 56px);
+  --gap: 12px;
+  gap: var(--gap);
+  --cell: min(10vw, 4vh, 56px);
   --wall: calc(var(--cell) * 0.45);
 }
-@media (max-height: 600px) {
-  .title { --cell: min(12.5vw, 5.7vh, 56px); }
+@media (max-height: 600px) { .title { --gap: 8px; } }
+/* まず押すボタン。ほかより大きく、浮かせて、再生の印を付ける */
+.title .mode.primary {
+  position: relative;
+  min-height: 64px;
+  margin-bottom: 4px;
+  font-size: 24px;
+  background: linear-gradient(180deg, #9350e6, var(--accent) 60%);
+  box-shadow: 0 4px 0 var(--accent-deep);
 }
+.title .mode.primary::before {
+  content: "";
+  position: absolute;
+  left: 12px;
+  top: 50%;
+  width: 34px;
+  height: 34px;
+  margin-top: -17px;
+  border-radius: 50%;
+  background: #ffffff;
+}
+.title .mode.primary::after {
+  content: "";
+  position: absolute;
+  left: 24px;
+  top: 50%;
+  margin-top: -8px;
+  border: solid transparent;
+  border-width: 8px 0 8px 14px;
+  border-left-color: var(--accent);
+}
+/* 絵（横7.2マス・縦5.9マスと、下の影）は、ほかを並べて残った場所いっぱいの大きさにする */
+.art-box { flex: 1 1 0; min-height: 0; display: flex; align-items: center; justify-content: center; }
+@supports (width: 1cqh) {
+  .art-box { container-type: size; }
+  .art { --cell: min(100cqw / 7.6, 98cqh / 6.05, 56px); --wall: calc(var(--cell) * 0.45); }
+  .packed .art { --cell: min((100cqw - 120px) / 7.2, 98cqh / 6.05, 56px); }
+}
+/* 始めのアイテムがあるときは、版と音を絵の両わきに置いて、1行分の場所を空ける */
+.packed .title-row { height: 0; margin-top: calc(var(--gap) * -1); align-items: flex-end; justify-content: space-between; }
+.packed .title-row .ver { width: 50px; text-align: left; }
+.packed .title-row .sound { flex-direction: column; gap: 0; width: 54px; padding: 3px 0; border-radius: 16px; line-height: 1.3; }
+
 .title-head {
-  margin-top: auto;
   text-align: center;
 }
 .title-head h1 {

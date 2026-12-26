@@ -8,11 +8,14 @@
 
   var saved = {
     data: Dopa.save.empty(),
+    unsaved: false, // さいごに書こうとして、書けなかった（保存できない端末。閉じると消える）
+    news: [], // 新しく始めて閉じた回のかけらでできた模型の key。結果を通らず祝っていないので、タイトルと図鑑が「できたよ」と見せる（H-024。保存はしない）
+    newsSeen: false, // タイトルで見せた。次に始めたら消す
     last: null, // 結果に着いた回の addRun の答え { progress, gained, steps, beats }。結果の画面はこれを描く（描くたびに足さない）
   };
 
   function write() {
-    ui.store.write(Dopa.config.storage.key, Dopa.save.serialize(saved.data));
+    saved.unsaved = !ui.store.write(Dopa.config.storage.key, Dopa.save.serialize(saved.data));
   }
 
   // 始めのアイテムの選びを、選べる数（can.count）ちょうどにそろえる。足りなければ選べるものの先頭で埋め、多ければ切る
@@ -46,6 +49,8 @@
   saved.load = function () {
     saved.data = Dopa.save.parse(ui.store.read(Dopa.config.storage.key)).data;
     saved.last = null;
+    saved.unsaved = false;
+    saved.news = [];
     if (saved.data.run && saved.data.run.phase === 'result') saved.data.run = null;
   };
 
@@ -53,10 +58,12 @@
   saved.begin = function (seed, mode) {
     var data = saved.data;
     var run = data.run;
+    if (saved.newsSeen) saved.news = [];
+    saved.newsSeen = false;
     if (run) {
       if (run.phase === 'clear') run = Dopa.engine.apply(run, { type: 'next' }).state; // リールの分は、もう入っている
       if (run.phase !== 'result') run = Dopa.engine.apply(run, { type: 'giveUp' }).state;
-      settle(run);
+      settle(run).steps.forEach(function (s) { if (s.done) saved.news.push(s.model); });
     }
     data.run = Dopa.engine.create({ seed: seed, mode: mode, startItems: saved.picks(), progress: data.progress });
     saved.last = null;
@@ -78,6 +85,15 @@
     saved.data.progress = { shards: shards, records: Object.assign({}, old.records, records) };
     saved.data.run = state;
     saved.note(state);
+  };
+
+  // 始めのアイテムの at 番めの枠を、選べるものの次に変える。効くのは、次に始める通常の回から
+  saved.pick = function (at) {
+    var can = Dopa.progress.startItems(saved.data.progress);
+    var items = picks(can);
+    items[at] = can.choices[(can.choices.indexOf(items[at]) + 1) % can.choices.length];
+    saved.data.startItems = items;
+    write();
   };
 
   saved.setSound = function (on) {

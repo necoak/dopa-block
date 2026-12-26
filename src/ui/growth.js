@@ -221,6 +221,8 @@
 
   ui.growth = {
     make: make,
+    gauge: gauge, // 残りの文・棒・かけらの合計は、タイトルと図鑑（album.js）でも使う
+    total: total,
     // 画面を離れるとき
     stop: function () {
       jobs.forEach(clearTimeout);

@@ -342,6 +342,18 @@
     });
   }
 
+  // 画面を1度消して、全部を描き直す。動かしたあとの絵は、描き直した所の境目の画素が、回によって1段ちがうことがある
+  //（H-023。play:rocket の 390×844 で2画素）。全部をいっぺんに描けば、いつも同じ絵になる
+  function repaint() {
+    var root = document.getElementById('app');
+    if (!root) return null;
+    root.style.visibility = 'hidden';
+    return nextFrame().then(nextFrame).then(function () {
+      root.style.visibility = '';
+      if (!root.getAttribute('style')) root.removeAttribute('style');
+    }).then(nextFrame).then(nextFrame);
+  }
+
   function normalize(value) {
     if (value === true) return { ok: true, detail: '' };
     if (value === false || value === undefined || value === null) return { ok: false, detail: '' };
@@ -396,6 +408,7 @@
         return chain;
       })
       .then(waitSettle)
+      .then(repaint)
       .then(function () {
         var failed = results.filter(function (r) { return !r.ok; }).length;
         var summary = {
