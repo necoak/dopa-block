@@ -40,6 +40,7 @@
   --board-wall-edge: #d5c3ef;
   --board-floor: #e6d8f8;
   --board-cell: #dccbf3;  /* 空いたマス */
+  --model-shade: #bba8dc; /* 模型の、まだできていない所の影 */
 
   /* 字の大きさ（企画書 U6：最小12px、ラベルと項目名は13px以上） */
   --fs-min: 12px;

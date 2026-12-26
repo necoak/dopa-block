@@ -33,7 +33,7 @@
   // 盤を決めて始める（ui.start はシードで盤が変わるので、ブロックの id を名指しする項目では使わない）
   var FULL = { items: { hammer: 1, bomb: 1, rocket: 1 } };
   function begin(mode, from) {
-    ui.app.state = ui.app.createFixed(mode, from);
+    ui.app.state = ui.saved.data.run = ui.app.createFixed(mode, from);
     ui.app.look = null;
     ui.app.still = false;
     ui.show('play');
@@ -1803,7 +1803,7 @@
     if (score.getAttribute('data-score') !== String(r.score) || score.textContent !== r.score.toLocaleString('en-US')) bad.push('スコア');
     var size = parseFloat(getComputedStyle(score).fontSize);
     if ($all('.result *').some(function (n) { return n !== score && parseFloat(getComputedStyle(n).fontSize) >= size; })) bad.push('スコアがいちばん大きい字でない');
-    if ($('.result-shards b').textContent !== r.shards.toLocaleString('en-US')) bad.push('かけら');
+    if (r.shards ? !$('.result-shards') || $('.result-shards b').textContent !== r.shards.toLocaleString('en-US') : $('.result-shards')) bad.push('かけら');
     if ($('.result-streak b').textContent !== String(r.bestStreak)) bad.push('最高のれんぞく');
     var grades = $all('[data-grades] > [data-grade]');
     if (grades.map(function (n) { return n.getAttribute('data-grade'); }).join() !== r.grades.join()) bad.push('評価の並び');
@@ -1899,6 +1899,6 @@
   // 保存の自己テスト（selftest-save.js）も使う道具
   ui.testKit = {
     $: $, sleep: sleep, until: until, need: need, view: view, point: point, fire: fire, middle: middle, blockOf: blockOf, tapBlock: tapBlock, solve: solve, tapOut: tapOut,
-    press: press, click: click, tapCell: tapCell, skipCard: skipCard, wrongCard: wrongCard, wrongNumbers: wrongNumbers, wrongResult: wrongResult, mismatch: mismatch, moving: moving,
+    press: press, click: click, tapCell: tapCell, skipCard: skipCard, wrongCard: wrongCard, wrongNumbers: wrongNumbers, wrongResult: wrongResult, noKanji: noKanji, begin: begin, mismatch: mismatch, moving: moving,
   };
 })();

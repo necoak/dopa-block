@@ -101,12 +101,17 @@
     { screen: 'clear', preset: 'plain', run: { mode: 'normal', from: THIRD, detours: { 3: [11, 8] }, moves: 19 } },
     { screen: 'clear', preset: 'dopa', run: { mode: 'dopa', until: 'clear' } },
     // れんぞくが3桁（出せないものはハンマーで壊して、途切れさせない）
-    { screen: 'result', preset: 'clear', run: { mode: 'normal', until: 'result' } },
+    // had：この回の前までの、かけら（と記録）。模型の伸びは、ふつうに結果に着いたときと同じ道（saved.arrive）で作る
+    { screen: 'result', preset: 'clear', run: { mode: 'normal', until: 'result' }, had: [3500, { bestStage: 8, bestStreak: 48, bestScore: { normal: 9000, dopa: 0 } }] },
     // 6面めで手数がなくなって、おわった（残り3個）
-    { screen: 'result', preset: 'miss', run: { mode: 'normal', solve: 6, detours: { 2: [0, 8], 4: [12, 6] }, moves: 15, quit: true } },
-    { screen: 'result', preset: 'dopa', run: { mode: 'dopa', until: 'result' } },
+    { screen: 'result', preset: 'miss', run: { mode: 'normal', solve: 6, detours: { 2: [0, 8], 4: [12, 6] }, moves: 15, quit: true }, had: [1240, { bestStage: 5, bestStreak: 30, bestScore: { normal: 12000, dopa: 0 } }] },
+    { screen: 'result', preset: 'dopa', run: { mode: 'dopa', until: 'result' }, had: [3900] },
     // 3面めで「おわる」。遊び直せる面と、まだ着いていない面
-    { screen: 'result', preset: 'dopa-stop', run: { mode: 'dopa', until: 'result', detours: { 2: [6, 2] }, stop: [3, 8] } },
+    { screen: 'result', preset: 'dopa-stop', run: { mode: 'dopa', until: 'result', detours: { 2: [6, 2] }, stop: [3, 8] }, had: [0] },
+    // この回で「きょうりゅう」ができて、余りが「ロケット」に入った
+    { screen: 'result', preset: 'model', run: MIXED, had: [560, { bestStage: 8, bestStreak: 30, bestScore: { normal: 9000, dopa: 0 } }] },
+    // 6つともできたあと
+    { screen: 'result', preset: 'all', run: MIXED, had: [9100] },
   ];
   ui.listScreens = function () {
     return SCREENS.slice();
@@ -217,6 +222,7 @@
       if (PRESETS[i].screen !== screen || PRESETS[i].preset !== preset) continue;
       if (PRESETS[i].series) app.seriesKind = PRESETS[i].series;
       if (PRESETS[i].run) app.state = playOut(PRESETS[i].run);
+      if (PRESETS[i].had) ui.saved.arrive(app.state, PRESETS[i].had[0], PRESETS[i].had[1]);
       if (PRESETS[i].left) ui.saved.data.run = playOut(PRESETS[i].left);
       app.look = PRESETS[i].look || null;
       return true;
@@ -322,8 +328,8 @@
     } }, [name, note]);
     var draw = function () {
       node.classList.toggle('sure', Boolean(timer));
-      name.textContent = timer ? 'もう1かい' : Dopa.config.runs[mode].label;
-      note.textContent = timer ? 'おすと はじまる' : 'はじめから';
+      name.textContent = timer ? 'さいしょから？' : Dopa.config.runs[mode].label;
+      note.textContent = timer ? 'もう1どで はじまる' : 'はじめから';
     };
     node.calm = function () {
       clearTimeout(timer);
@@ -412,6 +418,11 @@
 
   // ---- 結果 ----
   // ドパモードは、ひらがな・カタカナだけで、手数を出さない（D-018）
+  // 前の記録を超えた印。どれを超えたかは addRun の beats が決める
+  function beat(name) {
+    var last = ui.saved.last;
+    return last && last.beats.indexOf(name) >= 0 ? el('span', { class: 'beat', 'data-beat': name, 'data-nowrap': true, text: 'きろく こうしん！' }) : null;
+  }
   var RESULT_WORDS = {
     normal: { done: '面クリア！', until: '面まで いけたね！', praise: 'ぜんぶ消せたね、すごーい！', rest: ['面めは、あと', '個だったよ'], score: 'スコア', stage: '面', now: 'ここまで', best: '最高のれんぞく', unit: '個', shards: 'かけら', again: 'もう1回', title: 'タイトルへ' },
     dopa: { done: 'めん クリア！', until: 'めんまで いけたね！', praise: 'ぜんぶ けせたね、すごーい！', rest: ['めんめは、あと', 'こ だったよ'], score: 'スコア', stage: 'めん', now: 'ここまで', best: 'さいこう れんぞく', unit: 'こ', shards: 'かけら', replay: 'すきな めんから もういちど！', again: 'もう1かい', title: 'タイトルへ' },
@@ -451,36 +462,47 @@
   }
 
   function renderResult(root) {
-    if (!app.state) app.state = playOut(MIXED);
+    if (!app.state) {
+      app.state = playOut(MIXED);
+      ui.saved.arrive(app.state, 1950);
+    }
+    var last = ui.saved.last; // かけらと記録は、結果に着いたときに1回だけ足してある（src/ui/saved.js）
     var v = Dopa.engine.view(app.state);
     var w = RESULT_WORDS[v.mode];
     var openAt = app.still ? 0 : performance.now() + ui.timing().guard; // 盤の連打が、ボタンに届かないように
     var on = function (fn) {
       return function () { if (performance.now() >= openAt) fn(); };
     };
-    var fact = function (cls, label, value) {
-      return el('p', { class: 'fact ' + cls }, [el('span', { 'data-nowrap': true, text: label }), el('span', { 'data-nowrap': true }, [el('b', { text: kit.number(value) }), w.unit])]);
+    var fact = function (cls, label, plus, value, more) {
+      return el('p', { class: 'fact ' + cls + (more ? ' beaten' : '') }, [el('span', { 'data-nowrap': true, text: label }), el('span', { 'data-nowrap': true }, [plus, el('b', { text: kit.number(value) }), w.unit]), more]);
     };
+    // 1個も消さずに終わったら、かけらは出さない（「＋0」を見せない）
+    var shards = v.result.shards ? fact('result-shards', w.shards, '＋', v.result.shards) : null;
+    var growth = ui.growth.make(last, { mode: v.mode, still: app.still, from: shards, app: root });
     root.setAttribute('data-phase', v.phase);
     root.appendChild(
       el('div', { class: 'screen result', 'data-mode': v.mode }, [
         el('div', { class: 'result-head' }, [
           el('h1', { 'data-nowrap': true, class: v.result.cleared ? null : 'until', text: v.result.cleared ? v.result.stages + w.done : v.result.stage + w.until }),
-          el('p', { class: 'result-word', 'data-nowrap': true }, v.result.cleared ? [w.praise] : [v.result.stage + w.rest[0] + ' ', el('b', { text: String(v.result.blocksLeft) }), ' ' + w.rest[1]]),
+          el('p', { class: v.result.cleared ? 'result-word result-praise' : 'result-word', 'data-nowrap': true }, v.result.cleared ? [w.praise] : [v.result.stage + w.rest[0] + ' ', el('b', { text: String(v.result.blocksLeft) }), ' ' + w.rest[1]]),
+          beat('bestStage'),
         ]),
-        el('div', { class: 'medal' }, [
+        el('div', { class: beat('bestScore') ? 'medal beaten' : 'medal' }, [
           el('p', { class: 'medal-label', 'data-nowrap': true, text: w.score }),
           el('p', { class: 'medal-number', 'data-nowrap': true, 'data-score': v.result.score, text: kit.number(v.result.score) }),
+          beat('bestScore'),
         ]),
         w.replay ? el('p', { class: 'replay-word', 'data-nowrap': true, text: w.replay }) : null,
         stageList(v, w, on),
-        el('div', { class: 'facts' }, [fact('result-streak', w.best, v.result.bestStreak), fact('result-shards', w.shards, v.result.shards)]),
+        el('div', { class: 'facts' }, [fact('result-streak', w.best, null, v.result.bestStreak, beat('bestStreak')), shards]),
+        growth.node,
         el('div', { class: 'actions' }, [
           el('button', { type: 'button', 'data-go': 'title', onclick: on(function () { show('title'); }) }, [el('span', { 'data-nowrap': true, text: w.title })]),
           el('button', { type: 'button', class: 'primary', 'data-primary': true, 'data-go': 'again', onclick: on(function () { start(v.mode); }) }, [el('span', { 'data-nowrap': true, text: w.again })]),
         ]),
       ]),
     );
+    growth.start();
   }
 
   var RENDER = { title: renderTitle, play: renderPlay, clear: renderClear, result: renderResult };
@@ -488,6 +510,7 @@
   function show(screen) {
     app.screen = screen;
     ui.play.leave();
+    ui.growth.stop();
     var root = doc.getElementById('app');
     root.textContent = '';
     root.setAttribute('data-screen', screen);

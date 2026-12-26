@@ -69,6 +69,8 @@
   gap: 8px;
 }
 .screen button.mode.sure {
+  padding: 6px 4px;
+  font-size: min(5.2vw, 20px);
   background: var(--warn);
   border-color: var(--warn-deep);
   color: #ffffff;

@@ -15,9 +15,28 @@
     ui.store.write(Dopa.config.storage.key, Dopa.save.serialize(saved.data));
   }
 
+  // 始めのアイテムの選びを、選べる数（can.count）ちょうどにそろえる。足りなければ選べるものの先頭で埋め、多ければ切る
+  function picks(can) {
+    var items = saved.data.startItems.filter(function (key) { return can.choices.indexOf(key) >= 0; }).slice(0, can.count);
+    while (items.length < can.count) items.push(can.choices[0]);
+    return items;
+  }
+  saved.picks = function () { return picks(Dopa.progress.startItems(saved.data.progress)); };
+
+  // 模型ができて、選べるものが増えたら、次の通常の回はそれを持って始まる。数が増えたら、いまのものをもう1つ（D-038(3)）
+  function renew(before, after) {
+    var fresh = after.choices.filter(function (key) { return before.choices.indexOf(key) < 0; });
+    if (!fresh.length && after.count === before.count) return;
+    var items = picks(before);
+    if (fresh.length) items[0] = fresh[fresh.length - 1];
+    while (items.length < after.count) items.push(items[0]);
+    saved.data.startItems = items;
+  }
+
   // 結果に着いた回 state のかけらを足して、途中の回を消す
   function settle(state) {
     var added = Dopa.progress.addRun(saved.data.progress, state);
+    renew(Dopa.progress.startItems(saved.data.progress), Dopa.progress.startItems(added.progress));
     saved.data.progress = added.progress;
     saved.data.run = null;
     return added;
@@ -31,7 +50,6 @@
   };
 
   // 新しい回を始める。残っていた回は「おわる」で閉じて、消した分のかけらを足す。書くのは、新しい回といっしょに1回。
-  // 始めのアイテムは、選べる数ちょうどを渡す（足りなければ選べるものの先頭で埋め、多ければ切る）
   saved.begin = function (seed, mode) {
     var data = saved.data;
     var run = data.run;
@@ -40,10 +58,7 @@
       if (run.phase !== 'result') run = Dopa.engine.apply(run, { type: 'giveUp' }).state;
       settle(run);
     }
-    var can = Dopa.progress.startItems(data.progress);
-    var items = data.startItems.filter(function (key) { return can.choices.indexOf(key) >= 0; }).slice(0, can.count);
-    while (items.length < can.count) items.push(can.choices[0]);
-    data.run = Dopa.engine.create({ seed: seed, mode: mode, startItems: items, progress: data.progress });
+    data.run = Dopa.engine.create({ seed: seed, mode: mode, startItems: saved.picks(), progress: data.progress });
     saved.last = null;
     write();
     return data.run;
@@ -55,6 +70,14 @@
     else if (saved.data.run) saved.last = settle(state);
     else return;
     write();
+  };
+
+  // 見本の結果：かけらが shards 個、記録が records のところへ、終わった回 state が着いた形
+  saved.arrive = function (state, shards, records) {
+    var old = saved.data.progress;
+    saved.data.progress = { shards: shards, records: Object.assign({}, old.records, records) };
+    saved.data.run = state;
+    saved.note(state);
   };
 
   saved.setSound = function (on) {

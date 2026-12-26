@@ -1,0 +1,24 @@
+/* 模型の絵（src/ui/models.js）。大きさは、置く場所の幅で決まる。色は base.css の --block-* */
+.model svg { display: block; width: 100%; height: auto; overflow: visible; }
+.model .shade { fill: var(--model-shade); stroke: var(--model-shade); stroke-width: 0.4; stroke-linejoin: round; }
+/* できあがったら、影はいらない（かけらのすき間から見えないように） */
+.model[data-done] .shade { display: none; }
+.model .part { visibility: hidden; }
+.model .part.on { visibility: visible; }
+.model .hi { stop-color: var(--c-hi); }
+.model .mid { stop-color: var(--c); }
+.model .lo { stop-color: var(--c-lo); }
+.model .skin { stroke: var(--c-lo); stroke-width: 0.22; stroke-linejoin: round; }
+.model .gloss { fill: #ffffff; opacity: 0.75; }
+.model .eye { fill: #ffffff; stroke: var(--ink); stroke-width: 0.2; }
+.model .pupil { fill: var(--ink); }
+.model .glint { fill: #ffffff; }
+.model .cheek { fill: #ff8fa3; }
+.model .part.pop {
+  transform-box: fill-box;
+  transform-origin: 50% 100%;
+  animation: part-pop 0.26s cubic-bezier(0.3, 1.5, 0.6, 1) backwards;
+}
+@keyframes part-pop {
+  from { transform: translateY(-3px) scale(0.2); opacity: 0; }
+}
