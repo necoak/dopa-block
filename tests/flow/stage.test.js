@@ -190,6 +190,17 @@ test('D-064・11.2節：島1の盤。20面で同じ盤は使わない。通常�
   }
 });
 
+test('D-074・D-075：画面に出すステージの名前は、できている分と作っていない分を通して「ステージ 1」〜「ステージ 5」。進み具合と結果にも同じ名前が出て、「しま」「ちず」がない', () => {
+  const names = [...Dopa.config.islands.map((i) => i.label), ...Dopa.config.islandsSoon];
+  assert.deepEqual(plain(names), [1, 2, 3, 4, 5].map((n) => `ステージ ${n}`));
+  for (const mode of ['normal', 'dopa']) {
+    const v = E.view(E.create({ seed: 1, mode, island: 1 }));
+    assert.equal(v.islandLabel, names[0]);
+    const map = P.map(S.empty().progress, mode);
+    assert.deepEqual(plain(map.islands.map((i) => i.label)), plain(names.slice(0, map.islands.length)));
+  }
+});
+
 test('3節：通常の島は、1面めから10面を続けて遊んで結果に着く。アイテムとれんぞくは持ち越し、手数は面ごと', () => {
   let state = E.create({ seed: 5, mode: 'normal', island: 1, startItems: ['hammer'] });
   let progress = S.empty().progress;
@@ -199,7 +210,7 @@ test('3節：通常の島は、1面めから10面を続けて遊んで結果に�
   for (let stage = 1; stage <= 10; stage += 1) {
     const data = boardData('normal', Dopa.boards.islands[0].normal[stage - 1]);
     const v = E.view(state);
-    assert.deepEqual([v.stage, v.stages, v.moves.left, v.island, v.islands, v.islandLabel], [stage, 10, D.startMovesOf(data.par), 1, 1, 'はじまりの しま']);
+    assert.deepEqual([v.stage, v.stages, v.moves.left, v.island, v.islands, v.islandLabel], [stage, 10, D.startMovesOf(data.par), 1, 1, 'ステージ 1']);
     assert.deepEqual([v.streak.now, v.streak.best], [streak, best], `${stage}面の始めのれんぞく`);
     assert.equal(v.items.find((i) => i.key === 'hammer').left >= 1, true, '使っていないハンマーが残る');
     for (const m of answer('normal', stage).moves) {
@@ -921,7 +932,7 @@ test('D-069・D-070(8)：1面め・6面めから、両方のモードを混ぜ�
     const before = total(shown[mode]);
     const want = {
       island: 1,
-      label: 'はじまりの しま',
+      label: 'ステージ 1',
       cleared,
       stages: best[mode].map((points, j) => ({
         stage: j + 1,
