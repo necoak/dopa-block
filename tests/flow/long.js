@@ -5,7 +5,8 @@
 //   node --test tests/flow/long.js    これだけを回す
 //
 // 中身（期待値は企画書3〜7節・10節）
-//   1. でたらめな操作で、通常6,000回とドパモード4,000回。数・盤の形・「動かしていないブロックが消えない」は ./game.js が毎回確かめる。
+//   1. でたらめな操作で、通常6,000回とドパモード4,000回（ドパモードは、結果のあとの「面を選んでやり直す」も混ぜる）。
+//      手数・連発・評価・スコア・かけら・盤の形・「動かしていないブロックが消えない」は ./game.js が毎回確かめる。
 //      あわせて、面の終わり・打ち切りのたびに残った盤が解けること（詰みがない）、途中で保存して読み直しても続くこと、模型のかけら
 //   2. 入っている300盤の全部を、実装（Dopa.board と tools/boards.mjs）を使わない数え方（./grid.js）で数え直す
 //   3. 通常の面ごとに3盤ずつと、ドパモードの5盤を、道具を使わず Dopa.board だけで数え直す
@@ -22,18 +23,9 @@ const E = Dopa.engine;
 const S = Dopa.save;
 const P = Dopa.progress;
 const boards = structuredClone(Dopa.boards);
-const { plain, game, anyAction, anyOut, checkDone } = require('./game.js')(Dopa);
+const { plain, game, anyAction, anyOut, anyReplay, checkDone, answerOf, follower } = require('./game.js')(Dopa);
+const D = require('./design.js');
 
-// ---- 始めの盤の解き方（実装と関係のない数え方）。盤ごとに1回だけ解く ----
-const solved = new Map();
-function answerOf(data) {
-  if (!solved.has(data.id)) {
-    const found = G.solve(G.load(data));
-    assert.ok(found, `${data.id}：解けない`);
-    solved.set(data.id, found);
-  }
-  return solved.get(data.id);
-}
 const dataOf = (mode, id) => boards[mode].find((d) => d.id === id);
 
 // 面の始めからの置き直しを逆にたどって始めのマスへ戻し、始めの盤の解き方を指せば、残りが全部出る（詰みがない）
@@ -53,40 +45,52 @@ function assertSolvable(state, puts, label) {
   assert.equal(now.blocks.length, 0, `${label}：残った盤が解けない（${plan.id}、残り ${now.blocks.length}）`);
 }
 
-// 1回を遊ぶ。next(view) が次の操作を返す。途中で、詰みがないことと、保存して読み直せることを見る
-function run(state, name, tally, rng, next, cap) {
+// 1回を遊ぶ。next(view) が次の操作を返す。途中で、詰みがないことと、保存して読み直せることを見る。
+// onResult は、結果に着くたびに呼ぶ。やり直す回数（rounds）だけ、結果から面を選んで遊び直す
+function run(state, name, tally, rng, next, cap, { rounds = 0, onResult = () => {} } = {}) {
   const g = game(state, name, tally);
   let puts = []; // いまの面の置き直し（元のマス）
   let lastPut = false;
   let ops = 0;
-  while (g.view.phase !== 'result' && ops < cap) {
-    ops += 1;
-    const action = next(g.view);
-    const block = action.type === 'move' ? g.view.board.blocks.find((k) => k.id === action.id) : null;
-    const wasStuck = g.view.phase === 'stuck';
-    const types = g.act(action);
-    if (types[0] === 'blockMoved' && action.type === 'move') {
-      lastPut = !types.includes('blockOut');
-      if (lastPut) puts.push({ id: block.id, x: block.x, y: block.y });
-    } else if (types[0] === 'undone') {
-      if (lastPut) puts.pop();
-      lastPut = false;
-    } else if (types[0] === 'itemUsed') lastPut = false;
-    else if (types[0] === 'stageStarted') puts = [];
-    if ((g.view.phase === 'stuck' && !wasStuck) || rng.int(100) === 0) {
-      if (g.view.phase === 'play' || g.view.phase === 'stuck') {
-        assertSolvable(g.state, puts, `${name} ${ops}番め`);
-        tally.solvable = (tally.solvable || 0) + 1;
+  for (let round = 0; ; round += 1) {
+    const limit = ops + cap;
+    while (g.view.phase !== 'result' && ops < limit) {
+      ops += 1;
+      const action = next(g.view, g);
+      const block = action.type === 'move' ? g.view.board.blocks.find((k) => k.id === action.id) : null;
+      const wasStuck = g.view.phase === 'stuck';
+      const types = g.act(action);
+      if (types[0] === 'blockMoved' && action.type === 'move') {
+        lastPut = !types.includes('blockOut');
+        if (lastPut) puts.push({ id: block.id, x: block.x, y: block.y });
+      } else if (types[0] === 'undone') {
+        if (lastPut) puts.pop();
+        lastPut = false;
+      } else if (types[0] === 'itemUsed') lastPut = false;
+      else if (types[0] === 'stageStarted') puts = [];
+      if ((g.view.phase === 'stuck' && !wasStuck) || rng.int(100) === 0) {
+        if (g.view.phase === 'play' || g.view.phase === 'stuck') {
+          assertSolvable(g.state, puts, `${name} ${ops}番め`);
+          tally.solvable = (tally.solvable || 0) + 1;
+        }
+      }
+      if (rng.int(40) === 0) {
+        const read = S.parse(S.serialize({ ...S.empty(), run: g.state }));
+        assert.ok(!read.broken && read.data.run, `${name} ${ops}番め：途中の回が保存できない（${g.view.phase}）`);
+        g.reload(read.data.run);
+        tally.reload = (tally.reload || 0) + 1;
       }
     }
-    if (rng.int(40) === 0) {
-      const read = S.parse(S.serialize({ ...S.empty(), run: g.state }));
-      assert.ok(!read.broken && read.data.run, `${name} ${ops}番め：途中の回が保存できない（${g.view.phase}）`);
-      g.reload(read.data.run);
-      tally.reload = (tally.reload || 0) + 1;
-    }
+    // まだ途中なら、面の終わりは次へ進み、おわる
+    if (g.view.phase === 'clear') g.act({ type: 'next' });
+    if (g.view.phase !== 'result') g.act({ type: 'giveUp' });
+    assert.equal(g.view.phase, 'result', `${name}：終わらない（残り ${g.view.blocksLeft}）`);
+    onResult(g);
+    if (round >= rounds) return g;
+    while (g.view.phase === 'result') g.act(anyReplay(rng, g.view));
+    puts = [];
+    lastPut = false;
   }
-  return { g, puts };
 }
 
 // 結果に着いた回を、積み上がりに足す
@@ -94,17 +98,21 @@ function bank(progress, state, label) {
   const { result, mode } = E.view(state);
   const r = P.addRun(progress, state);
   assert.equal(r.progress.shards, progress.shards + result.shards, `${label}：かけら`);
-  if (mode === 'dopa') assert.deepEqual(plain(r.progress.records), plain(progress.records), `${label}：ドパモードは記録を変えない`);
+  // 最高のスコアはモードごと。ドパモードは、ほかの記録を変えない
+  const before = progress.records.bestScore;
+  assert.deepEqual(plain(r.progress.records.bestScore), { ...plain(before), [mode]: Math.max(before[mode], result.score) }, `${label}：最高のスコア`);
+  if (mode === 'dopa') assert.deepEqual({ ...plain(r.progress.records), bestScore: 0 }, { ...plain(progress.records), bestScore: 0 }, `${label}：ドパモードの記録`);
   const read = S.parse(S.serialize({ ...S.empty(), progress: r.progress }));
   assert.deepEqual(plain(read.data.progress), plain(r.progress), `${label}：記録の保存`);
   return r.progress;
 }
 
-test('ドパモード4,000回：タップだけ1,000回と、引く・アイテム・おわるを混ぜた3,000回。必ず result に着き、数が合う', (t) => {
+test('ドパモード4,000回：タップだけ1,000回と、引く・アイテム・おわるを混ぜた3,000回。結果のあと0〜3回やり直す。必ず result に着き、数が合う', (t) => {
   const rng = Dopa.rng.create('long-dopa');
   const tally = {};
   const ends = { allClear: 0, giveUp: 0 };
   let progress = S.empty().progress;
+  let gained = 0; // 結果に着くたびの、かけらの合計
   for (let n = 0; n < 4000; n += 1) {
     const taps = n < 1000;
     const quits = !taps && n % 4 === 0;
@@ -112,14 +120,20 @@ test('ドパモード4,000回：タップだけ1,000回と、引く・アイテ�
     const next = taps
       ? (v) => (v.phase === 'clear' ? { type: 'next' } : { type: 'tap', id: rng.pick(v.board.blocks).id })
       : (v) => anyAction(rng, v, [25, 55, 11, 0, quits ? 20 : 0]);
-    const { g } = run(state, `dopa#${n}`, tally, rng, next, 3000);
-    assert.equal(g.view.phase, 'result', `dopa#${n}：終わらない（残り ${g.view.blocksLeft}）`);
-    ends[g.state.reason] += 1;
-    if (!quits) checkDone(g, `dopa#${n}`, 5);
-    progress = bank(progress, g.state, `dopa#${n}`);
+    run(state, `dopa#${n}`, tally, rng, next, 3000, {
+      rounds: n % 4,
+      onResult: (g) => {
+        ends[g.state.reason] += 1;
+        if (!quits) checkDone(g, `dopa#${n}`, 5);
+        gained += g.view.result.shards;
+        progress = bank(progress, g.state, `dopa#${n}`);
+      },
+    });
   }
-  t.diagnostic(`ドパモード ${4000}回：終わり方 ${JSON.stringify(ends)}、かけらの合計 ${progress.shards}、数えたもの ${JSON.stringify(tally)}`);
+  assert.equal(progress.shards, gained);
+  t.diagnostic(`ドパモード ${4000}回（やり直し ${tally.replay}回）：終わり方 ${JSON.stringify(ends)}、かけらの合計 ${progress.shards}、数えたもの ${JSON.stringify(tally)}`);
   assert.ok(ends.allClear >= 3000 && ends.giveUp > 100 && tally.reload > 1000 && tally.solvable > 1000 && tally.tapBlocked > 10000, JSON.stringify({ ends, tally }));
+  assert.ok(tally.replay > 5000 && tally.replayRefused > 500 && tally['grade:best'] > 1000 && tally['grade:great'] > 500 && tally['grade:good'] > 500 && tally['grade:plain'] > 20 && !tally['grade:close'], JSON.stringify(tally));
 });
 
 test('通常6,000回：引く・タップ・3つのアイテム・もどす・おわる・次へ。どれも数が合い、詰まず、必ず result に着ける', (t) => {
@@ -128,28 +142,34 @@ test('通常6,000回：引く・タップ・3つのアイテム・もどす・�
   const ends = { allClear: 0, giveUp: 0, noMoves: 0 };
   let progress = S.empty().progress;
   for (let n = 0; n < 6000; n += 1) {
-    const kind = n % 4;
-    const from = kind === 0 ? undefined
+    const kind = n % 6;
+    const from = kind === 0 || kind === 4 ? undefined
       : kind === 1 ? { movesLeft: 1 + rng.int(12), items: { hammer: 1, bomb: 1, rocket: 1 } }
       : kind === 2 ? { items: { hammer: 40, bomb: 40, rocket: 40 } } // 8面まで行き切る
-      : { stage: 1 + rng.int(8), movesLeft: 1 + rng.int(120), items: { hammer: 1 } }; // 出せるものを先に出す
-    // 5回に1回は、積み上がりに応じた始めのアイテムを選んで始める
+      : kind === 3 ? { stage: 1 + rng.int(8), movesLeft: 1 + rng.int(40), items: { hammer: 1 } } // 出せるものを先に出す
+      : { stage: 1 + rng.int(8), movesLeft: 10 + rng.int(20), items: { hammer: 1, bomb: 1 } }; // 解き方をなぞって、手数がぎりぎり
+    // 20回に1回は、積み上がりに応じた始めのアイテムを選んで始める
     const startItems = kind === 0 && n % 20 === 0 ? Array.from({ length: P.startItems(progress).count }, () => rng.pick(P.startItems(progress).choices)) : undefined;
     const state = E.create({ seed: n, mode: 'normal', from, progress, startItems });
     if (startItems) for (const item of E.view(state).items) assert.equal(item.left, startItems.filter((k) => k === item.key).length, `normal#${n}：始めのアイテム`);
     const rate = kind === 2 ? [40, 0, 45, 6, 0] : [66, 2, 8, 16, kind === 0 ? 2 : 8];
-    const next = (v) => (kind === 3 && v.phase === 'play' && rng.int(100) < 75 && anyOut(rng, v.board)) || anyAction(rng, v, rate);
-    const { g } = run(state, `normal#${n}`, tally, rng, next, 700);
-    // まだ途中なら、面の終わりは次へ進み、おわる
-    if (g.view.phase === 'clear') g.act({ type: 'next' });
-    if (g.view.phase !== 'result') g.act({ type: 'giveUp' });
-    assert.equal(g.view.phase, 'result', `normal#${n}`);
-    ends[g.state.reason] += 1;
-    progress = bank(progress, g.state, `normal#${n}`);
+    const follow = kind >= 4 ? follower(rng, kind === 4 ? (n % 12 === 4 ? 0 : 6) : 3, [60, 2, 20, 16, 0]) : null;
+    const next = follow
+      ? (v, g) => follow(g)
+      : (v) => (kind === 3 && v.phase === 'play' && rng.int(100) < 75 && anyOut(rng, v.board)) || anyAction(rng, v, rate);
+    run(state, `normal#${n}`, tally, rng, next, 700, {
+      onResult: (g) => {
+        ends[g.state.reason] += 1;
+        progress = bank(progress, g.state, `normal#${n}`);
+        g.act({ type: 'replay', stage: 1 }); // 通常は、やり直せない
+      },
+    });
   }
   t.diagnostic(`通常 6,000回：終わり方 ${JSON.stringify(ends)}、かけらの合計 ${progress.shards}、記録 ${JSON.stringify(plain(progress.records))}、数えたもの ${JSON.stringify(tally)}`);
-  assert.ok(ends.allClear > 1000 && ends.giveUp > 2000 && ends.noMoves > 300, JSON.stringify(ends));
-  assert.ok(tally.undone > 5000 && tally.rescue > 500 && tally.refill > 20 && tally.prize > 100 && tally.reload > 3000 && tally.solvable > 2000, JSON.stringify(tally));
+  assert.ok(ends.allClear > 1000 && ends.giveUp > 1500 && ends.noMoves > 500, JSON.stringify(ends));
+  assert.ok(tally.undone > 5000 && tally.rescue > 500 && tally.savedClear > 50 && tally.prize > 100 && tally.reload > 3000 && tally.solvable > 2000, JSON.stringify(tally));
+  for (const { key } of D.GRADES) assert.ok(tally[`grade:${key}`] > 100, `評価 ${key}：${JSON.stringify(tally)}`);
+  for (const item of ['hammer', 'bomb', 'rocket']) assert.ok(tally[`prize:${item}`] > 20, JSON.stringify(tally));
 });
 
 test('300盤の全部を、実装を使わない数え方で数え直す（解ける・下ごしらえの最少の数・par・盤の条件）', (t) => {

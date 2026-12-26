@@ -3,7 +3,7 @@
 // 期待値は企画書 docs/game-design.md の3〜7節から。呼び方は docs/api.md 3〜7節。確かめの本体は ./game.js。
 //
 // - 1つの操作で盤から変わるのは、引いた・タップしたブロック1個か、アイテムで壊したブロックだけ（D-020）
-// - れんぞく・持ち手数・つかった手数・かけら・アイテムの数・取り消しの戻り先は、数え直した数と、いつも同じ
+// - れんぞく・連発・面ごとの手数・評価・スコア・かけら・アイテムの数・取り消しの戻り先は、数え直した数と、いつも同じ
 // - ここは、ふだんの `node --test tests/` の少ない回数。1万回と全300盤の数え直しは long.js（node tools/gate.mjs --long）
 // - ドパモードはタップだけで必ず終わりに着く。通常は、どこで打ち切っても、残った盤が解ける（詰みがない）
 
@@ -15,7 +15,8 @@ const { solve } = require('./solver.js');
 const Dopa = loadEngine();
 const B = Dopa.board;
 const E = Dopa.engine;
-const { plain, checkShape, hit, checkOthers, game, anyAction, anyOut, checkDone } = require('./game.js')(Dopa);
+const { plain, checkShape, hit, checkOthers, game, anyAction, anyOut, anyReplay, checkDone, follower } = require('./game.js')(Dopa);
+const D = require('./design.js');
 
 test('ドパモード：タップだけで120回。アイテムも引くのも使わず、必ず5面の result に着き、れんぞくは途切れない', () => {
   const rng = Dopa.rng.create('flow-taps');
@@ -37,48 +38,59 @@ test('ドパモード：タップだけで120回。アイテムも引くのも�
   assert.ok(tally.tapBlocked > 200 && tally.out > 7000 && tally.clear === 600, JSON.stringify(tally));
 });
 
-test('両方のモード：引く・タップ・アイテム・もどす・おわるのでたらめな操作で合わせて400回。どれも数が合い、必ず result に着ける', () => {
+test('両方のモード：引く・タップ・アイテム・もどす・おわる・やり直しのでたらめな操作で合わせて520回。どれも数が合い、必ず result に着ける', (t) => {
   const rng = Dopa.rng.create('flow-random');
   const tally = {};
   const ends = { allClear: 0, giveUp: 0, noMoves: 0 };
 
-  // ドパモード 160回。おわるを使わなければ、必ず消し切る（120回）。40回は途中でおわる
+  // ドパモード 160回。おわるを使わなければ、必ず消し切る（120回）。40回は途中でおわる。
+  // 結果のあと、面を選んで0〜3回やり直す（6節。D-043）
   for (let n = 0; n < 160; n += 1) {
     const quits = n >= 120;
     const g = game(E.create({ seed: n, mode: 'dopa' }), `dopa#${n}`, tally);
-    for (let i = 0; g.view.phase !== 'result'; i += 1) {
-      assert.ok(i < 2000, `dopa#${n}：終わらない`);
-      g.act(anyAction(rng, g.view, [25, 55, 11, 0, quits ? 20 : 0]));
+    for (let round = 0; round <= n % 4; round += 1) {
+      for (let i = 0; g.view.phase !== 'result'; i += 1) {
+        assert.ok(i < 2000, `dopa#${n}：終わらない`);
+        g.act(anyAction(rng, g.view, [25, 55, 11, 0, quits ? 20 : 0]));
+      }
+      ends[g.state.reason] += 1;
+      if (!quits) checkDone(g, `dopa#${n}`, 5);
+      while (round < n % 4 && g.view.phase === 'result') g.act(anyReplay(rng, g.view));
     }
-    ends[g.state.reason] += 1;
-    if (!quits) checkDone(g, `dopa#${n}`, 5);
   }
 
-  // 通常 240回。持ち手数が少ないとき・アイテムがたくさんのとき・ふつうのときを混ぜる
-  for (let n = 0; n < 240; n += 1) {
-    const kind = n % 4;
+  // 通常 360回。持ち手数が少ないとき・アイテムがたくさんのとき・ふつうのとき・解き方をなぞるときを混ぜる
+  for (let n = 0; n < 360; n += 1) {
+    const kind = n % 6;
     const from = kind === 0 ? undefined
       : kind === 1 ? { movesLeft: 1 + rng.int(12), items: { hammer: 1, bomb: 1, rocket: 1 } }
       : kind === 2 ? { items: { hammer: 40, bomb: 40, rocket: 40 } } // 8面まで行き切る
-      : { stage: 1 + rng.int(8), movesLeft: 1 + rng.int(120), items: { hammer: 1 } }; // 出せるものを先に出す（手数ぎりぎりの面の終わりと、リールのアイテム）
-    const g = game(E.create({ seed: n, mode: 'normal', from }), `normal#${n}`, tally);
+      : kind === 3 ? { stage: 1 + rng.int(8), movesLeft: 1 + rng.int(40), items: { hammer: 1 } } // 出せるものを先に出す（手数ぎりぎりの面の終わり）
+      : kind === 4 ? undefined // 解き方をなぞる（さいこー！とアイテムが出る）
+      : { stage: 1 + rng.int(8), movesLeft: 10 + rng.int(20), items: { hammer: 1, bomb: 1 } }; // なぞって、手数がぎりぎり
+    // 解き方をなぞる回は、盤の組を2つに限る（6×8 などの盤を解くのに時間がかかるため。遊び方は回ごとに違う）
+    const g = game(E.create({ seed: kind >= 4 ? 1000 + (n % 2) : n, mode: 'normal', from }), `normal#${n}`, tally);
     const rate = kind === 2 ? [40, 0, 45, 6, 0] : [66, 2, 8, 16, kind === 0 ? 2 : 8];
-    for (let i = 0; i < 700 && g.view.phase !== 'result'; i += 1) {
+    const follow = kind >= 4 ? follower(rng, kind === 4 ? n % 12 === 4 ? 0 : 6 : 3, [60, 2, 20, 16, 0]) : null;
+    for (let i = 0; i < 900 && g.view.phase !== 'result'; i += 1) {
       const out = kind === 3 && g.view.phase === 'play' && rng.int(100) < 75 ? anyOut(rng, g.view.board) : null;
-      g.act(out || anyAction(rng, g.view, rate));
+      g.act(follow ? follow(g) : out || anyAction(rng, g.view, rate));
     }
     // まだ途中なら、おわる（面の終わりなら次へ進んでから）
     if (g.view.phase === 'clear') g.act({ type: 'next' });
     if (g.view.phase !== 'result') g.act({ type: 'giveUp' });
     assert.equal(g.view.phase, 'result', `normal#${n}`);
     ends[g.state.reason] += 1;
+    g.act({ type: 'replay', stage: 1 }); // 通常は、やり直せない
   }
+  t.diagnostic(`終わり方 ${JSON.stringify(ends)}、数えたもの ${JSON.stringify(tally)}`);
   assert.ok(ends.allClear > 160 && ends.giveUp > 40 && ends.noMoves > 24, JSON.stringify(ends));
   assert.ok(
     tally.blockMoved > 8000 && tally.tapBlocked > 400 && tally.itemUsed > 800 && tally.rejected > 400 && tally.big > 200
-      && tally.undone > 400 && tally.rescue > 40 && tally.refill > 2 && tally.refund > 40 && tally.prize > 2,
+      && tally.undone > 400 && tally.rescue > 40 && tally.savedClear > 0 && tally.prize > 5 && tally.replay > 200 && tally.replayRefused > 400,
     JSON.stringify(tally),
   );
+  for (const g of D.GRADES) assert.ok(tally[`grade:${g.key}`] > 20, `評価 ${g.label} が出ていない ${JSON.stringify(tally)}`);
 });
 
 test('通常の盤は、どこで打ち切っても解ける（詰みがない）。試作の3面で300回', () => {

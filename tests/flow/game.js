@@ -1,9 +1,22 @@
 'use strict';
 // 通しプレイの道具（持ち主：qa）。play.test.js（ふだんの回数）と long.js（1万回。node tools/gate.mjs --long）が同じ確かめを使う。
-// 期待値は企画書 docs/game-design.md の3〜7節から。呼び方は docs/api.md 3〜7節。
-// 盤の形・当たる範囲・数は、このファイルで数える（実装の数え方を写さない）。
+// 期待値は企画書 docs/game-design.md の3〜7節から（変わりうる数は ./design.js が企画書から読む）。呼び方は docs/api.md 3〜7節。
+// 盤の形・当たる範囲・手数・連発・評価・スコア・かけらは、このファイルで数える（実装の数え方を写さない）。
 
 const assert = require('node:assert/strict');
+const D = require('./design.js');
+const G = require('./grid.js');
+
+// 始めの盤の解き方（実装と関係のない数え方。./grid.js）。盤ごとに1回だけ解く
+const solved = new Map();
+function answerOf(data) {
+  if (!solved.has(data.id)) {
+    const found = G.solve(G.load(data));
+    assert.ok(found, `${data.id}：解けない`);
+    solved.set(data.id, found);
+  }
+  return solved.get(data.id);
+}
 
 // エンジンを渡して使う（テストファイルごとに読み込んだものを使う）
 module.exports = function harness(Dopa) {
@@ -69,25 +82,161 @@ function checkOthers(before, after, moved, gone, label) {
 const cellsGone = (board, ids) => Array.from(board.blocks).filter((k) => ids.includes(k.id)).reduce((n, k) => n + k.w * k.h, 0);
 const blocksKey = (board) => JSON.stringify(plain(board.blocks).sort((a, b) => a.id - b.id));
 
-// 1回の通し。state を持ち、操作のたびに、盤の変わり方と、ここで数え直した数を確かめる
+const sumOf = (list) => list.reduce((n, r) => n + r.score, 0);
+const total = (items) => Object.values(items).reduce((a, b) => a + b, 0);
+
+// 1回の通し。state を持ち、操作のたびに、盤の変わり方と、ここで数え直した数を確かめる。
+// 数え直す数は、企画書の文と表（./design.js）だけから作る。state は、面に出た盤の id（最短手数を引くため）だけを読む
 function game(state, name, tally) {
   let s = state;
   let v = E.view(s);
-  const dopa = v.mode === 'dopa';
+  const mode = v.mode;
+  const dopa = mode === 'dopa';
+  const dataNow = () => Dopa.boards[mode].find((d) => d.id === s.boards[v.stage - 1].id);
+  const startNow = () => (dopa ? null : D.startMovesOf(dataNow().par));
+  // 面の中だけの数
+  const fresh = () => ({ combo: { now: 0, best: 0, outs: 0 }, points: 0, usedItem: false, saved: false, stageShards: 0, done: null });
   // このファイルで数える数
   const me = {
-    streak: 0,
+    streak: 0, // 面をまたいで続く
     best: 0,
-    face: 0, // この面のれんぞくの最高
     left: v.moves.left,
     used: 0,
-    stageShards: 0,
     run: 0,
+    rated: [], // 消し切った面の { stage, grade, score }
+    cleared: false,
     items: Object.fromEntries(v.items.map((i) => [i.key, i.left])),
+    ...fresh(),
   };
   let back = null; // 取り消しで戻る先（直前の1手の前）
   let ops = 0;
+  const faces = new Map(); // 面 → 始めに出た盤（やり直しで、同じ盤が出ること）
+  const faceKey = (board) => JSON.stringify(plain({ w: board.w, h: board.h, exits: board.exits, blocks: board.blocks }));
+  faces.set(v.stage, faceKey(v.board));
   checkShape(v.board, name);
+  assert.equal(v.moves.start, startNow(), `${name}：面の始めの手数`);
+
+  // 画面が読む数が、数え直した数と同じ
+  function checkView(label, ended) {
+    const got = [v.streak.now, v.streak.best, v.combo.now, v.combo.best, v.combo.outs, v.moves.left, v.moves.used, v.moves.start];
+    const want = [me.streak, me.best, me.combo.now, me.combo.best, me.combo.outs, me.left, me.used, startNow()];
+    if (got.join() !== want.join()) assert.fail(`${label}：れんぞく・連発・手数 view ${got}、数えると ${want}`);
+    if (v.shards.run !== me.run) assert.fail(`${label}：かけらの合計 view ${v.shards.run}、数えると ${me.run}`);
+    if (v.shards.stage !== me.stageShards) assert.fail(`${label}：面のかけら view ${v.shards.stage}、数えると ${me.stageShards}`);
+    for (const item of v.items) {
+      if (item.left !== me.items[item.key]) assert.fail(`${label}：${item.key} view ${item.left}、数えると ${me.items[item.key]}`);
+    }
+    if (v.blocksLeft !== v.board.blocks.length) assert.fail(`${label}：残りの数`);
+    const phase = ended ? 'result' : !v.blocksLeft ? 'clear' : !dopa && me.left === 0 ? 'stuck' : 'play';
+    if (v.phase !== phase) assert.fail(`${label}：局面 ${v.phase}（こうなるはず ${phase}）`);
+    if (v.canUndo !== Boolean(back && (v.phase === 'play' || v.phase === 'stuck'))) assert.fail(`${label}：canUndo ${v.canUndo}`);
+    if (me.left !== null && me.left < 0) assert.fail(`${label}：持ち手数が負`);
+    for (const item of v.items) {
+      if (item.addMoves !== (v.phase === 'stuck' ? D.STUCK_MOVES : 0)) assert.fail(`${label}：addMoves ${item.addMoves}`);
+    }
+    // 回のスコア ＝ 消し切った面の合計。途中で終わった面は、連発の点だけを足す
+    const runScore = sumOf(me.rated) + (ended && !me.cleared ? me.points : 0);
+    const stageScore = me.done ? me.done.score : me.points;
+    if (v.score.stage !== stageScore || v.score.run !== runScore) {
+      assert.fail(`${label}：スコア view ${v.score.stage}/${v.score.run}、数えると ${stageScore}/${runScore}`);
+    }
+    if (v.phase === 'clear') assert.deepEqual(plain(v.clear), me.done, `${label}：面の終わりの中身`);
+    else if (v.clear !== null) assert.fail(`${label}：clear が残っている`);
+    if (!ended) {
+      if (v.result !== null) assert.fail(`${label}：result が入っている`);
+      return;
+    }
+    assert.deepEqual(
+      plain(v.result),
+      {
+        cleared: me.cleared,
+        reason: s.reason,
+        stage: v.stage,
+        stages: v.stages,
+        blocksLeft: v.blocksLeft,
+        bestStreak: me.best,
+        movesUsed: me.used,
+        shards: me.run,
+        score: runScore,
+        grades: me.rated.map((r) => r.grade),
+      },
+      `${label}：結果`,
+    );
+  }
+
+  // 面を消し切った：評価・スコア・かけら・もらうアイテムを、ここで数える
+  function clearFace(label, events) {
+    const par = dataNow().par;
+    const grade = D.gradeOf({ mode, combo: me.combo.best, outs: me.combo.outs, left: me.left, start: startNow(), par, usedItem: me.usedItem, saved: me.saved });
+    const moves = dopa ? 0 : me.left * D.PER_MOVE;
+    const score = me.points + moves;
+    const at = events.map((e) => e.type).indexOf('stageCleared');
+    if (at !== events.length - 2 || events[events.length - 1].type !== 'stageRated') assert.fail(`${label}：stageCleared のすぐあとに stageRated`);
+    const cleared = events[at];
+    assert.deepEqual([cleared.stage, cleared.bestStreak, cleared.shards], [v.stage, me.best, me.stageShards], `${label}：stageCleared`);
+    // アイテム：通常で「さいこー！」なら1つ。3つ持っていたら、もらえない
+    const given = v.clear.item;
+    const expected = !dopa && grade.key === D.ITEM_FOR && total(me.items) < D.MAX_ITEMS;
+    if (expected !== (given !== null)) assert.fail(`${label}：もらうアイテム ${given}（${grade.key}、持っている数 ${total(me.items)}）`);
+    if (given) {
+      if (!Object.hasOwn(me.items, given)) assert.fail(`${label}：知らないアイテム ${given}`);
+      me.items[given] += 1;
+      tally.prize = (tally.prize || 0) + 1;
+      tally[`prize:${given}`] = (tally[`prize:${given}`] || 0) + 1;
+    }
+    const counts = !dopa;
+    const spare = counts ? startNow() - par : 0;
+    me.done = {
+      stage: v.stage,
+      bestStreak: me.best,
+      grade: grade.key,
+      label: grade.label,
+      combo: me.combo.best,
+      outs: me.combo.outs,
+      comboShare: me.combo.outs ? me.combo.best / me.combo.outs : 0,
+      movesLeft: me.left,
+      movesStart: startNow(),
+      movesShare: counts ? (spare > 0 ? Math.min(1, me.left / spare) : 1) : null,
+      points: { combo: me.points, moves },
+      score,
+      item: given,
+      shards: me.stageShards,
+      multiplier: grade.multiplier,
+      gained: me.stageShards * grade.multiplier,
+    };
+    assert.deepEqual(plain(events[events.length - 1]), { type: 'stageRated', ...me.done }, `${label}：stageRated`);
+    me.run += me.done.gained;
+    me.rated.push({ stage: v.stage, grade: grade.key, score });
+    back = null;
+    tally.clear = (tally.clear || 0) + 1;
+    tally[`grade:${grade.key}`] = (tally[`grade:${grade.key}`] || 0) + 1;
+    if (me.saved) tally.savedClear = (tally.savedClear || 0) + 1;
+  }
+
+  // 「面を選んでやり直す」（6節）。ドパモードの結果の画面からだけ。着いた面だけ
+  function replay(action, label) {
+    const reached = Number.isInteger(action.stage) && action.stage >= 1 && action.stage <= v.stage;
+    const r = E.replay(s, action.stage);
+    const events = Array.from(r.events);
+    if (!(dopa && v.phase === 'result' && reached)) {
+      assert.deepEqual(plain(events), [{ type: 'rejected', reason: 'phase' }], `${label}：断るはずのやり直し`);
+      if (r.state !== s) assert.fail(`${label}：断ったのに state が変わった`);
+      tally.replayRefused = (tally.replayRefused || 0) + 1;
+      return ['rejected'];
+    }
+    s = r.state;
+    v = E.view(s);
+    assert.deepEqual(plain(events), [{ type: 'stageStarted', stage: action.stage, stages: v.stages, moves: null }], `${label}：やり直し`);
+    assert.equal(v.stage, action.stage, label);
+    assert.equal(faceKey(v.board), faces.get(action.stage), `${label}：やり直した面の盤が、さっきと違う`);
+    Object.assign(me, fresh(), { streak: 0, best: 0, used: 0, run: 0, cleared: false, rated: me.rated.filter((x) => x.stage < action.stage) });
+    back = null;
+    checkShape(v.board, label);
+    checkView(label, false);
+    tally.replay = (tally.replay || 0) + 1;
+    return ['stageStarted'];
+  }
+
   return {
     get view() {
       return v;
@@ -104,6 +253,7 @@ function game(state, name, tally) {
     act(action) {
       ops += 1;
       const label = `${name} ${ops}番め ${JSON.stringify(action)}`;
+      if (action.type === 'replay') return replay(action, label);
       const before = v;
       const r = E.apply(s, action);
       const events = Array.from(r.events);
@@ -136,16 +286,20 @@ function game(state, name, tally) {
         if (action.type === 'tap' && !outs.length) assert.fail(`${label}：タップして出なかったのに tapBlocked でない`);
         checkOthers(before.board, v.board, action.id, outs.map((e) => e.id), label);
         if (action.type === 'move') {
-          if (!dopa) back = { board: before.board, streak: me.streak, best: me.best, face: me.face, left: me.left, used: me.used, stageShards: me.stageShards, run: me.run };
+          if (!dopa) {
+            back = { board: before.board, streak: me.streak, best: me.best, combo: { ...me.combo }, points: me.points, left: me.left, used: me.used, stageShards: me.stageShards, run: me.run };
+          }
           me.used += 1;
         }
         if (outs.length) {
           me.streak += 1;
           me.best = Math.max(me.best, me.streak);
-          me.face = Math.max(me.face, me.streak);
+          me.combo = { now: me.combo.now + 1, best: Math.max(me.combo.best, me.combo.now + 1), outs: me.combo.outs + 1 };
+          me.points += D.PER_OUT * me.combo.now;
           me.stageShards += cellsGone(before.board, [action.id]);
-          if (outs[0].n !== me.streak) assert.fail(`${label}：n が ${outs[0].n}（数えると ${me.streak}）`);
-          if (outs[0].big !== (me.streak % 5 === 0)) assert.fail(`${label}：big が ${outs[0].big}（${me.streak}）`);
+          const got = [outs[0].n, outs[0].big, outs[0].combo, outs[0].points];
+          const want = [me.streak, me.streak % 5 === 0, me.combo.now, D.PER_OUT * me.combo.now];
+          if (got.join() !== want.join()) assert.fail(`${label}：blockOut ${got}、数えると ${want}`);
           if (broke) assert.fail(`${label}：出たのに streakBroken`);
           tally.out = (tally.out || 0) + 1;
           if (outs[0].big) tally.big = (tally.big || 0) + 1;
@@ -156,15 +310,11 @@ function game(state, name, tally) {
             if (!broke || broke.count !== me.streak) assert.fail(`${label}：streakBroken がない（${me.streak}）`);
           } else if (broke) assert.fail(`${label}：${me.streak} で streakBroken`);
           me.streak = 0;
+          me.combo = { ...me.combo, now: 0 };
         }
         if (!dopa) {
-          me.left -= 1;
+          me.left -= 1; // 手数は減るだけ。続けて出しても戻らない
           wantMoved.push(['move', -1, me.left]);
-          if (outs.length && me.streak % 5 === 0) {
-            me.left += 1;
-            wantMoved.push(['streak', 1, me.left]);
-            tally.refund = (tally.refund || 0) + 1;
-          }
         }
       } else if (action.type === 'item') {
         if (outs.length || broke) assert.fail(`${label}：アイテムで ${types}`);
@@ -173,12 +323,14 @@ function game(state, name, tally) {
         assert.deepEqual(broken.sort((a, b) => a - b), want.sort((a, b) => a - b), `${label}：壊れたブロック`);
         checkOthers(before.board, v.board, null, broken, label);
         me.stageShards += cellsGone(before.board, want);
+        me.usedItem = true;
         if (!dopa) {
           if (!(me.items[action.item] > 0)) assert.fail(`${label}：持っていないのに使えた`);
           me.items[action.item] -= 1;
           if (before.phase === 'stuck') {
-            me.left += 3;
-            wantMoved.push(['item', 3, me.left]);
+            me.left += D.STUCK_MOVES;
+            me.saved = true;
+            wantMoved.push(['item', D.STUCK_MOVES, me.left]);
             tally.rescue = (tally.rescue || 0) + 1;
           }
         }
@@ -187,15 +339,20 @@ function game(state, name, tally) {
         if (!back) assert.fail(`${label}：戻せる手がないのに戻った`);
         if (outs.length || broke || first !== 'undone') assert.fail(`${label}：${types}`);
         if (blocksKey(v.board) !== blocksKey(back.board)) assert.fail(`${label}：盤が1手前と違う`);
-        if (back.left !== me.left) wantMoved.push(['undo', back.left - me.left, back.left]);
-        Object.assign(me, { streak: back.streak, best: back.best, face: back.face, left: back.left, used: back.used, stageShards: back.stageShards, run: back.run });
+        wantMoved.push(['undo', back.left - me.left, back.left]);
+        const { board, ...rest } = back;
+        Object.assign(me, rest);
         back = null;
         tally.undone = (tally.undone || 0) + 1;
       } else if (action.type === 'giveUp') {
         me.run += me.stageShards; // 途中の面の分は等倍
         const end = events[0];
         if (types.join() !== 'runEnded') assert.fail(`${label}：${types}`);
-        assert.deepEqual([end.cleared, end.stage, end.shards, end.reason], [false, before.stage, me.run, before.phase === 'stuck' ? 'noMoves' : 'giveUp'], label);
+        assert.deepEqual(
+          [end.cleared, end.stage, end.shards, end.score, end.reason],
+          [false, before.stage, me.run, sumOf(me.rated) + me.points, before.phase === 'stuck' ? 'noMoves' : 'giveUp'],
+          label,
+        );
         back = null;
         ended = true;
       } else {
@@ -204,59 +361,28 @@ function game(state, name, tally) {
         back = null;
         if (before.stage === before.stages) {
           if (types.join() !== 'runEnded') assert.fail(`${label}：${types}`);
-          assert.deepEqual([events[0].cleared, events[0].stage, events[0].shards, events[0].reason], [true, before.stages, me.run, 'allClear'], label);
+          me.cleared = true;
+          assert.deepEqual(
+            [events[0].cleared, events[0].stage, events[0].shards, events[0].score, events[0].reason],
+            [true, before.stages, me.run, sumOf(me.rated), 'allClear'],
+            label,
+          );
           ended = true;
         } else {
           assert.equal(v.stage, before.stage + 1, label);
-          me.face = 0;
-          me.stageShards = 0;
-          if (!dopa && me.left < 3) {
-            wantMoved.push(['refill', 3 - me.left, 3]);
-            me.left = 3;
-            tally.refill = (tally.refill || 0) + 1;
-          }
+          Object.assign(me, fresh());
+          me.left = startNow(); // 面ごと。前の面の残りは持ち越さない
+          assert.deepEqual(plain(events), [{ type: 'stageStarted', stage: v.stage, stages: v.stages, moves: me.left }], `${label}：次の面`);
+          faces.set(v.stage, faceKey(v.board));
         }
       }
       assert.deepEqual(moved, wantMoved, `${label}：持ち手数の知らせ`);
-      // 面を消し切ったら、かけらに倍率が掛かり、リールのアイテムが増える
-      const cleared = types.includes('stageCleared');
-      if (cleared) {
+      if (types.includes('stageCleared')) {
         if (v.blocksLeft) assert.fail(`${label}：残っているのに stageCleared`);
-        const reel = events[events.length - 1];
-        if (reel.type !== 'reelSpun') assert.fail(`${label}：reelSpun がない`);
-        if (![1, 2, 3, 5, 10].includes(reel.multiplier)) assert.fail(`${label}：倍率 ${reel.multiplier}`);
-        assert.equal(reel.shards, me.stageShards * reel.multiplier, `${label}：かけら`);
-        me.run += reel.shards;
-        if (reel.item) {
-          if (dopa) assert.fail(`${label}：ドパモードでアイテムの目`);
-          me.items[reel.item] += 1;
-          if (Object.values(me.items).reduce((a, b) => a + b, 0) > 3) assert.fail(`${label}：アイテムが3つを超える`);
-          tally.prize = (tally.prize || 0) + 1;
-        }
-        back = null;
-        tally.clear = (tally.clear || 0) + 1;
+        clearFace(label, events);
       }
-      // 画面が読む数が、数え直した数と同じ
-      const got = [v.streak.now, v.streak.best, v.streak.stage, v.moves.left, v.moves.used];
-      const want = [me.streak, me.best, me.face, me.left, me.used];
-      if (got.join() !== want.join()) assert.fail(`${label}：れんぞく・手数 view ${got}、数えると ${want}`);
-      if (v.shards.run !== me.run) assert.fail(`${label}：かけらの合計 view ${v.shards.run}、数えると ${me.run}`);
-      if (!ended && v.shards.stage !== me.stageShards) assert.fail(`${label}：面のかけら view ${v.shards.stage}、数えると ${me.stageShards}`);
-      for (const item of v.items) if (item.left !== me.items[item.key]) assert.fail(`${label}：${item.key} view ${item.left}、数えると ${me.items[item.key]}`);
-      if (v.blocksLeft !== v.board.blocks.length) assert.fail(`${label}：残りの数`);
-      // 局面
-      const phase = ended ? 'result' : !v.blocksLeft ? 'clear' : !dopa && me.left === 0 ? 'stuck' : 'play';
-      if (v.phase !== phase) assert.fail(`${label}：局面 ${v.phase}（こうなるはず ${phase}）`);
       if (v.phase === 'stuck') tally.stuckNow = (tally.stuckNow || 0) + 1;
-      if (v.canUndo !== Boolean(back && (v.phase === 'play' || v.phase === 'stuck'))) assert.fail(`${label}：canUndo ${v.canUndo}`);
-      if (me.left !== null && me.left < 0) assert.fail(`${label}：持ち手数が負`);
-      if (ended) {
-        assert.deepEqual(
-          [v.result.shards, v.result.bestStreak, v.result.movesUsed, v.result.blocksLeft, v.result.stage, v.result.stages],
-          [me.run, me.best, me.used, v.blocksLeft, v.stage, v.stages],
-          `${label}：結果`,
-        );
-      }
+      checkView(label, ended);
       return types;
     },
   };
@@ -289,6 +415,7 @@ function anyAction(rng, v, rate) {
     { type: 'item', item: 'bomb', x: -3, y: -3 },
     { type: 'tap', id: String(block.id) },
     { type: 'giveup-unknown' },
+    { type: 'replay', stage: v.stage }, // 結果の画面でないので、断られる
   ]);
 }
 
@@ -301,13 +428,52 @@ function anyOut(rng, board) {
   return null;
 }
 
+// 「面を選んでやり直す」の、面の選び方。着いていない面・おかしな値も混ぜる
+function anyReplay(rng, v) {
+  if (rng.int(100) < 15) return { type: 'replay', stage: rng.pick([0, -1, v.stage + 1, v.stages + 1, 1.5, '1', null]) };
+  return { type: 'replay', stage: 1 + rng.int(v.stage) };
+}
+
+// いまの面に出た盤の、始めからの解き方 [{ id, x, y }]（左右の反転を合わせる）
+function scriptFor(state) {
+  const plan = state.boards[state.stage - 1];
+  const data = Dopa.boards[state.mode].find((d) => d.id === plan.id);
+  return answerOf(data).moves.map(([id, x, y]) => ({ id, x: plan.flip ? data.w - x - data.blocks[id][3] : x, y }));
+}
+
+// 解き方をなぞる遊び手。noise（%）の割合で、でたらめな操作をはさむ。面の終わりの評価が全部出るようにするため
+function follower(rng, noise, rate) {
+  let stage = 0;
+  let list = [];
+  let at = 0;
+  return (g) => {
+    const v = g.view;
+    if (v.phase === 'clear') return { type: 'next' };
+    if (v.stage !== stage || (v.moves.used === 0 && at > 0 && v.combo.outs === 0)) {
+      stage = v.stage;
+      list = scriptFor(g.state);
+      at = 0;
+    }
+    if (v.phase !== 'play' || rng.int(100) < noise) return anyAction(rng, v, rate);
+    for (; at < list.length; at += 1) {
+      const step = list[at];
+      const k = v.board.blocks.find((b) => b.id === step.id);
+      if (!k || (k.x === step.x && k.y === step.y && !B.exitFrom(v.board, step.id))) continue;
+      at += 1;
+      return { type: 'move', id: step.id, to: { x: step.x, y: step.y } };
+    }
+    return anyOut(rng, v.board) || anyAction(rng, v, rate);
+  };
+}
+
 function checkDone(g, name, stages) {
   const v = g.view;
   assert.deepEqual([v.phase, v.result.cleared, v.result.stage, v.result.blocksLeft], ['result', true, stages, 0], name);
   assert.equal(v.result.bestStreak, v.streak.best, name);
+  assert.equal(v.result.grades.length, stages, name);
   assert.deepEqual(Array.from(E.actions(g.state)), [], name);
 }
 
 
-return { plain, checkShape, hit, checkOthers, game, anyAction, anyOut, checkDone };
+return { plain, checkShape, hit, checkOthers, game, anyAction, anyOut, anyReplay, checkDone, answerOf, follower };
 };

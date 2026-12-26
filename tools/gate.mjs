@@ -3,7 +3,8 @@
 //
 //   node tools/gate.mjs                全部（ビルド → テスト → 静的チェック → 画面 → バランス）
 //   node tools/gate.mjs --quick        バランス（node tools/sim.mjs。数分かかる）を省く
-//   node tools/gate.mjs --long         長い通し（node --test tests/flow/long.js：1万回の通しと全300盤の数え直し。1分強）も回す
+//   node tools/gate.mjs --long         長い通し（node --test tests/flow/long.js tests/engine/long.js：1万回の通し、全300盤の数え直し、
+//                                      盤探し。2分弱）も回す
 //                                      区切り（マイルストーンの終わり）と、規則・盤を変えたときに付ける
 //   node tools/gate.mjs --only build,test,check,long,screen,sim   回すものを選ぶ
 //   node tools/gate.mjs --shot         画面のゲートを e2e ではなく tools/shot.mjs で回す（実装の担当が自分で確かめるとき。
@@ -115,9 +116,17 @@ const gates = {
     };
   },
   long() {
-    const r = node('--test', 'tests/flow/long.js');
+    const files = ['tests/flow/long.js', 'tests/engine/long.js']; // ふだんの node --test に入らない長いテスト
+    const r = node('--test', ...files);
     const n = (k) => pick(r.out, new RegExp(`^# ${k} (\\d+)`, 'm'));
-    return { name: '1万回の通し', cmd: 'node --test tests/flow/long.js', ...r, detail: `${n('pass') ?? '?'}件合格 / ${n('fail') ?? '?'}件不合格` };
+    const skipped = Number(n('skipped') ?? 0) + Number(n('todo') ?? 0);
+    return {
+      name: '1万回の通し',
+      cmd: `node --test ${files.join(' ')}`,
+      ...r,
+      detail: `${n('pass') ?? '?'}件合格 / ${n('fail') ?? '?'}件不合格`,
+      notes: skipped ? [`長いテストの ${skipped}件が skip か todo（確かめていない。合格ではない）`] : [],
+    };
   },
   check() {
     const r = node('tools/check.mjs');
@@ -157,7 +166,7 @@ const left = ALL.filter((k) => !wanted.includes(k));
 if (only) {
   if (left.length) notRun.push(`${left.join('・')}：--only で選ばなかった`);
 } else {
-  if (left.includes('long')) notRun.push('long（1万回の通しと全300盤の数え直し）：--long を付けていない');
+  if (left.includes('long')) notRun.push('long（1万回の通し、全300盤の数え直し、盤探し）：--long を付けていない');
   if (left.includes('sim')) notRun.push('sim：--quick で省いた');
 }
 for (const key of ALL) {
