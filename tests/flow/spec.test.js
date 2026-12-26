@@ -952,13 +952,48 @@ test('6節「クリア不能」：「ここまで！」からの おわる は�
   assert.deepEqual([end.type, end.reason, end.cleared, end.shards, end.score], ['runEnded', 'hopeless', false, 2, 3 * D.PER_OUT]);
 });
 
-test('6節「クリア不能」：アイテムを使って届かなくなったら、もどせない（アイテムは取り消せない）', () => {
-  const g = handRun('normal', [NINE], { from: { movesLeft: 5, items: { hammer: 1 } } });
-  assert.equal(g.view.phase, 'play');
-  const events = g.act(ITEM('hammer', 1, 3));
-  assert.deepEqual([g.view.phase, g.view.canUndo, types(events).includes('hopeless')], ['over', false, true]);
-  assert.equal(why(g.act({ type: 'undo' })), 'noUndo');
-  assert.deepEqual(plain(g.D.engine.actions(g.state)).map((a) => a.type), ['giveUp']);
+test('6節「クリア不能」：アイテムを使って届かなくなったら、使う前にもどせて、アイテムも返る（D-053。何度でも）', () => {
+  // 手数5で9個。3つのアイテムのどれを使っても、もう届かない
+  for (const [name, use] of [['hammer', ITEM('hammer', 1, 3)], ['bomb', ITEM('bomb', 0, 5)], ['rocket', ITEM('rocket', 0, 4, 'row')]]) {
+    const g = handRun('normal', [NINE], { from: { movesLeft: 5, items: { [name]: 1 } } });
+    const before = plain(g.state);
+    for (let again = 0; again < 3; again += 1) {
+      const events = g.act(use);
+      assert.deepEqual([g.view.phase, g.view.canUndo, types(events).includes('hopeless')], ['over', true, true], name);
+      assert.deepEqual(plain(g.D.engine.actions(g.state)).map((a) => a.type).sort(), ['giveUp', 'undo'], name);
+      assert.deepEqual(movesOf(g.act({ type: 'undo' })), [['undo', 0, 5]], `${name}：手数は増えも減りもしない`);
+      assert.deepEqual(plain(g.state), before, `${name} ${again}回め：使う前と同じ`);
+      assert.equal(why(g.act({ type: 'undo' })), 'noUndo', `${name}：その前の手はないので、もどせない`);
+    }
+  }
+});
+
+test('6節「クリア不能」：0手で止まったところでアイテムを使って届かなくなったら、0手の止まった所へもどる。得をせず、その前の1手ももどせる（D-053）', () => {
+  // 赤の列7個＋緑2個。下の段の緑だけをバクダンで壊すと、ハンマー（＋3手）が残っていても足りない（8個に、3手＋1個＋3手）
+  const PAIR = { exits: TWO_EXITS, blocks: [...column(7), ['green', 0, 3, 1, 1], ['green', 3, 3, 1, 1]] };
+  const g = handRun('normal', [PAIR], { from: { movesLeft: 1, items: { bomb: 1, hammer: 1 } } });
+  g.act(MOVE(7, 0, 4));
+  assert.equal(g.view.phase, 'stuck');
+  const stuck = plain(g.state);
+  for (let again = 0; again < 3; again += 1) {
+    const events = g.act(ITEM('bomb', 0, 5));
+    assert.deepEqual([g.view.phase, g.view.moves.left, g.view.canUndo, types(events).includes('hopeless')], ['over', D.STUCK_MOVES, true, true]);
+    const back = g.act({ type: 'undo' });
+    assert.deepEqual(types(back), ['undone', 'movesChanged'], 'stuck の知らせ（イベント）は出し直さない');
+    assert.deepEqual(movesOf(back), [['undo', -D.STUCK_MOVES, 0]]);
+    assert.deepEqual(plain(g.state), stuck, 'アイテム・手数・かけら・乱数・印・控えのどれも、使う前と同じ');
+  }
+  // 続けて、その前の1手ももどせる
+  g.act({ type: 'undo' });
+  assert.deepEqual([g.view.phase, g.view.moves.left, g.view.canUndo], ['play', 1, false]);
+});
+
+test('6節「クリア不能」：over にならなかったアイテムは、その前の1手ごと取り消せない', () => {
+  const g = handRun('normal', [NINE], { from: { movesLeft: 16, items: { hammer: 1 } } });
+  g.act(WASTE(0));
+  assert.equal(g.view.canUndo, true);
+  g.act(ITEM('hammer', 1, 3));
+  assert.deepEqual([g.view.phase, g.view.canUndo, why(g.act({ type: 'undo' }))], ['play', false, 'noUndo']);
 });
 
 test('6節「クリア不能」：アイテムを使えば届くなら終わらせない。使っても届かなければ、アイテムを持っていても終わりにする', () => {

@@ -52,7 +52,25 @@ function samples() {
       }
     }
   }
-  return out;
+  return out.concat(itemOvers());
+}
+
+// アイテムで「ここまで！」になった回（取り消しの控えに、使う前の局面・アイテム・印・前の控えが入る形。D-053）。
+// play から使った形（前の控えあり）と、0手の stuck から使った形
+function itemOvers() {
+  const rng = Dopa.rng.create('save-item-over');
+  const found = { play: [], stuck: [] };
+  for (let seed = 0; seed < 4000 && (found.play.length < 4 || found.stuck.length < 4); seed += 1) {
+    let state = E.create({ seed, mode: 'normal', from: { movesLeft: 2 + (seed % 14), items: { hammer: 1, bomb: seed % 2 } } });
+    for (let i = 0; i < 80 && state.phase !== 'over' && state.phase !== 'result' && state.phase !== 'clear'; i += 1) {
+      const before = state;
+      state = E.apply(state, anyAction(rng, state)).state;
+      if (state.phase !== 'over' || !state.history[0] || !state.history[0].items) continue;
+      if (found[before.phase].length < 4 && (before.phase === 'stuck' || before.history.length)) found[before.phase].push(plain(state));
+    }
+  }
+  assert.deepEqual([found.play.length, found.stuck.length], [4, 4], 'アイテムの over が集まらない');
+  return [...found.play, ...found.stuck];
 }
 
 // 値の木の、どこか1か所を壊す
@@ -158,6 +176,19 @@ test('7節「かけら」：何度も閉じて読み直しながら模型を全�
     }
     assert.ok(Array.from(P.view(data.progress).models).every((m) => m.done), `${mode}: 6つ`);
     assert.ok(reloads > runsDone, '読み直していない');
+  }
+});
+
+test('D-053 と保存：アイテムで「ここまで！」になった回を、閉じて何度開き直しても、もどすと使う前と同じ', () => {
+  const open = (run) => S.parse(S.serialize({ ...S.empty(), run })).data.run;
+  for (const run of itemOvers()) {
+    const want = plain(E.apply(run, { type: 'undo' }).state);
+    const read = open(open(open(run)));
+    assert.deepEqual(plain(read), plain(run));
+    const back = E.apply(read, { type: 'undo' }).state;
+    assert.deepEqual(plain(back), want);
+    assert.deepEqual(plain(open(back)), want, 'もどしたあとの回も保存できる');
+    assert.deepEqual(Object.keys(want.items).reduce((n, k) => n + want.items[k] - run.items[k], 0), 1, '使ったアイテムが1つ返る');
   }
 });
 

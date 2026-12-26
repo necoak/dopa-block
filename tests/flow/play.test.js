@@ -85,7 +85,7 @@ test('両方のモード：引く・タップ・アイテム・もどす・お�
   }
   t.diagnostic(`終わり方 ${JSON.stringify(ends)}、数えたもの ${JSON.stringify(tally)}`);
   assert.ok(ends.allClear > 160 && ends.giveUp > 40 && ends.noMoves > 24 && ends.hopeless > 60, JSON.stringify(ends));
-  assert.ok(tally.over > 40 && tally.overUndone > 5 && tally.low1 > 20 && tally.low2 > 20, JSON.stringify(tally));
+  assert.ok(tally.over > 40 && tally.overUndone > 5 && tally.itemUndone > 5 && tally.itemUndoneToStuck > 0 && tally.low1 > 20 && tally.low2 > 20, JSON.stringify(tally));
   assert.ok(
     tally.blockMoved > 8000 && tally.tapBlocked > 400 && tally.itemUsed > 800 && tally.rejected > 400 && tally.big > 200
       && tally.undone > 400 && tally.rescue > 40 && tally.savedClear > 0 && tally.prize > 5 && tally.replay > 200 && tally.replayRefused > 400,

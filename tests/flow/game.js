@@ -118,7 +118,7 @@ function game(state, name, tally) {
     items: Object.fromEntries(v.items.map((i) => [i.key, i.left])),
     ...fresh(),
   };
-  let back = null; // 取り消しで戻る先（直前の1手の前）
+  let back = null; // 取り消しで戻る先（直前の1手の前か、「ここまで！」になったアイテムの前。D-053）
   let ops = 0;
   const faces = new Map(); // 面 → 始めに出た盤（やり直しで、同じ盤が出ること）
   const faceKey = (board) => JSON.stringify(plain({ w: board.w, h: board.h, exits: board.exits, blocks: board.blocks }));
@@ -320,6 +320,7 @@ function game(state, name, tally) {
       const label = `${name} ${ops}番め ${JSON.stringify(action)}`;
       if (action.type === 'replay') return replay(action, label);
       const before = v;
+      const prior = s;
       const r = E.apply(s, action);
       const events = Array.from(r.events);
       const types = events.map((e) => e.type);
@@ -382,6 +383,8 @@ function game(state, name, tally) {
           wantMoved.push(['move', -1, me.left]);
         }
       } else if (action.type === 'item') {
+        // D-053：このアイテムで「ここまで！」になったら、使う前のすべて（盤・手数・アイテム・印・局面・その前の1手の控え）に戻れる
+        const was = { board: before.board, streak: me.streak, best: me.best, combo: { ...me.combo }, points: me.points, left: me.left, used: me.used, stageShards: me.stageShards, run: me.run, items: { ...me.items }, usedItem: me.usedItem, saved: me.saved, itemState: plain(prior), prior: back };
         if (outs.length || broke) assert.fail(`${label}：アイテムで ${types}`);
         const want = hit(before.board, action.item, action.x, action.y, action.dir);
         if (!want.length) assert.fail(`${label}：壊れるものがないのに使えた`);
@@ -399,16 +402,24 @@ function game(state, name, tally) {
             tally.rescue = (tally.rescue || 0) + 1;
           }
         }
-        back = null;
+        back = !dopa && v.phase === 'over' ? was : null;
       } else if (action.type === 'undo') {
         if (!back) assert.fail(`${label}：戻せる手がないのに戻った`);
         if (outs.length || broke || first !== 'undone') assert.fail(`${label}：${types}`);
         if (blocksKey(v.board) !== blocksKey(back.board)) assert.fail(`${label}：盤が1手前と違う`);
         wantMoved.push(['undo', back.left - me.left, back.left]);
-        const { board, ...rest } = back;
+        const { board, itemState, prior: older, ...rest } = back;
+        if (itemState) {
+          // アイテムを戻した：state が使う前と1つ残らず同じ（手数・かけら・乱数・アイテム・印・控えのどれも得をしない）
+          assert.deepEqual(plain(s), itemState, `${label}：アイテムを戻した state が、使う前と違う`);
+          assert.deepEqual(plain(events), [{ type: 'undone' }, { type: 'movesChanged', left: back.left, delta: back.left - me.left, reason: 'undo' }], `${label}：知らせ`);
+          assert.equal(back.left - me.left, back.left === 0 ? -D.STUCK_MOVES : 0, `${label}：戻る手数`);
+          tally.itemUndone = (tally.itemUndone || 0) + 1;
+          if (back.left === 0) tally.itemUndoneToStuck = (tally.itemUndoneToStuck || 0) + 1;
+        } else assert.deepEqual(moved[0][1], 1, `${label}：move を戻すと1手返る`);
         Object.assign(me, rest, { over: false });
         if (before.phase === 'over') tally.overUndone = (tally.overUndone || 0) + 1;
-        back = null;
+        back = older || null;
         tally.undone = (tally.undone || 0) + 1;
       } else if (action.type === 'giveUp') {
         me.run += me.stageShards; // 途中の面の分は等倍

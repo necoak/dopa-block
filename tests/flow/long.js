@@ -51,6 +51,8 @@ function run(state, name, tally, rng, next, cap, { rounds = 0, onResult = () => 
   const g = game(state, name, tally);
   let puts = []; // いまの面の置き直し（元のマス）
   let lastPut = false;
+  let beforeItem = false; // アイテムを使う前の lastPut（「ここまで！」からもどすと、その前の1手がまた戻せる。D-053）
+  let itemLast = false;
   let ops = 0;
   for (let round = 0; ; round += 1) {
     const limit = ops + cap;
@@ -64,10 +66,17 @@ function run(state, name, tally, rng, next, cap, { rounds = 0, onResult = () => 
         lastPut = !types.includes('blockOut');
         if (lastPut) puts.push({ id: block.id, x: block.x, y: block.y });
       } else if (types[0] === 'undone') {
-        if (lastPut) puts.pop();
+        if (itemLast) lastPut = beforeItem; // アイテムを戻しただけ。ブロックの置き直しは戻っていない
+        else {
+          if (lastPut) puts.pop();
+          lastPut = false;
+        }
+      } else if (types[0] === 'itemUsed') {
+        beforeItem = lastPut;
         lastPut = false;
-      } else if (types[0] === 'itemUsed') lastPut = false;
-      else if (types[0] === 'stageStarted') puts = [];
+      } else if (types[0] === 'stageStarted') puts = [];
+      if (types[0] === 'blockMoved' || types[0] === 'undone' || types[0] === 'stageStarted') itemLast = false;
+      else if (types[0] === 'itemUsed') itemLast = true;
       const halted = g.view.phase === 'stuck' || g.view.phase === 'over'; // 「もう消し切れない」盤も、手数を別にすれば解ける
       if ((halted && !wasStuck) || rng.int(100) === 0) {
         if (g.view.phase === 'play' || halted) {
@@ -170,6 +179,7 @@ test('通常6,000回：引く・タップ・3つのアイテム・もどす・�
   // 「もう消し切れない」ところで おわる と、終わり方は 'hopeless' になる（前は 'giveUp' に数えていた。D-047）。だから「自分で終わる」は2つの合計
   assert.ok(ends.allClear > 1000 && ends.giveUp + ends.hopeless > 1500 && ends.giveUp > 500 && ends.noMoves > 500 && ends.hopeless > 300, JSON.stringify(ends));
   assert.ok(tally.over > 1000 && tally.overChecked > tally.over * 0.9 && tally.overUndone > 200 && tally.low1 > 500 && tally.low2 > 500, JSON.stringify(tally));
+  assert.ok(tally.itemUndone > 100 && tally.itemUndoneToStuck > 10, JSON.stringify(tally)); // アイテムの「ここまで！」からもどす（D-053）
   assert.ok(tally.undone > 5000 && tally.rescue > 500 && tally.savedClear > 50 && tally.prize > 100 && tally.reload > 3000 && tally.solvable > 2000, JSON.stringify(tally));
   for (const { key } of D.GRADES) assert.ok(tally[`grade:${key}`] > 100, `評価 ${key}：${JSON.stringify(tally)}`);
   for (const item of ['hammer', 'bomb', 'rocket']) assert.ok(tally[`prize:${item}`] > 20, JSON.stringify(tally));
