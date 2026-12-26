@@ -9,7 +9,7 @@
 // かけら、面を選んでやり直す）。7節の後ろ半分（模型・記録・保存の形）はこのファイルの最後。
 // localStorage の読み書きは M3 で画面とつなぐので、ここでは見ない。
 
-const test = require('node:test');
+const test = require('./thread.js')(__filename); // 別のスレッドで走る（./thread.js）
 const assert = require('node:assert/strict');
 const { loadEngine } = require('../helpers/engine.js');
 const { keyOf, solve } = require('./solver.js');

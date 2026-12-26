@@ -7,7 +7,7 @@
 // - ここは、ふだんの `node --test tests/` の少ない回数。1万回と全300盤の数え直しは long.js（node tools/gate.mjs --long）
 // - ドパモードはタップだけで必ず終わりに着く。通常は、どこで打ち切っても、残った盤が解ける（詰みがない）
 
-const test = require('node:test');
+const test = require('./thread.js')(__filename); // 別のスレッドで走る（./thread.js）
 const assert = require('node:assert/strict');
 const { loadEngine } = require('../helpers/engine.js');
 const { solve } = require('./solver.js');

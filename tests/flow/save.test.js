@@ -6,7 +6,7 @@
 // - 途中で閉じて読み直しながら遊んでも、かけらの合計は、結果に着いた回の runEnded の合計と同じ
 // 画面がいつ足して、いつ消すか（2度足さない）は、ブラウザの自己テスト（src/ui/selftest-save.js）が見る。
 
-const test = require('node:test');
+const test = require('./thread.js')(__filename); // 別のスレッドで走る（./thread.js）
 const assert = require('node:assert/strict');
 const { loadEngine } = require('../helpers/engine.js');
 
@@ -176,6 +176,68 @@ test('7節「かけら」：何度も閉じて読み直しながら模型を全�
     }
     assert.ok(Array.from(P.view(data.progress).models).every((m) => m.done), `${mode}: 6つ`);
     assert.ok(reloads > runsDone, '読み直していない');
+  }
+});
+
+// T-305 の条件3：画面の約束（docs/api.md 3.2・8節）どおりに、エンジンと Dopa.progress だけで積み上げる。
+// 始めのアイテムは startItems() の count 個ちょうどを渡す／結果に着いた回は1回だけ足して消す／
+// 続きがあるのに新しく始めるときは、残った回を閉じて（面の終わりなら next、そのあと giveUp）足してから始める
+test('7節「かけら」：続きを閉じて始めながら6つ完成しても、合計は runEnded の合計と同じ（両方のモード）', () => {
+  const all = Dopa.config.models.reduce((sum, m) => sum + m.need, 0);
+  for (const mode of ['normal', 'dopa']) {
+    const rng = Dopa.rng.create(`save-abandon-${mode}`);
+    let data = S.empty();
+    let owed = 0;
+    let ended = 0;
+    const closed = { clear: 0, other: 0 };
+    let counts = 0;
+    let extra = 0;
+    const finish = (events) => {
+      for (const e of events) {
+        if (e.type !== 'runEnded') continue;
+        owed += e.shards;
+        ended += 1;
+        data.progress = P.addRun(data.progress, data.run).progress;
+        data.run = null;
+      }
+    };
+    const act = (action) => {
+      const r = E.apply(data.run, action);
+      data.run = r.state;
+      finish(r.events);
+    };
+    for (let n = 0; extra < 5; n += 1) {
+      assert.ok(n < 2000, `${mode}: 模型がそろわない`);
+      if (data.run) {
+        // 画面の「新しく始める」：残った回を閉じる
+        closed[data.run.phase === 'clear' ? 'clear' : 'other'] += 1;
+        if (data.run.phase === 'clear') act({ type: 'next' });
+        if (data.run) act({ type: 'giveUp' });
+        assert.equal(data.run, null, `${mode}#${n}: 閉じた回が残った`);
+      }
+      const can = P.startItems(data.progress);
+      const startItems = Array.from({ length: can.count }, () => rng.pick(Array.from(can.choices)));
+      counts = Math.max(counts, can.count);
+      data.run = E.create({ seed: n, mode, startItems, progress: data.progress });
+      if (mode === 'normal') {
+        for (const item of E.view(data.run).items) {
+          assert.equal(item.left, startItems.filter((k) => k === item.key).length, `${mode}#${n}: 選んだとおりに持っていない`);
+        }
+      }
+      const stopAt = rng.int(3) ? 400 : rng.int(30); // 3回に1回は、途中で放り出す
+      for (let i = 0; data.run && i < stopAt; i += 1) {
+        if (rng.int(20) === 0) data = S.parse(S.serialize(data)).data;
+        const phase = data.run.phase;
+        const action = phase === 'clear' || rng.int(60) ? anyAction(rng, data.run) : { type: 'giveUp' };
+        act(action);
+      }
+      data = S.parse(S.serialize(data)).data;
+      assert.equal(data.progress.shards, owed, `${mode}#${n}: かけらの合計`);
+      if (data.progress.shards >= all) extra += 1;
+    }
+    assert.ok(closed.clear > 0 && closed.other > 3 && ended > 10, `${mode}: 閉じ方が足りない ${JSON.stringify(closed)}`);
+    assert.ok(Array.from(P.view(data.progress).models).every((m) => m.done), `${mode}: 6つ`);
+    assert.equal(counts, 2, `${mode}: 2つの枠まで届かない`);
   }
 });
 
