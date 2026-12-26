@@ -56,7 +56,7 @@ function samples() {
 }
 
 // 値の木の、どこか1か所を壊す
-const BAD = [null, -1, 0, 1, 2, 7, 99, 1.5, 1e300, '', 'x', 'clear', 'stuck', 'play', 'result', 'dopa', 'normal', 'red', 'best', true, false, [], {}, [null], [{}]];
+const BAD = [null, -1, 0, 1, 2, 7, 99, 1.5, 1e300, '', 'x', 'clear', 'stuck', 'over', 'play', 'result', 'dopa', 'normal', 'red', 'best', true, false, [], {}, [null], [{}]];
 function mutate(rng, value) {
   const spots = [];
   (function walk(node) {
@@ -80,7 +80,7 @@ test('7節「保存」：どう壊れた文字列でも parse は例外を投げ
   const rng = Dopa.rng.create('save-fuzz');
   const runs = samples();
   assert.ok(runs.length >= 15, `途中の回の見本が少ない: ${runs.length}`);
-  assert.deepEqual([...new Set(runs.map((r) => r.phase))].sort(), ['clear', 'play', 'stuck'], '3つの局面がそろっていない');
+  assert.deepEqual([...new Set(runs.map((r) => r.phase))].sort(), ['clear', 'over', 'play', 'stuck'], '4つの局面がそろっていない');
   for (const run of runs) assert.ok(S.parse(S.serialize({ ...S.empty(), run })).data.run, `壊していない回が捨てられた（${run.mode}・${run.phase}）`);
   let kept = 0;
   let dropped = 0;
@@ -159,4 +159,25 @@ test('7節「かけら」：何度も閉じて読み直しながら模型を全�
     assert.ok(Array.from(P.view(data.progress).models).every((m) => m.done), `${mode}: 6つ`);
     assert.ok(reloads > runsDone, '読み直していない');
   }
+});
+
+test('6節「クリア不能」と保存：「ここまで！」の回は、同じ局面・同じ操作で続きから開く。ドパモードと消し切った盤の over は捨てる', () => {
+  // でたらめの置き直しで over になった、本物の回を集める（もどせる形と、もどせない形）
+  const rng = Dopa.rng.create('save-over');
+  const found = [];
+  for (let seed = 0; found.length < 12 && seed < 300; seed += 1) {
+    let state = E.create({ seed, mode: 'normal', from: { movesLeft: 8 + (seed % 12), items: seed % 2 ? { hammer: 1 } : {} } });
+    for (let i = 0; i < 80 && state.phase !== 'over' && state.phase !== 'result'; i += 1) state = E.apply(state, anyAction(rng, state)).state;
+    if (state.phase === 'over') found.push(plain(state));
+  }
+  assert.ok(found.length === 12, `over の回が ${found.length}`);
+  const open = (run) => S.parse(S.serialize({ ...S.empty(), run })).data.run;
+  for (const run of found) {
+    const read = open(run);
+    assert.ok(read, 'over の回が捨てられた');
+    assert.deepEqual(plain(E.view(read)), plain(E.view(run)));
+    assert.deepEqual(plain(E.actions(read)), plain(E.actions(run)));
+  }
+  assert.equal(open({ ...E.create({ seed: 1, mode: 'dopa' }), phase: 'over' }), null, 'ドパモードに over はない');
+  assert.equal(open({ ...found[0], board: { ...found[0].board, blocks: [] } }), null, '消し切った盤の over');
 });

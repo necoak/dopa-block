@@ -6,6 +6,7 @@
 const assert = require('node:assert/strict');
 const D = require('./design.js');
 const G = require('./grid.js');
+const { solve } = require('./solver.js');
 
 // 始めの盤の解き方（実装と関係のない数え方。./grid.js）。盤ごとに1回だけ解く
 const solved = new Map();
@@ -19,11 +20,20 @@ function answerOf(data) {
 }
 
 // エンジンを渡して使う（テストファイルごとに読み込んだものを使う）
-module.exports = function harness(Dopa) {
+// lineEvery・needEvery：時間のかかる答え合わせ（「ここまで！」は本当か・need は多すぎないか）を、何回に1回するか。
+// ふだんの play.test.js は間引き、long.js は「ここまで！」を毎回確かめる
+module.exports = function harness(Dopa, { lineEvery = 1, needEvery = 4 } = {}) {
 const B = Dopa.board;
 const E = Dopa.engine;
 
+const T = require('./truth.js')(Dopa);
 const plain = (v) => structuredClone(v);
+const heldOf = (items) => Object.keys(items).filter((k) => items[k] > 0);
+// 1回で壊せる数の、決して超えない上限（ハンマー1個、バクダン 3×3、ロケット1列）
+const cover = { hammer: () => 1, bomb: () => 9, rocket: (b) => Math.max(b.w, b.h) };
+// どう指しても足りないと、数だけで言えるか：残りのブロック ＞ 手数 ＋ アイテムごとの（増える3手 ＋ 壊せる数）
+const surelyLost = (board, left, items) =>
+  board.blocks.length > heldOf(items).reduce((sum, k) => sum + items[k] * (D.STUCK_MOVES + cover[k](board)), left);
 const covers = (k, x, y) => x >= k.x && x < k.x + k.w && y >= k.y && y < k.y + k.h;
 const same = (a, b) => a.id === b.id && a.color === b.color && a.x === b.x && a.y === b.y && a.w === b.w && a.h === b.h;
 
@@ -95,7 +105,7 @@ function game(state, name, tally) {
   const dataNow = () => Dopa.boards[mode].find((d) => d.id === s.boards[v.stage - 1].id);
   const startNow = () => (dopa ? null : D.startMovesOf(dataNow().par));
   // 面の中だけの数
-  const fresh = () => ({ combo: { now: 0, best: 0, outs: 0 }, points: 0, usedItem: false, saved: false, stageShards: 0, done: null });
+  const fresh = () => ({ combo: { now: 0, best: 0, outs: 0 }, points: 0, usedItem: false, saved: false, stageShards: 0, done: null, over: false });
   // このファイルで数える数
   const me = {
     streak: 0, // 面をまたいで続く
@@ -127,9 +137,16 @@ function game(state, name, tally) {
       if (item.left !== me.items[item.key]) assert.fail(`${label}：${item.key} view ${item.left}、数えると ${me.items[item.key]}`);
     }
     if (v.blocksLeft !== v.board.blocks.length) assert.fail(`${label}：残りの数`);
-    const phase = ended ? 'result' : !v.blocksLeft ? 'clear' : !dopa && me.left === 0 ? 'stuck' : 'play';
+    // 「もう消し切れない」（over）になったかは、なった操作のときに、答えを確かめてある（me.over）
+    const phase = ended ? 'result' : !v.blocksLeft ? 'clear' : me.over ? 'over' : !dopa && me.left === 0 ? 'stuck' : 'play';
     if (v.phase !== phase) assert.fail(`${label}：局面 ${v.phase}（こうなるはず ${phase}）`);
-    if (v.canUndo !== Boolean(back && (v.phase === 'play' || v.phase === 'stuck'))) assert.fail(`${label}：canUndo ${v.canUndo}`);
+    if (v.canUndo !== Boolean(back && ['play', 'stuck', 'over'].includes(v.phase))) assert.fail(`${label}：canUndo ${v.canUndo}`);
+    // 6節「手数の警告」：余裕 ＝ 残りの手数 − 残りのブロック。色は2段。消し切ったあとと、回が終わったあとは出さない
+    const spare = dopa ? null : me.left - v.blocksLeft;
+    const level = dopa || v.phase === 'clear' || v.phase === 'result' ? 0 : D.WARN.filter((most) => spare <= most).length;
+    if (v.moves.spare !== spare || v.moves.level !== level) assert.fail(`${label}：余裕・段 view ${v.moves.spare}/${v.moves.level}、数えると ${spare}/${level}`);
+    if ((v.phase === 'over') !== (v.moves.need !== null)) assert.fail(`${label}：need ${v.moves.need}（${v.phase}）`);
+    for (const item of v.items) if (item.helps && v.phase !== 'stuck') assert.fail(`${label}：止まっていないのに helps`);
     if (me.left !== null && me.left < 0) assert.fail(`${label}：持ち手数が負`);
     for (const item of v.items) {
       if (item.addMoves !== (v.phase === 'stuck' ? D.STUCK_MOVES : 0)) assert.fail(`${label}：addMoves ${item.addMoves}`);
@@ -162,6 +179,54 @@ function game(state, name, tally) {
       },
       `${label}：結果`,
     );
+  }
+
+  // 通常の move・item のあと：「もう消し切れない」と言ったら、本当にそうか。数だけで言える不能は、必ずそう言うか。
+  // 止まったときに勧めないアイテムは、先に使っても届かないか。答えは ./truth.js（Dopa.judge を使わない）
+  function checkJudge(label, events) {
+    const lost = events.find((e) => e.type === 'hopeless');
+    const stuck = events.find((e) => e.type === 'stuck');
+    me.over = v.phase === 'over';
+    if (dopa || !v.blocksLeft) {
+      if (lost || stuck || me.over) assert.fail(`${label}：ドパモードか、消し切ったのに ${v.phase}`);
+      return;
+    }
+    if (Boolean(lost) !== me.over || Boolean(stuck) !== (v.phase === 'stuck')) assert.fail(`${label}：局面 ${v.phase} と知らせが合わない`);
+    if (surelyLost(v.board, me.left, me.items) && !me.over) assert.fail(`${label}：足りないのに ${v.phase}`);
+    if (me.over) {
+      tally.over = (tally.over || 0) + 1;
+      if (tally.over % lineEvery === 0) {
+        const line = T.line(v.board, me.left, me.items, 3000);
+        if (Array.isArray(line)) assert.fail(`${label}：まだ消し切れるのに終わらせた ${JSON.stringify({ left: me.left, items: me.items, board: plain(v.board), line })}`);
+        if (line === false) tally.overChecked = (tally.overChecked || 0) + 1;
+      }
+      // 知らせの中身。need は、確かに要る手数：残りの手数より多く、本当に要る数（ブロック ＋ 下ごしらえの最少）より多くない
+      assert.deepEqual(
+        [lost.left, lost.blocksLeft, Array.from(lost.items), lost.canUndo, lost.need],
+        [me.left, v.blocksLeft, heldOf(me.items), Boolean(back), v.moves.need],
+        `${label}：hopeless`,
+      );
+      if (!(lost.need >= v.blocksLeft && (lost.need > me.left || heldOf(me.items).length))) assert.fail(`${label}：need ${lost.need}（手数 ${me.left}）`);
+      // 本当の数より多くないか。解き直しに時間がかかるので、間引く
+      if (lost.need > v.blocksLeft && tally.over % needEvery === 1) {
+        tally.needChecked = (tally.needChecked || 0) + 1;
+        if (solve(B, v.board, lost.need - v.blocksLeft - 1)) assert.fail(`${label}：need ${lost.need} が、本当に要る数より多い`);
+      }
+    }
+    if (stuck) {
+      const helps = Array.from(stuck.helps);
+      assert.deepEqual(Array.from(stuck.items), heldOf(me.items), `${label}：stuck の items`);
+      assert.deepEqual(Array.from(v.items).filter((i) => i.helps).map((i) => i.key), helps, `${label}：helps`);
+      for (const key of heldOf(me.items).filter((k) => !helps.includes(k))) {
+        const rest = { ...me.items, [key]: me.items[key] - 1 };
+        for (const { action, ids } of T.usesOf(v.board, key)) {
+          if (Array.isArray(T.line(T.without(v.board, ids), D.STUCK_MOVES, rest, 1500))) {
+            assert.fail(`${label}：使えば届くアイテムを勧めない ${JSON.stringify({ action, items: me.items, board: plain(v.board) })}`);
+          }
+        }
+        tally.notHelp = (tally.notHelp || 0) + 1;
+      }
+    }
   }
 
   // 面を消し切った：評価・スコア・かけら・もらうアイテムを、ここで数える
@@ -262,7 +327,7 @@ function game(state, name, tally) {
       tally[first] = (tally[first] || 0) + 1;
       // 企画書6節・7節：局面ごとにできること
       const allowed = before.phase === 'play' ? (dopa ? ['move', 'tap', 'item', 'giveUp'] : ['move', 'item', 'undo', 'giveUp'])
-        : before.phase === 'stuck' ? ['item', 'undo', 'giveUp'] : before.phase === 'clear' ? ['next'] : [];
+        : before.phase === 'stuck' ? ['item', 'undo', 'giveUp'] : before.phase === 'over' ? ['undo', 'giveUp'] : before.phase === 'clear' ? ['next'] : [];
       if (first === 'rejected' || first === 'tapBlocked') {
         if (r.state !== s) assert.fail(`${label}：断ったのに state が変わった`);
         if (types.length !== 1) assert.fail(`${label}：${types}`);
@@ -341,7 +406,8 @@ function game(state, name, tally) {
         if (blocksKey(v.board) !== blocksKey(back.board)) assert.fail(`${label}：盤が1手前と違う`);
         wantMoved.push(['undo', back.left - me.left, back.left]);
         const { board, ...rest } = back;
-        Object.assign(me, rest);
+        Object.assign(me, rest, { over: false });
+        if (before.phase === 'over') tally.overUndone = (tally.overUndone || 0) + 1;
         back = null;
         tally.undone = (tally.undone || 0) + 1;
       } else if (action.type === 'giveUp') {
@@ -350,7 +416,7 @@ function game(state, name, tally) {
         if (types.join() !== 'runEnded') assert.fail(`${label}：${types}`);
         assert.deepEqual(
           [end.cleared, end.stage, end.shards, end.score, end.reason],
-          [false, before.stage, me.run, sumOf(me.rated) + me.points, before.phase === 'stuck' ? 'noMoves' : 'giveUp'],
+          [false, before.stage, me.run, sumOf(me.rated) + me.points, { stuck: 'noMoves', over: 'hopeless' }[before.phase] || 'giveUp'],
           label,
         );
         back = null;
@@ -377,6 +443,20 @@ function game(state, name, tally) {
         }
       }
       assert.deepEqual(moved, wantMoved, `${label}：持ち手数の知らせ`);
+      if (action.type === 'move' || action.type === 'tap' || action.type === 'item') checkJudge(label, events);
+      // 手数の警告の知らせ（D-050）：出さずに置いて、まだ続けられて（play）、余裕が境目以下の手だけ。movesChanged のすぐあと
+      const low = events.filter((e) => e.type === 'movesLow');
+      const warns = !dopa && action.type === 'move' && !outs.length && v.phase === 'play' && v.moves.level > 0;
+      if (low.length !== (warns ? 1 : 0)) assert.fail(`${label}：movesLow ${low.length}件（出るはず ${warns}）`);
+      if (warns) {
+        assert.deepEqual(
+          plain(low[0]),
+          { type: 'movesLow', left: me.left, blocksLeft: v.blocksLeft, spare: me.left - v.blocksLeft, level: v.moves.level },
+          `${label}：movesLow`,
+        );
+        if (types.indexOf('movesLow') !== types.indexOf('movesChanged') + 1) assert.fail(`${label}：movesLow の場所 ${types}`);
+        tally[`low${v.moves.level}`] = (tally[`low${v.moves.level}`] || 0) + 1;
+      }
       if (types.includes('stageCleared')) {
         if (v.blocksLeft) assert.fail(`${label}：残っているのに stageCleared`);
         clearFace(label, events);
@@ -394,6 +474,9 @@ function anyAction(rng, v, rate) {
   if (rng.int(1000) < (rate[4] || 0)) return { type: 'giveUp' };
   let r = rng.int(100);
   if (v.phase === 'clear' && r < 90) return { type: 'next' };
+  // 「もう消し切れない」なら、できるのは、もどすか、おわる
+  if (v.phase === 'over' && r < 90) return { type: v.canUndo && rng.int(2) ? 'undo' : 'giveUp' };
+  if (v.phase === 'stuck' && rng.int(100) < 10) return { type: 'giveUp' }; // 止まったまま「おわる」（手数がなくなって終わる）
   // 止まったら、引いても意味がないので、アイテムと取り消しに寄せる
   if (v.phase === 'stuck' && r < 80) r = rate[0] + rate[1] + rng.int(rate[2] + (rate[3] || 0) || 1);
   if (r < rate[0]) {

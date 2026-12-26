@@ -1,7 +1,7 @@
 'use strict';
 // 長い通しプレイ（持ち主：qa）。ふだんの `node --test tests/` には入らない（tests/index.js は *.test.js だけを拾う）。
 //
-//   node tools/gate.mjs --long        ゲートの表に「1万回の通し」の行を足して回す（T-206。M2 以降の区切りと、規則・盤を変えたとき）
+//   node tools/gate.mjs --long        ゲートの表に「長い通し」の行を足して回す（T-206。M2 以降の区切りと、規則・盤を変えたとき）
 //   node --test tests/flow/long.js    これだけを回す
 //
 // 中身（期待値は企画書3〜7節・10節）
@@ -58,7 +58,7 @@ function run(state, name, tally, rng, next, cap, { rounds = 0, onResult = () => 
       ops += 1;
       const action = next(g.view, g);
       const block = action.type === 'move' ? g.view.board.blocks.find((k) => k.id === action.id) : null;
-      const wasStuck = g.view.phase === 'stuck';
+      const wasStuck = g.view.phase === 'stuck' || g.view.phase === 'over';
       const types = g.act(action);
       if (types[0] === 'blockMoved' && action.type === 'move') {
         lastPut = !types.includes('blockOut');
@@ -68,8 +68,9 @@ function run(state, name, tally, rng, next, cap, { rounds = 0, onResult = () => 
         lastPut = false;
       } else if (types[0] === 'itemUsed') lastPut = false;
       else if (types[0] === 'stageStarted') puts = [];
-      if ((g.view.phase === 'stuck' && !wasStuck) || rng.int(100) === 0) {
-        if (g.view.phase === 'play' || g.view.phase === 'stuck') {
+      const halted = g.view.phase === 'stuck' || g.view.phase === 'over'; // 「もう消し切れない」盤も、手数を別にすれば解ける
+      if ((halted && !wasStuck) || rng.int(100) === 0) {
+        if (g.view.phase === 'play' || halted) {
           assertSolvable(g.state, puts, `${name} ${ops}番め`);
           tally.solvable = (tally.solvable || 0) + 1;
         }
@@ -139,7 +140,7 @@ test('ドパモード4,000回：タップだけ1,000回と、引く・アイテ�
 test('通常6,000回：引く・タップ・3つのアイテム・もどす・おわる・次へ。どれも数が合い、詰まず、必ず result に着ける', (t) => {
   const rng = Dopa.rng.create('long-normal');
   const tally = {};
-  const ends = { allClear: 0, giveUp: 0, noMoves: 0 };
+  const ends = { allClear: 0, giveUp: 0, noMoves: 0, hopeless: 0 };
   let progress = S.empty().progress;
   for (let n = 0; n < 6000; n += 1) {
     const kind = n % 6;
@@ -166,7 +167,9 @@ test('通常6,000回：引く・タップ・3つのアイテム・もどす・�
     });
   }
   t.diagnostic(`通常 6,000回：終わり方 ${JSON.stringify(ends)}、かけらの合計 ${progress.shards}、記録 ${JSON.stringify(plain(progress.records))}、数えたもの ${JSON.stringify(tally)}`);
-  assert.ok(ends.allClear > 1000 && ends.giveUp > 1500 && ends.noMoves > 500, JSON.stringify(ends));
+  // 「もう消し切れない」ところで おわる と、終わり方は 'hopeless' になる（前は 'giveUp' に数えていた。D-047）。だから「自分で終わる」は2つの合計
+  assert.ok(ends.allClear > 1000 && ends.giveUp + ends.hopeless > 1500 && ends.giveUp > 500 && ends.noMoves > 500 && ends.hopeless > 300, JSON.stringify(ends));
+  assert.ok(tally.over > 1000 && tally.overChecked > tally.over * 0.9 && tally.overUndone > 200 && tally.low1 > 500 && tally.low2 > 500, JSON.stringify(tally));
   assert.ok(tally.undone > 5000 && tally.rescue > 500 && tally.savedClear > 50 && tally.prize > 100 && tally.reload > 3000 && tally.solvable > 2000, JSON.stringify(tally));
   for (const { key } of D.GRADES) assert.ok(tally[`grade:${key}`] > 100, `評価 ${key}：${JSON.stringify(tally)}`);
   for (const item of ['hammer', 'bomb', 'rocket']) assert.ok(tally[`prize:${item}`] > 20, JSON.stringify(tally));

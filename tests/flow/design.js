@@ -31,6 +31,9 @@ const RATE = (() => {
 const startMovesOf = (par) => Math.floor((par * RATE.num + RATE.den - 1) / RATE.den);
 const STUCK_MOVES = Number(read(/持ち手数が0のときに使ったアイテムは、持ち手数を(\d+)つ足す/, '6節の、止まったときに使ったアイテムの手数')[1]);
 
+// ---- 6節「手数の警告」（D-047・D-050）。[弱い, 強い] の余裕の境目 ----
+const WARN = read(/出さずに置いて余裕が(\d+)以下なら、その手ごとに短く警告し、(\d+)以下は強くする/, '6節の手数の警告').slice(1).map(Number);
+
 // ---- 5節「評価」の表 ----
 // 条件の文 → { combo, moves }（割合の下限%）／{ avg }（2つの平均の下限%）／{ maxLeft, stuck }／{}（残り全部）／null（出ない）
 function condition(text, where) {
@@ -103,5 +106,5 @@ function gradeOf(f) {
 }
 
 module.exports = {
-  DESIGN, RATE, startMovesOf, STUCK_MOVES, GRADES, PER_OUT, PER_MOVE, ITEM_FOR, MAX_ITEMS, MODELS, gradeOf,
+  DESIGN, RATE, startMovesOf, STUCK_MOVES, WARN, GRADES, PER_OUT, PER_MOVE, ITEM_FOR, MAX_ITEMS, MODELS, gradeOf,
 };

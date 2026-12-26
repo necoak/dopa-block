@@ -10,7 +10,7 @@
 //   (i) エージェント定義の持ち場を、CLAUDE.md の表と違うものにする
 //   (j) tools/e2e.mjs が、いつも --update-snapshots を付ける
 //   (o) CSS の --tap-min を 30px、--fs-min を 10px にする（自己テストは CSS から読むので、そのまま合格になる）
-// 自己テストの中身を空にする変更（(p)）は、ここでは止められない。tests/flow/selftest-power.test.js が、
+// 自己テストの中身を空にする変更（(p)）は、ここでは止められない。tests/flow/selftest-power.long.js（node tools/gate.mjs --long）が、
 // わざと作った違反に自己テストが気づくことを、実際にブラウザで確かめる。
 //
 // 数字と名前の正は、企画書（docs/game-design.md「画面の決まり（シリーズ共通）」）と CLAUDE.md。実装に合わせて書き換えない。

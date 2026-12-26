@@ -15,7 +15,7 @@ const { solve } = require('./solver.js');
 const Dopa = loadEngine();
 const B = Dopa.board;
 const E = Dopa.engine;
-const { plain, checkShape, hit, checkOthers, game, anyAction, anyOut, anyReplay, checkDone, follower } = require('./game.js')(Dopa);
+const { plain, checkShape, hit, checkOthers, game, anyAction, anyOut, anyReplay, checkDone, follower } = require('./game.js')(Dopa, { lineEvery: 3, needEvery: 16 });
 const D = require('./design.js');
 
 test('ドパモード：タップだけで120回。アイテムも引くのも使わず、必ず5面の result に着き、れんぞくは途切れない', () => {
@@ -41,7 +41,7 @@ test('ドパモード：タップだけで120回。アイテムも引くのも�
 test('両方のモード：引く・タップ・アイテム・もどす・おわる・やり直しのでたらめな操作で合わせて520回。どれも数が合い、必ず result に着ける', (t) => {
   const rng = Dopa.rng.create('flow-random');
   const tally = {};
-  const ends = { allClear: 0, giveUp: 0, noMoves: 0 };
+  const ends = { allClear: 0, giveUp: 0, noMoves: 0, hopeless: 0 };
 
   // ドパモード 160回。おわるを使わなければ、必ず消し切る（120回）。40回は途中でおわる。
   // 結果のあと、面を選んで0〜3回やり直す（6節。D-043）
@@ -84,7 +84,8 @@ test('両方のモード：引く・タップ・アイテム・もどす・お�
     g.act({ type: 'replay', stage: 1 }); // 通常は、やり直せない
   }
   t.diagnostic(`終わり方 ${JSON.stringify(ends)}、数えたもの ${JSON.stringify(tally)}`);
-  assert.ok(ends.allClear > 160 && ends.giveUp > 40 && ends.noMoves > 24, JSON.stringify(ends));
+  assert.ok(ends.allClear > 160 && ends.giveUp > 40 && ends.noMoves > 24 && ends.hopeless > 60, JSON.stringify(ends));
+  assert.ok(tally.over > 40 && tally.overUndone > 5 && tally.low1 > 20 && tally.low2 > 20, JSON.stringify(tally));
   assert.ok(
     tally.blockMoved > 8000 && tally.tapBlocked > 400 && tally.itemUsed > 800 && tally.rejected > 400 && tally.big > 200
       && tally.undone > 400 && tally.rescue > 40 && tally.savedClear > 0 && tally.prize > 5 && tally.replay > 200 && tally.replayRefused > 400,
@@ -116,7 +117,7 @@ test('通常の盤は、どこで打ち切っても解ける（詰みがない�
       const types = g.act(action);
       if (types[0] === 'blockMoved' && !types.includes('blockOut')) history.push({ id: before.id, x: before.x, y: before.y });
     }
-    if (g.view.phase !== 'play' && g.view.phase !== 'stuck') continue;
+    if (!['play', 'stuck', 'over'].includes(g.view.phase)) continue;
     stopped += 1;
     // 手数と関係なく、盤の上の規則で指せるかを見る
     let now = g.view.board;
