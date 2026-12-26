@@ -1,4 +1,4 @@
-// 地図の自己テスト（docs/backlog.md T-503、docs/api.md 11.7節）。検査用の1枚 dist/index.test.html にだけ入る。
+// 面を選ぶ画面（一覧）の自己テスト（docs/backlog.md T-503・T-512、docs/api.md 11.7節）。検査用の1枚 dist/index.test.html にだけ入る。
 // 保存先は、作りもの（selftest-save.js の openWith）。【動き】は、1画面の上限（20秒）に入るように見本に分ける。
 (function () {
   'use strict';
@@ -35,126 +35,157 @@
   function toMap(mode) {
     ui.show('title');
     click('[data-mode="' + mode + '"]');
-    need(ui.app.screen === 'map' && attr($('[data-map]'), 'data-map') === mode, mode + ' の地図へ行けない');
+    need(ui.app.screen === 'map' && attr($('[data-map]'), 'data-map') === mode, mode + ' の一覧へ行けない');
+    kit.settleMap();
   }
-  function meets(a, b) { // 重なっているか
-    var p = rect(a);
-    var q = rect(b);
-    return p.left < q.right - 1 && q.left < p.right - 1 && p.top < q.bottom - 1 && q.top < p.bottom - 1;
+  function hue(n) { return getComputedStyle(n).backgroundColor; }
+  function shown(n) { // 小さな絵（svg）は、描いた所だけの箱
+    var boxes = [].slice.call(n.querySelectorAll('path')).map(rect);
+    if (!boxes.length) return rect(n);
+    var min = function (k) { return Math.min.apply(null, boxes.map(function (r) { return r[k]; })); };
+    var max = function (k) { return Math.max.apply(null, boxes.map(function (r) { return r[k]; })); };
+    return { left: min('left'), top: min('top'), right: max('right'), bottom: max('bottom') };
+  }
+  function light(c) {
+    var v = c.match(/[\d.]+/g).slice(0, 3).map(function (x) { x /= 255; return x <= 0.03928 ? x / 12.92 : Math.pow((x + 0.055) / 1.055, 2.4); });
+    return 0.2126 * v[0] + 0.7152 * v[1] + 0.0722 * v[2];
+  }
+  function contrast(n) { // 字と、その後ろの色
+    var back = n;
+    while (/^rgba\(.*, 0\)$/.test(hue(back))) back = back.parentNode;
+    var a = light(getComputedStyle(n).color);
+    var b = light(hue(back));
+    return (Math.max(a, b) + 0.05) / (Math.min(a, b) + 0.05);
   }
 
-  // 地図が Dopa.progress.map と途中の回のとおりか。おかしいところの文字列（なければ ''）
-  function wrongMap() {
+  // 一覧が Dopa.progress.map と途中の回のとおりか。おかしいところの文字列（なければ ''）。
+  // ring：輪があるはずの面（省くと、開いたときの形＝「いま」の面）
+  function wrongMap(ring) {
     var mode = attr($('[data-map]'), 'data-map');
     var map = dataMap(mode);
     var run = ui.saved.data.runs[mode];
     var now = run ? { island: run.island, stage: run.stage } : map.now;
+    ring = ring || now.stage;
     var bad = [];
     var check = function (ok, why) { if (!ok) bad.push(why); };
     check(text('.m-head h1') === Dopa.config.runs[mode].label, 'モードの名前');
-    var boxes = $all('[data-island]');
-    check(boxes.map(function (n) { return attr(n, 'data-island'); }).join() === map.islands.map(function (i) { return i.island; }).reverse().join(), '島の並び（上が先の島）');
+    check($all('.m-list h2').map(function (n) { return n.textContent; }).join() === ['ステージ 1', 'ステージ 2', 'ステージ 3', 'ステージ 4', 'ステージ 5'].join(), 'ステージの並び（1から順に、上から下へ）');
+    check($all('[data-island]').length === map.islands.length && $all('[data-island-soon]').length === Dopa.config.islandsSoon.length, 'できているステージと、まだのステージの数');
+    $all('[data-island-soon]').forEach(function (n) { check(!n.querySelector('button, [data-stage]') && !n.matches('button'), 'まだのステージが押せる'); });
     map.islands.forEach(function (i) {
       var box = $('[data-island="' + i.island + '"]');
-      check(box.hasAttribute('data-open') === i.open && box.hasAttribute('data-cleared') === i.cleared && box.hasAttribute('data-gold') === i.gold, '島の印');
-      check(box.querySelector('h2').textContent === i.label && box.querySelectorAll('[data-flag]').length === 1, '島の名前か旗');
+      check(box.hasAttribute('data-open') === i.open && box.hasAttribute('data-cleared') === i.cleared && box.hasAttribute('data-gold') === i.gold, 'ステージの印');
+      check(box.querySelector('h2').textContent === i.label && box.querySelectorAll('[data-gold-star]').length === (i.gold ? 1 : 0), 'ステージの名前か、金の★');
       var score = box.querySelector('[data-island-score]');
-      check(i.score ? score && score.textContent === 'スコア ' + i.score.toLocaleString('en-US') && attr(score, 'data-island-score') === String(i.score) : !score, '島のスコア');
-      check(box.querySelectorAll('[data-stage]').length === i.stages.length, '面の数');
+      check(i.score ? score && score.textContent === 'スコア ' + i.score.toLocaleString('en-US') && attr(score, 'data-island-score') === String(i.score) : !score, 'スコア');
+      check([].slice.call(box.querySelectorAll('[data-half]')).map(function (h) {
+        return attr(h, 'data-half') + ':' + [].slice.call(h.querySelectorAll('[data-stage]')).map(function (n) { return attr(n, 'data-stage'); }).join();
+      }).join(' ') === '1:1,2,3,4,5 2:6,7,8,9,10', '段の並び');
+      var done = null; // 済んだ面の色は1つ
       i.stages.forEach(function (s) {
         var n = box.querySelector('[data-stage="' + s.stage + '"]');
         var is = now.island === i.island && now.stage === s.stage;
         var name = s.stage + '面め：';
         check(n.querySelector('b').textContent === String(s.stage), name + '番号');
         check(attr(n, 'data-stars') === String(s.stars + (s.crown ? 1 : 0)), name + '★の値');
-        check(n.hasAttribute('data-open') === s.open && n.hasAttribute('data-now') === is, name + '開いた印か、いまの印');
-        check(n.matches('button') === (mode === 'dopa' && s.open), name + '押せる形');
+        check(n.hasAttribute('data-open') === s.open && n.hasAttribute('data-cleared') === s.cleared && n.hasAttribute('data-now') === is, name + '開いた印か、済んだ印か、いまの印');
+        check(n.hasAttribute('data-ring') === (s.stage === ring), name + '輪の印');
+        check(/ 6px/.test(getComputedStyle(n).boxShadow) === (s.stage === ring), name + '輪の絵');
+        check(n.matches('button') === (s.cleared || s.open || is), name + '押せる形');
         check(n.querySelectorAll('.m-stars').length === (s.cleared ? 1 : 0) && n.querySelectorAll('.m-stars .on').length === s.stars, name + '★の絵');
-        check(Boolean(n.querySelector('.crown')) === s.crown, name + 'かんむり');
+        if (s.cleared && !s.crown) done = done || hue(n);
+        check(hue(n) === (s.crown ? 'rgb(255, 198, 26)' : s.cleared ? done : 'rgb(255, 255, 255)'), name + '色');
         var flag = n.querySelector('[data-save]');
         check(Boolean(flag) === s.save && (!flag || flag.hasAttribute('data-saved') === s.open), name + 'セーブの旗');
+        if (flag) check((getComputedStyle(flag.querySelector('.f-cloth')).fill === 'rgb(255, 122, 26)') === s.open && rect(flag).width < rect(n).width / 2 && rect(flag).height <= rect(n).height / 2, name + '旗の色か大きさ');
       });
-      var can = i.stages.some(function (s) { return s.save && s.open; });
-      check(box.querySelectorAll('[data-start]').length === (mode === 'normal' && i.open ? 1 : 0), '「はじめから」');
-      check(box.querySelectorAll('[data-start-save]').length === (can ? 1 : 0), '「セーブポイントから」');
+      check(!done || !/^rgb\(255, (255|198)/.test(done), '済んだ面の色');
     });
-    $all('.m-start').forEach(function (n) { check(n.hasAttribute('data-confirm') === Boolean(run), '2回押しの印'); });
+    check($all('[data-ring]').length === 1 && $all('[data-now]').length === 1, '輪か「いま」が1つでない');
     var main = $all('[data-primary]');
-    var spec = map.islands[now.island - 1].stages[now.stage - 1];
-    var name = run ? 'つづきから' : spec.save ? 'セーブポイントから' : 'はじめる';
-    check(main.length === 1 && main[0].textContent === name + now.stage + 'めんめ' && attr(main[0], 'data-resume') === (run ? mode : null), '主ボタンが「' + (main[0] && main[0].textContent) + '」');
-    check($('[data-sea]').firstElementChild.hasAttribute('data-more') && text('[data-more]') === 'つづきの しまは つくっているよ', '続きの島の1行');
+    var resume = Boolean(run) && ring === now.stage;
+    var words = resume ? 'つづきから' + ring + 'めんめ' : 'はじめる' + ring + 'めんめ' + (run ? '・つづきは おわるよ' : '');
+    check(main.length === 1 && main[0].textContent === words && attr(main[0], 'data-resume') === (resume ? mode : null), '主ボタンが「' + (main[0] && main[0].textContent) + '」');
+    check(attr(main[0], 'data-start') === (resume ? null : String(ring)) && attr(main[0], 'data-start-island') === (resume ? null : '1') && $all('[data-ends]').length === (run && !resume ? 1 : 0), '主ボタンの目印');
+    var more = $all('[data-more]');
+    var all = map.islands.every(function (i) { return i.cleared; });
+    check(more.length === (all ? 1 : 0) && (!all || (more[0].textContent === 'つくっているよ' && more[0].parentNode === $('[data-island-soon]'))), '「つくっているよ」');
+    check(!$('[data-confirm]') && !/セーブポイントから|はじめから|しま|ちず/.test($('#app').textContent), 'なくしたボタンか言葉がある');
     check(!/[一-鿿々]/.test($('[data-map]').textContent.replace(Dopa.config.runs.normal.label, '')), '漢字がある');
     return bad.concat(places()).join(' / ');
   }
 
-  function nameOf(n) { return (attr(n, 'class') || attr(n, 'transform') || n.tagName) + n.textContent; }
+  function nameOf(n) { return attr(n, 'class') + n.textContent; }
 
-  // 並びと場所：いまの面と主ボタンが見えていて、読むものどうしが重ならず、横に動かない
+  // 並びと場所：輪の面と主ボタンが見えていて、読むものどうしが重ならず、横に動かない
   function places() {
     var bad = [];
-    var sea = $('[data-sea]');
+    var list = $('[data-list]');
     var top = rect($('.m-head')).bottom;
     var bottom = rect($('.m-foot')).top;
-    var now = rect($('[data-now]'));
-    if (now.top < top || now.bottom > bottom) bad.push('いまの面が見えていない ' + Math.round(now.top) + '〜' + Math.round(now.bottom));
+    var ring = rect($('[data-ring]'));
+    if (ring.top - 6 < top || ring.bottom + 6 > bottom) bad.push('輪の面が見えていない ' + Math.round(ring.top) + '〜' + Math.round(ring.bottom));
     var main = rect($('[data-primary]'));
     if (main.top < bottom || main.bottom > innerHeight) bad.push('主ボタンが見えていない');
-    if (rect($('[data-primary] span')).left < main.left + 48) bad.push('主ボタンの字が、再生の印に重なる');
-    if (sea.scrollWidth > sea.clientWidth || getComputedStyle(sea).overflowX !== 'hidden' || document.documentElement.scrollWidth > innerWidth) bad.push('横に動く');
+    if ($all('[data-primary] span').some(function (n) { return rect(n).left < main.left + 48; })) bad.push('主ボタンの字が、再生の印に重なる');
+    if (list.scrollWidth > list.clientWidth || getComputedStyle(list).overflowX !== 'hidden' || document.documentElement.scrollWidth > innerWidth) bad.push('横に動く');
     if (document.documentElement.scrollHeight > innerHeight) bad.push('ページごと縦に動く');
-    if (sea.scrollHeight <= sea.clientHeight || getComputedStyle(sea).overflowY !== 'auto' || getComputedStyle(sea).touchAction !== 'pan-y') bad.push('縦に動かせない');
-    // 小さな絵は、読むもの・押すものの下に入らない（絵どうしは見ない）
-    var read = $all('.m-sign, .m-start, .m-flag .f-cloth, [data-save], .m-ball b, .m-stars, .m-land g[transform], .m-node .crown');
+    if (getComputedStyle(list).overflowY !== 'auto' || getComputedStyle(list).touchAction !== 'pan-y') bad.push('縦に動かせない');
+    // 輪（6px）も入れて、読むもの・押すものどうしが重ならない。旗だけは丸の後ろに入る（番号には届かない）
+    var read = $all('.m-list h2, .m-list p, .m-gold, .m-node, .m-stars, .f-cloth').map(function (n) {
+      var r = n.matches('.f-cloth') ? rect(n) : shown(n);
+      if (n.matches('.m-node')) r = rect(n);
+      var more = n.matches('[data-ring]') ? 6 : 0;
+      return { n: n, left: r.left - more, right: r.right + more, top: r.top - more, bottom: r.bottom + more };
+    });
     read.forEach(function (a, i) {
+      if (a.left < 0 || a.right > rect(list).right) bad.push('はみ出し：' + nameOf(a.n));
       read.slice(i + 1).forEach(function (b) {
-        if (!meets(a, b)) return;
-        var one = a.closest('[data-stage]');
-        if (one && one === b.closest('[data-stage]') && !a.matches('b') && !b.matches('b')) return; // 同じ面の旗・かんむり・★は、数字にさえ重ならなければよい
-        if (a.matches('g') && b.matches('g')) return;
-        bad.push('重なり：' + nameOf(a) + ' と ' + nameOf(b));
+        if (a.n.contains(b.n) && b.n.matches('.f-cloth')) {
+          if (b.right > rect(a.n.querySelector('b')).left) bad.push('旗が番号に重なる');
+          return;
+        }
+        if (a.left < b.right - 0.5 && b.left < a.right - 0.5 && a.top < b.bottom - 0.5 && b.top < a.bottom - 0.5) bad.push('重なり：' + nameOf(a.n) + ' と ' + nameOf(b.n));
       });
     });
-    var foot = $('.m-foot').parentNode;
-    if (rect(foot).bottom > innerHeight + 1) bad.push('画面の下にはみ出す');
+    $all('.m-list h2, .m-list p, .m-list b, .m-head h1, .m-head button').forEach(function (n) {
+      if (contrast(n) < 4.5) bad.push('うすい字：' + n.textContent + ' ' + contrast(n).toFixed(2));
+    });
     return bad.concat(ui.nowrapProblems($('#app')), ui.fitProblems($('#app')));
   }
 
   // ---- 見本 ----
-  var SPECS = {
-    '': function () {
-      need(attr(stage(1), 'data-now') === '' && $all('.m-island [data-cleared], .m-island [data-saved]').length === 0, '始めたばかりの形でない');
-      need(!$('[data-start-save]') && !$('[data-island-score]') && $('[data-start]') && text('[data-primary]').indexOf('はじめる') === 0, 'ボタンかスコア');
-    },
-    normal: function () {
-      need(attr(stage(6), 'data-now') === '' && $('[data-saved]') && $('[data-resume]') && $('[data-start]') && $('[data-start-save]'), '6面めの途中でない');
-      need(dataMap('normal').islands[0].stages.filter(function (s) { return s.cleared; }).length === 5, '★が5面でない');
-    },
-    dopa: function () {
-      need(attr(stage(8), 'data-now') === '' && $all('button[data-stage]').length === 8 && !$('[data-save]') && !$('.m-start'), '8面めの形でない');
-    },
-    save: function () { need(attr(stage(6), 'data-now') === '' && $('[data-saved]') && text('[data-primary]').indexOf('セーブポイントから') === 0, 'セーブポイントの形でない'); },
-    full: function () {
-      need($('[data-gold] > [data-flag]') && $('.crown') && $all('.m-stars .on').length === STAGES * 3 && dataMap('normal').islands[0].score > 9999, '全部★3つの形でない');
-    },
+  function cleared() { return $all('[data-stage][data-cleared]').length; }
+  var SPECS = { // [輪の面, 確かめごと]
+    '': [1, function () { return !cleared() && !$('[data-island-score]') && !$('[data-saved]') && $('[data-save]'); }],
+    normal: [6, function () { return cleared() === 5 && $('[data-stars="4"]') && $('[data-saved]') && $('[data-resume]') && $('[data-island-score]'); }],
+    pick: [1, function () { return cleared() === 7 && stage(8).hasAttribute('data-now') && $('[data-ends]'); }],
+    dopa: [8, function () { return cleared() === 7 && $all('button[data-stage]').length === 8 && !$('[data-save]') && $('[data-start="8"]'); }],
+    save: [6, function () { return cleared() === 5 && $('[data-saved]') && $('[data-start="6"]'); }],
+    full: [1, function () { return cleared() === STAGES && $('[data-gold] [data-gold-star]') && $('[data-stars="3"]') && $('[data-stars="4"]') && dataMap('normal').islands[0].score > 9999 && $('[data-more]'); }],
   };
-  ui.registerSelfTest('地図：面・★・旗・スコア・ボタンが Dopa.progress.map のとおりで、重ならず、いまの面が見えている', function (ctx) {
-    SPECS[ctx.params.preset || '']();
-    return wrongMap() || { ok: true, detail: $all('[data-stage]').length + '面' };
+  ui.registerSelfTest('一覧：面・★・輪・旗・スコア・主ボタンが Dopa.progress.map のとおりで、重ならず、輪の面が見えている', function (ctx) {
+    var spec = SPECS[ctx.params.preset || ''];
+    if (!spec[1]()) return '見本の形でない';
+    return wrongMap(spec[0]) || { ok: true, detail: $all('[data-stage]').length + '面' };
   }, { screen: 'map' });
 
-  ui.registerSelfTest('地図：見本は動かない。動くのは、いまの面の1か所だけ', function () {
-    if (document.getAnimations().length) return '見本が動いている';
-    var screen = $('.map');
-    screen.classList.remove('still');
-    var on = $all('#app *').filter(function (n) { return getComputedStyle(n).animationName !== 'none'; });
-    screen.classList.add('still');
-    return on.length === 1 && on[0].closest('[data-now]') ? true : '動くところが ' + on.length;
+  ui.registerSelfTest('一覧：影・つや・動き・絵を置かない（残すのは★と、小さなセーブの旗だけ）', function () {
+    if (document.getAnimations().length) return '動いている';
+    var bad = $all('.m-head, .m-head *, .m-list, .m-list *').filter(function (n) {
+      var c = getComputedStyle(n);
+      var ring = n.matches('.m-node'); // 丸のふちと輪は、ぼかさない box-shadow で描く
+      return c.animationName !== 'none' || c.backgroundImage !== 'none' || c.textShadow !== 'none' || c.filter !== 'none' ||
+        (c.boxShadow !== 'none' && (!ring || c.boxShadow.replace(/rgb\([^)]*\)/g, '').split(',').some(function (x) { return !/^ ?0px 0px 0px \d+px/.test(x.trim()); })));
+    });
+    if (bad.length) return '飾りがある：' + nameOf(bad[0]);
+    var svgs = $all('.map svg').filter(function (n) { return !n.closest('.m-stars, [data-gold-star], [data-save]'); });
+    return !svgs.length || '絵がある';
   }, { screen: 'map' });
 
   // ---- 動き ----
   function map(name, preset, fn) {
-    kit.moving('地図：' + name, 'map', preset, async function (ctx) {
+    kit.moving('一覧：' + name, 'map', preset, async function (ctx) {
       ui.motionOverride = 'reduce';
       try {
         return await fn(ctx);
@@ -168,7 +199,7 @@
     return b.blocks.filter(function (k) { return !Dopa.board.tap(b, k.id).blocked; })[0].id;
   }
 
-  map('タイトルのモードのボタンで、そのモードの地図へ。主ボタンで、その面がすぐ始まる。地図とタイトルの「つづきから」は、閉じる前と同じ', null, function () {
+  map('タイトルのモードのボタンで、そのモードの一覧へ。主ボタンで、その面がすぐ始まる。一覧とタイトルの「つづきから」は、閉じる前と同じ', null, function () {
     ['normal', 'dopa'].forEach(function (mode) {
       var disk = kit.openWith(null);
       toMap(mode);
@@ -188,7 +219,7 @@
         need(!bad, bad);
         need(attr($('[data-resume]'), 'data-resume') === mode, '「つづきから」がない');
         click('[data-resume]');
-        need(ui.app.screen === 'play' && JSON.stringify(ui.app.state) === before && !kit.mismatch() && !kit.wrongNumbers(), mode + (i ? '：地図' : '：タイトル') + 'の続きが、閉じる前と違う');
+        need(ui.app.screen === 'play' && JSON.stringify(ui.app.state) === before && !kit.mismatch() && !kit.wrongNumbers(), mode + (i ? '：一覧' : '：タイトル') + 'の続きが、閉じる前と違う');
       }
     });
     return true;
@@ -222,7 +253,7 @@
   });
 
   // 続きがあるのに、新しく始める
-  map('続きがあるときの「はじめから」と「セーブポイントから」は2回押し。残っていた回のかけらは1回だけ足され、★は減らない', 'normal', async function () {
+  map('通常：続きがあるとき、ほかの面を選ぶと、つづきが終わると知らせる。始めると、残っていた回のかけらは1回だけ足され、★は減らない', 'normal', function () {
     var end = function (run) { // 残っていた回を閉じた形（企画書7節）
       if (run.phase === 'clear') run = Dopa.engine.apply(run, { type: 'next' }).state;
       return run.phase === 'result' ? run : Dopa.engine.apply(run, { type: 'giveUp' }).state;
@@ -233,7 +264,7 @@
       ['最後の面の終わり', { stage: STAGES }, function () { kit.solve('n196', 27); }],
       ['止まったところ', { stage: 3, movesLeft: 10, items: { hammer: 1, bomb: 1 } }, function () { kit.solve('n006', 10); need(view().phase === 'stuck', '止まらない'); }],
       ['「ここまで！」', { stage: 3, movesLeft: 12, items: { bomb: 1 } }, function () { kit.solve('n006', 12); kit.press('bomb'); kit.tapCell(0.5, 0.5); need(view().phase === 'over', '「ここまで！」にならない'); }],
-      ['1個も消していない', {}, function () {}],
+      ['1個も消していない', { stage: 3 }, function () {}],
     ];
     var seen = [];
     cases.forEach(function (c, i) {
@@ -246,12 +277,11 @@
       toMap('normal');
       need(!wrongMap(), c[0] + '：' + wrongMap());
       var writes = disk.writes.length;
-      var sel = i % 2 ? '[data-start-save="1"]' : '[data-start="1"]';
-      var word = text(sel);
-      need(word === (i % 2 ? 'セーブポイントから' : 'はじめから') && !$(sel).hasAttribute('data-primary'), c[0] + '：言葉が違う');
-      click(sel);
-      need(ui.app.screen === 'map' && text(sel) === 'もう1どで はじまる' && disk.writes.length === writes && !places().length, c[0] + '：1回で始まったか、言葉がおかしい ' + places().join());
-      click(sel);
+      var to = i % 2 ? SAVE : 1;
+      if (i % 2) click('[data-stage="' + (SAVE - 1) + '"]'); // 上の段を押してから、押し直しても同じ
+      click('[data-stage="' + (i % 2 ? SAVE : 2) + '"]');
+      need(ui.app.screen === 'map' && disk.writes.length === writes && !wrongMap(to), c[0] + '：押しただけで始まったか、形がおかしい ' + wrongMap(to));
+      click('[data-primary]');
       need(ui.app.screen === 'play' && view().stage === (i % 2 ? SAVE : 1) && view().shards.run === 0 && view().streak.now === 0, c[0] + '：始まらない');
       need(disk.writes.length === writes + 1 && same(kit.kept(disk).progress, want.progress), c[0] + '：書いたのが ' + (disk.writes.length - writes) + '回、かけらが ' + kit.kept(disk).progress.shards);
       need(kit.kept(disk).progress.stars.normal[0].every(function (n, k) { return n >= (k < 5 ? 2 : 0); }), c[0] + '：★が減った');
@@ -261,68 +291,94 @@
       need(kit.kept(disk).progress.shards === want.progress.shards, c[0] + '：2度足された');
       seen.push(c[0] + '＋' + want.gained);
     });
-    // 1回押したあと、ほかを触るか、少したつと戻る
-    ui.reopen();
-    var a = $('[data-start]');
-    var b = $('[data-start-save]');
-    a.click();
-    a.dispatchEvent(new PointerEvent('pointerdown', { bubbles: true }));
-    need(a.classList.contains('sure'), '同じボタンに触っただけで戻った');
-    b.dispatchEvent(new PointerEvent('pointerdown', { bubbles: true }));
-    b.click();
-    need(ui.app.screen === 'map' && a.textContent === 'はじめから' && b.classList.contains('sure'), '別々のボタンを1回ずつで始まったか、戻らない');
-    need(await kit.until(function () { return !b.classList.contains('sure'); }, ui.timing().confirm + 500), '少したっても戻らない');
-    // 面そのものは押せない
-    $all('[data-stage]').forEach(function (n) { n.click(); });
-    need(ui.app.screen === 'map' && ui.saved.data.runs.normal.stage === 6, '通常で、面を押すと始まった');
     return { ok: true, detail: seen.join('、') };
   });
 
-  map('「セーブポイントから」は6面めから、始めの数のアイテムで始まる。5面めがまだの島には出ない', 'save', function () {
+  // 押す面と、輪が移る面
+  function picks(n, list, run) {
+    kit.openWith(run ? ui.app.createIsland('normal', { stage: run }) : null, had('normal', list));
+    toMap('normal');
+    need(!wrongMap(), wrongMap());
+    var now = Number(attr($('[data-now]'), 'data-stage'));
+    var saved = JSON.stringify(ui.saved.data);
+    for (var k = 1; k <= STAGES; k++) {
+      var can = stage(k).matches('button');
+      stage(k).click();
+      var to = !can ? now : k === now ? now : k >= SAVE && list.slice(0, SAVE - 1).every(Boolean) && list.length >= SAVE - 1 ? SAVE : 1;
+      need(ui.app.screen === 'map' && !wrongMap(to), n + '：' + k + '面めを押したら ' + wrongMap(to));
+      stage(now).click(); // 元の面を押すと、もどる
+      need(!wrongMap(), n + '：もどらない ' + wrongMap());
+    }
+    $all('[data-island-soon]').forEach(function (x) { x.click(); });
+    need(ui.app.screen === 'map' && !wrongMap() && JSON.stringify(ui.saved.data) === saved, n + '：まだのステージで変わったか、保存が変わった');
+    if (now === 1) return;
+    stage(1).click();
+    toMap('normal');
+    need(!wrongMap(), n + '：開き直しても、輪が元にもどらない');
+  }
+  map('通常：面を押すと、その段の始めに輪が移り、始まらない。元の面を押すか、開き直すと、もどる。まだの面では変わらない', 'pick', function () {
+    [['始めたばかり', []], ['5面めがまだ', many(4)], ['とびとび', [3, 3, 3, 3, 0, 3]], ['前半が済んだ', many(5)], ['8面めまで', many(8)], ['全部', many(STAGES)]].forEach(function (c) {
+      [null, 1, 3, SAVE, 8].forEach(function (run) { picks(c[0] + (run ? '・' + run + '面めの途中' : ''), c[1], run); });
+    });
+    return true;
+  });
+
+  map('通常：6面めから、始めの数のアイテムで始まる。5面めがまだなら、6面めからは始められない', 'save', function () {
     // 5面めがまだ（とびとびに済んでいても）
     [[], many(4), [3, 3, 3, 3, 0, 3]].forEach(function (list) {
       kit.openWith(null, had('normal', list));
       toMap('normal');
-      need(!$('[data-start-save]') && !wrongMap() && text('[data-primary]') === 'はじめる1めんめ', list.length + '面まで済んだ島：' + wrongMap());
+      need(!wrongMap() && $('[data-start="1"]'), list.length + '面まで済んだところ：' + wrongMap());
+      stage(SAVE).click();
+      need(ui.app.screen === 'map' && !wrongMap(1), '6面めへ輪が移った');
     });
-    // 主ボタン・島のボタンのどちらでも。クリアした島でも
-    [[many(5), '[data-primary]'], [many(5), '[data-start-save]'], [many(8), '[data-primary]'], [many(STAGES), '[data-start-save]']].forEach(function (c) {
-      var disk = kit.openWith(null, had('normal', c[0]));
+    // [済んだ面の数, 押す面（null は押さない）, 始まる面]
+    [[5, null, SAVE], [5, 2, 1], [8, null, SAVE], [8, 7, SAVE], [STAGES, null, 1], [STAGES, STAGES, SAVE]].forEach(function (c) {
+      var disk = kit.openWith(null, had('normal', many(c[0])));
       toMap('normal');
-      need(!wrongMap(), wrongMap());
-      click(c[1]);
+      if (c[1]) stage(c[1]).click();
+      need(!wrongMap(c[2]) && !disk.writes.length, c.join() + '：' + wrongMap(c[2]));
+      click('[data-primary]');
       var fresh = Dopa.engine.create({ seed: 1, mode: 'normal', island: 1, startItems: ui.saved.picks() });
-      need(ui.app.screen === 'play' && view().stage === SAVE && same(ui.app.state.items, fresh.items) && view().streak.now === 0 && view().score.run === 0, c[0].length + '面・' + c[1] + '：6面めから始まらない');
+      need(ui.app.screen === 'play' && view().stage === c[2] && same(ui.app.state.items, fresh.items) && view().streak.now === 0 && view().score.run === 0, c.join() + '：' + c[2] + '面めから始まらない');
       need(disk.writes.length === 1 && same(kit.kept(disk).runs.normal, ui.app.state), '残っていない');
     });
-    // クリアした島の「はじめから」は1回で
-    kit.openWith(null, had('normal', many(STAGES)));
-    toMap('normal');
-    need($('[data-gold]') && text('[data-primary]') === 'はじめる1めんめ', 'クリアした島の主ボタン');
-    click('[data-start]');
-    need(view().stage === 1, '1面めから始まらない');
     return true;
   });
 
-  map('ドパモードは、着いた面がどれでも1回で始まり、まだの面は押しても始まらない。続きがあっても同じ', 'dopa', function () {
+  map('ドパモード：着いた面を押すと、1回で始まる。途中の回の面なら続きから、ほかの面なら残っていた回のかけらが1回足される。まだの面では始まらない', 'dopa', function () {
     [false, true].forEach(function (left) {
       for (var n = 1; n <= STAGES; n++) {
         var disk = kit.openWith(left ? ui.app.createIsland('dopa', { stage: 2 }) : null, had('dopa', many(7, 4), 5));
+        var before = null;
+        var add = 0;
+        if (left) {
+          kit.resume();
+          kit.tapBlock(openOne());
+          before = JSON.stringify(ui.app.state);
+          add = Dopa.progress.addRun(ui.saved.data.progress, Dopa.engine.apply(ui.app.state, { type: 'giveUp' }).state).gained;
+          need(add > 0, 'かけらのない回');
+          kit.reopen();
+        }
+        var writes = disk.writes.length;
         toMap('dopa');
         need(!wrongMap(), wrongMap());
         stage(n).click();
         if (n > 8) {
-          need(ui.app.screen === 'map' && !disk.writes.length, n + '面めが始まった');
+          need(ui.app.screen === 'map' && disk.writes.length === writes && !wrongMap(), n + '面めが始まった');
           continue;
         }
-        need(ui.app.screen === 'play' && view().mode === 'dopa' && view().stage === n && disk.writes.length === 1, n + '面めが始まらない');
-        need(kit.kept(disk).progress.shards === 5 && same(kit.kept(disk).progress.stars.dopa[0].slice(0, 7), many(7, 4)), '★かかけらが変わった');
+        need(ui.app.screen === 'play' && view().mode === 'dopa' && view().stage === n, n + '面めが始まらない');
+        var on = left && n === 2; // 続きから
+        need(on ? JSON.stringify(ui.app.state) === before : view().streak.now === 0 && view().shards.run === 0, n + '面め：続きが始めにもどったか、始めからでない');
+        need(disk.writes.length === writes + (on ? 0 : 1) && kit.kept(disk).progress.shards === 5 + (on ? 0 : add), n + '面め：かけらが ' + kit.kept(disk).progress.shards);
+        need(same(kit.kept(disk).progress.stars.dopa[0].slice(0, 7), many(7, 4)), '★が変わった');
       }
     });
     return true;
   });
 
-  map('どの面が「いま」でも、開いたときに見えている。海だけが縦に動き、主ボタンはそのまま', 'full', async function () {
+  map('どの面が「いま」でも、開いたときに見えている。一覧の中だけが縦に動き、いちばん下まで見えて、主ボタンはそのまま', 'full', function () {
     ['normal', 'dopa'].forEach(function (mode) {
       for (var n = 0; n <= STAGES; n++) {
         kit.openWith(n % 2 ? ui.app.createIsland(mode, { stage: n }) : null, had(mode, many(n, 4)));
@@ -331,18 +387,34 @@
       }
     });
     ui.reopen();
-    var sea = $('[data-sea]');
+    var list = $('[data-list]');
+    need(list.scrollTop === 0, '始めから見えているのに、いちばん上から始まらない');
     var main = JSON.stringify(rect($('[data-primary]')));
-    [0, sea.scrollHeight].forEach(function (to) {
-      sea.scrollTop = to;
-      need(JSON.stringify(rect($('[data-primary]'))) === main && !document.documentElement.scrollTop && !sea.scrollLeft, '海を動かすと、ほかも動く');
-      var end = to ? $('.m-sign') : $('[data-more] p');
-      need(rect(end).top >= rect($('.m-head')).bottom - 1 && rect(end).bottom <= rect($('.m-foot')).top + 1, 'はしまで動かしても、' + (to ? '島の名前' : '続きの1行') + 'が見えない');
+    var ends = $all('.m-list h2');
+    [0, list.scrollHeight].forEach(function (to) {
+      list.scrollTop = to;
+      need(JSON.stringify(rect($('[data-primary]'))) === main && !document.documentElement.scrollTop && !list.scrollLeft, '一覧を動かすと、ほかも動く');
+      var end = rect(ends[to ? ends.length - 1 : 0]);
+      need(end.top >= rect($('.m-head')).bottom - 1 && end.bottom <= rect($('.m-foot')).top + 1, 'はしまで動かしても、' + (to ? 'いちばん下' : 'いちばん上') + 'の名前が見えない');
     });
+    // 低い画面をまねる：輪の面が入り切らないときだけ、始めから動いている
+    var app = $('#app');
+    try {
+      app.style.height = '360px';
+      kit.settleMap();
+      need($('[data-list]').scrollTop === 0, '1面めなのに動いている');
+      kit.openWith(null, had('normal', many(5)));
+      ui.show('map');
+      list = $('[data-list]');
+      var ring = rect($('[data-ring]'));
+      need(list.scrollTop > 0 && ring.top >= rect(list).top + 6 && ring.bottom + 6 <= rect(list).bottom, '入り切らない面が見えていない');
+    } finally {
+      app.style.height = '';
+    }
     return true;
   });
 
-  map('消し切った面の★とスコアは、その回といっしょに1回で残り、閉じても、途中でおわっても、地図に出る。低い★では変わらない', 'full', async function () {
+  map('消し切った面の★とスコアは、その回といっしょに1回で残り、閉じても、途中でおわっても、一覧に出る。低い★では変わらない', 'full', function () {
     var disk = kit.openWith(ui.app.createIsland('normal', THIRD), had('normal', [2, 2]));
     kit.resume();
     kit.solve('n006', 19);
@@ -365,8 +437,8 @@
     need(view().clear && view().clear.stars === 2 && kit.kept(disk).progress.stars.normal[0][2] === 4, '低い★で書きかえた');
     kit.reopen();
     toMap('normal');
-    click('[data-start]');
-    click('[data-start]');
+    click('[data-stage="1"]');
+    click('[data-start="1"]');
     kit.giveUp();
     need(kit.kept(disk).progress.stars.normal[0].slice(0, 3).join() === '2,2,4' && kit.kept(disk).runs.normal === null, 'おわったら★が減ったか、続きが残った');
     return true;
@@ -374,7 +446,7 @@
 
   map('通常で失敗したら、「もう1回」は、その半分の始めから。見本や結果で、★とスコアは消えない', 'save', async function () {
     var starts = [];
-    [[4, 3], [8, 7], [3, 7], [7, STAGES]].forEach(function (c) { // 失敗した面、前に済んだ面の数（地図の「次」とは違う所からになる形も）
+    [[4, 3], [8, 7], [3, 7], [7, STAGES]].forEach(function (c) { // 失敗した面、前に済んだ面の数（一覧の「次」とは違う所からになる形も）
       kit.openWith(ui.app.createIsland('normal', { stage: c[0] }), had('normal', many(c[1], 2)));
       kit.resume();
       kit.giveUp();

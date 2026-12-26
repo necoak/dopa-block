@@ -199,7 +199,7 @@ test('map：始めは島1だけが開き、始められるのは1面めだけ。
     assert.deepEqual(m, {
       now: { island: 1, stage: 1 },
       islands: [{
-        island: 1, key: 'start', label: 'はじまりの しま', open: true, cleared: false, gold: false, stars: 0, starsMax: 30, score: 0,
+        island: 1, key: 'start', label: 'ステージ 1', open: true, cleared: false, gold: false, stars: 0, starsMax: 30, score: 0,
         stages: ZERO.map((_, i) => ({ stage: i + 1, open: i === 0, cleared: false, stars: 0, crown: false, save: mode === 'normal' && i === 5, score: 0 })),
       }],
     });
@@ -228,7 +228,7 @@ test('map：10面めが済むと、同じモードの次の島だけが開く（
     assert.deepEqual(before.islands.map((i) => [i.open, i.cleared]), [[true, false], [false, false]]);
     assert.deepEqual(before.islands[1].stages.filter((s) => s.open), []);
     assert.deepEqual(before.now, { island: 1, stage: mode === 'normal' ? 6 : 10 });
-    assert.deepEqual(after.islands.map((i) => [i.label, i.open, i.cleared, i.stars, i.starsMax]), [['はじまりの しま', true, true, 10, 30], ['つぎの しま', true, false, 0, 9]]);
+    assert.deepEqual(after.islands.map((i) => [i.label, i.open, i.cleared, i.stars, i.starsMax]), [['ステージ 1', true, true, 10, 30], ['つぎの しま', true, false, 0, 9]]);
     assert.deepEqual([openOf(after.islands[1].stages), after.now], [[1], { island: 2, stage: 1 }]);
     assert.deepEqual([done.islands[1].cleared, done.now], [true, { island: 2, stage: 1 }]);
     assert.deepEqual(openOf(done.islands[0].stages), mode === 'normal' ? [1, 6] : [1, 2, 3, 4, 5, 6, 7, 8, 9, 10], 'クリアした島も、何度でも遊べる');
@@ -363,7 +363,7 @@ test('addRun の island：はじめてのクリアは印なし。次のクリア
   // はじめてのクリア
   const first = run(endAt(10, 'allClear'));
   assert.deepEqual(first, {
-    island: 1, label: 'はじまりの しま', cleared: true, score: 5500, before: 0, record: false, gold: false,
+    island: 1, label: 'ステージ 1', cleared: true, score: 5500, before: 0, record: false, gold: false,
     stages: TEN.map((score, i) => ({ stage: i + 1, stars: [3, 3, 2, 1][i] ?? 1, crown: i === 0, score, up: false })),
   });
   assert.deepEqual(progress.shown, { normal: [TEN], dopa: [ZERO] });

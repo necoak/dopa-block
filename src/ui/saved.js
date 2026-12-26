@@ -63,7 +63,7 @@
     return runs[saved.data.mode] || runs.normal || runs.dopa;
   };
 
-  // 新しい回を、at = { island, stage } の面から始める。省くと、地図の次に遊ぶところ（Dopa.progress.map の now）。
+  // 新しい回を、at = { island, stage } の面から始める。省くと、一覧の次に遊ぶところ（Dopa.progress.map の now）。
   // 同じモードの残っていた回は「おわる」で閉じて、消した分のかけらを足す（もう1つのモードの回には触らない）。書くのは、新しい回といっしょに1回。
   saved.begin = function (seed, mode, at) {
     var data = saved.data;

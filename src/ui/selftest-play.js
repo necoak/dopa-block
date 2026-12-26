@@ -1837,17 +1837,23 @@
   });
 
   // ---- タイトル ----
-  moving('タイトル：2つのボタンから、それぞれのモードの地図へ行き、主ボタンですぐ始まる', 'title', null, function (ctx) {
+  moving('タイトル：2つのボタンから、それぞれのモードの一覧へ行き、主ボタンですぐ始まる。ボタンの連打では始まらない', 'title', null, async function (ctx) {
     need(ctx.root.textContent.indexOf('準備中') < 0, '「準備中」が残っている');
-    ['dopa', 'normal'].forEach(function (mode) {
+    for (var i = 0; i < 2; i++) {
+      var mode = ['dopa', 'normal'][i];
       ui.reopen(); // 続きのないタイトル（続きがあるときは selftest-save.js）
       var b = $('button[data-mode="' + mode + '"]');
       need(b.textContent.indexOf(Dopa.config.runs[mode].label) === 0, mode + ' の名前が違う');
       b.click();
-      need($('#app').getAttribute('data-screen') === 'map' && $('[data-map="' + mode + '"]'), mode + ' の地図へ行けない');
+      need($('#app').getAttribute('data-screen') === 'map' && $('[data-map="' + mode + '"]'), mode + ' の一覧へ行けない');
+      // 連打の2回めは、主ボタンにも、面にも届かない
+      click('.map [data-primary]');
+      click('.map [data-stage="1"]');
+      need(ui.app.screen === 'map', mode + '：連打で、一覧を飛ばして始まった');
+      await sleep(ui.timing().guard + 30);
       click('.map [data-primary]');
       need($('#app').getAttribute('data-screen') === 'play' && view().mode === mode && view().stage === 1, mode + ' に入れない');
-    });
+    }
   });
 
   moving('タイトル：音を切れる（見た目が変わる）', 'title', null, function () {
@@ -1964,17 +1970,24 @@
   });
 
   // 保存の自己テスト（selftest-save.js）も使う道具
-  // タイトルから地図へ行き、新しい回を始める（続きがあれば閉じる。通常は「はじめから」の2回押し、ドパモードは1面め）
+  // 一覧を、連打の守りが明けた形にする
+  function settleMap() {
+    ui.app.still = true;
+    ui.show('map');
+  }
+  // タイトルから一覧へ行き、新しい回を1面めから始める（続きがあれば閉じる）。
+  // 1面めの途中は、一覧からは始め直せない（D-075(1)）ので、始める関数をじかに呼ぶ
   function enter(mode) {
     click('[data-mode="' + mode + '"]');
-    need($('[data-map="' + mode + '"]'), mode + ' の地図へ行けない');
+    need($('[data-map="' + mode + '"]'), mode + ' の一覧へ行けない');
+    settleMap();
     if (!$('.map [data-resume]')) click('.map [data-primary]');
-    else if (mode === 'dopa') click('[data-stage="1"]');
-    else { click('[data-start]'); click('[data-start]'); }
+    else if (ui.saved.data.runs[mode].stage === 1) ui.start(mode, { island: 1, stage: 1 });
+    else { click('[data-stage="1"]'); if (mode === 'normal') click('[data-start="1"]'); }
     need(ui.app.screen === 'play', mode + ' が始まらない');
   }
   ui.testKit = {
-    enter: enter,
+    enter: enter, settleMap: settleMap,
     $: $, sleep: sleep, until: until, need: need, view: view, point: point, fire: fire, middle: middle, blockOf: blockOf, tapBlock: tapBlock, solve: solve, tapOut: tapOut,
     press: press, click: click, tapCell: tapCell, skipCard: skipCard, wrongCard: wrongCard, wrongNumbers: wrongNumbers, wrongResult: wrongResult, noKanji: noKanji, begin: begin, mismatch: mismatch, moving: moving,
     $all: $all, look: look, crosses: crosses, skipFinale: skipFinale, lastOne: lastOne, dragTo: dragTo, putAside: putAside,

@@ -103,8 +103,9 @@ test('企画書5節「評価」：言葉・順・区切り・かけらの倍率�
 });
 
 test('ステージ制 5・6節と「島1の盤」の表：できている島は1つ。10面の盤の大きさ・色・下ごしらえが表と同じで、かべはない', () => {
-  assert.deepEqual(config.islands.map((i) => [i.key, i.label]), [['start', 'はじまりの しま']]);
-  for (const { label } of config.islands) assert.match(label, /^[ぁ-ゖァ-ヺー ]+$/, 'どちらのモードも同じ名前なので、漢字は使えない');
+  assert.deepEqual(config.islands.map((i) => [i.key, i.label]), [['start', 'ステージ 1']]);
+  assert.deepEqual(config.islandsSoon, ['ステージ 2', 'ステージ 3', 'ステージ 4', 'ステージ 5'], 'まだ作っていない島の名前（docs/api.md 11.1節）');
+  for (const label of [...config.islands.map((i) => i.label), ...config.islandsSoon]) assert.match(label, /^[ぁ-ゖァ-ヺー 0-9]+$/, 'どちらのモードも同じ名前なので、漢字は使えない');
   const [start] = config.islands;
   const table = [[5, 6, 3, 1], [5, 6, 4, 2], [6, 7, 3, 3], [6, 7, 4, 3], [5, 6, 3, 0], [6, 7, 4, 3], [6, 7, 3, 3], [6, 7, 4, 4], [5, 6, 3, 0], [6, 8, 4, 4]];
   assert.deepEqual(start.normal, table.map(([w, h, colors, n]) => ({ w, h, colors, setups: [n, n], walls: [0, 0] })));
@@ -146,7 +147,7 @@ test('企画書7節「保存」：キーは dopablock.v1', () => {
 
 test('見本のゲームと試作（trial）の値が残っていない', () => {
   assert.deepEqual(Object.keys(config).sort(), [
-    'boardGen', 'colors', 'halfStages', 'hint', 'islands', 'items', 'judge', 'models', 'rating', 'rules', 'runs', 'score', 'shapes', 'storage', 'version', 'warn',
+    'boardGen', 'colors', 'halfStages', 'hint', 'islands', 'islandsSoon', 'items', 'judge', 'models', 'rating', 'rules', 'runs', 'score', 'shapes', 'storage', 'version', 'warn',
   ]);
   assert.deepEqual(Object.keys(config.storage), ['key']);
 });

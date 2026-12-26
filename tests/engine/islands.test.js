@@ -76,7 +76,7 @@ test('from.boards：名前を書いた面だけ、島の盤の代わりにその
 
 test('view：島の番号・名前・できている島の数が増える。island を省いた回には、島の項目も★もない', () => {
   const v = viewOf({ mode: 'dopa' });
-  assert.deepEqual([v.island, v.islandLabel, v.islands, v.stage, v.stages], [1, 'はじまりの しま', 1, 1, 10]);
+  assert.deepEqual([v.island, v.islandLabel, v.islands, v.stage, v.stages], [1, 'ステージ 1', 1, 1, 10]);
   const old = E.create({ seed: 1 });
   assert.equal(old.stages, 8);
   assert.ok(!('island' in old));

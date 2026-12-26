@@ -148,7 +148,7 @@
       need(!ui.app.state, name + '：開き直しのまねで、前の回が残っている');
       var button = $('[data-resume]');
       need(button && button.hasAttribute('data-primary'), name + '：「つづきから」が主ボタンで出ない');
-      need(button.getAttribute('data-resume') === spot.from[0] && button.textContent.indexOf(JSON.parse(seen).stage + 'めんめ') > 0 && button.textContent.indexOf(JSON.parse(seen).modeLabel + '・' + JSON.parse(seen).islandLabel) > 0, name + '：どの回の続きか違う: ' + button.textContent);
+      need(button.getAttribute('data-resume') === spot.from[0] && button.textContent.indexOf(JSON.parse(seen).modeLabel + '・ステージ 1・' + JSON.parse(seen).stage + 'めんめ') > 0, name + '：どの回の続きか違う: ' + button.textContent);
       resume();
       need(JSON.stringify(ui.app.state) === before && JSON.stringify(view()) === seen, name + '：閉じる前と違う');
       var bad = kit.mismatch() || kit.wrongNumbers();
@@ -458,7 +458,7 @@
     var start = performance.now();
     for (var i = 0; i < 200; i++) Dopa.save.serialize(data);
     var each = (performance.now() - start) / 200;
-    need(size < 30000 && each < 2, '1回 ' + size + '字・' + each.toFixed(2) + 'ms');
+    need(size < 20000 && each < 2, '1回 ' + size + '字・' + each.toFixed(2) + 'ms');
     return { ok: true, detail: '1回 ' + size + '字、文字列にするのに ' + each.toFixed(3) + 'ms' };
   });
 
@@ -472,14 +472,14 @@
   }, { screen: 'title' });
 
   // ---- 9. 見本 title:resume ----
-  ui.registerSelfTest('タイトル：見本 resume は、いちばん下が「つづきから」で、どの回かが分かり、地図へ行く2つも見える', function (ctx) {
+  ui.registerSelfTest('タイトル：見本 resume は、いちばん下が「つづきから」で、どの回かが分かり、一覧へ行く2つも見える', function (ctx) {
     var button = $('[data-resume]');
     if (['resume', 'busy'].indexOf(ctx.params.preset) < 0) return !button || '続きがないのに「つづきから」がある';
     var v = Dopa.engine.view(ui.saved.data.runs.normal);
     if (!button || !button.hasAttribute('data-primary') || button.getAttribute('data-resume') !== v.mode) return '「つづきから」が主ボタンでない';
-    if (button.textContent !== 'つづきから' + v.modeLabel + '・' + v.islandLabel + ' ' + v.stage + 'めんめ') return '言葉が違う: ' + button.textContent;
+    if (button.textContent !== 'つづきから' + v.modeLabel + '・' + 'ステージ 1・' + v.stage + 'めんめ') return '言葉が違う: ' + button.textContent;
     var others = Array.prototype.slice.call(ctx.root.querySelectorAll('.actions [data-mode]'));
-    if (others.map(function (n) { return n.getAttribute('data-mode'); }).join() !== 'dopa,normal' || $('[data-confirm]')) return '地図へ行く2つがないか、2回押しがある';
+    if (others.map(function (n) { return n.getAttribute('data-mode') + n.textContent; }).join() !== 'dopaドパモードステージへ,normal通常ステージへ' || $('[data-confirm]')) return '一覧へ行く2つがないか、2回押しがある';
     var top = button.getBoundingClientRect().top;
     return others.every(function (n) { return n.getBoundingClientRect().bottom <= top; }) || '「つづきから」がいちばん下でない';
   }, { screen: 'title' });

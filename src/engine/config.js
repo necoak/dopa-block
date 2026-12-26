@@ -135,11 +135,11 @@
   // =========================================================================
   // 入れるのは、できている島だけ。1つが1面で、その面に置く盤の条件（盤そのものは Dopa.boards.islands）。
   // w・h・colors・setups は runs の stages と同じ。walls は、かべの数の幅（両端を含む）。
-  // 名前は両方のモードで同じなので、ひらがなとカタカナだけ
+  // label は画面に出す名前。両方のモードで同じなので、漢字は使わない（D-074）
   const islands = [
     {
       key: 'start',
-      label: 'はじまりの しま',
+      label: 'ステージ 1',
       normal: [
         { w: 5, h: 6, colors: 3, setups: [1, 1], walls: [0, 0] }, // 1 やさしい
         { w: 5, h: 6, colors: 4, setups: [2, 2], walls: [0, 0] }, // 2 やさしい
@@ -156,6 +156,9 @@
       dopa: Array.from({ length: 10 }, () => ({ w: 5, h: 6, colors: 3, setups: [0, 0], walls: [0, 0] })),
     },
   ];
+
+  // まだ作っていない島の名前（docs/api.md 11.1節）。読むのは一覧だけ。島ができたら islands に足して、ここから外す
+  const islandsSoon = ['ステージ 2', 'ステージ 3', 'ステージ 4', 'ステージ 5'];
 
   // 半分の面の数（docs/stage-plan.md 3節「前半と後半」。D-068）。通常で始められるのは、半分の始め（1面めと、セーブポイントの6面め）だけ
   const halfStages = 5;
@@ -215,6 +218,7 @@
     warn,
     runs,
     islands,
+    islandsSoon,
     halfStages,
     hint,
     rating,

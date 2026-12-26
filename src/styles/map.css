@@ -1,12 +1,14 @@
-/* 地図（src/ui/map.js）。上の帯・海（ここだけが縦に動く）・いちばん下の主ボタン。
-   絵の長さは、島の幅を 360 とした長さ（--u が、その1つ分）。
-   島ごとの色は [data-theme]（config.islands の key）で変える。足さなければ、下の始めの色のまま。 */
+/* 面を選ぶ画面（src/ui/map.js）。上の帯・一覧（ここだけが縦に動く）・いちばん下の主ボタン。
+   影・つや・枠・飾りを足さない（D-074） */
 
 #app[data-screen="map"] { height: 100vh; height: 100dvh; min-height: 0; }
 .screen.map {
-  --u: calc(min(100vw, var(--app-max)) / 360);
-  --gold: #ffc61a;
-  --gold-lo: #a86400;
+  --ball: 52px;
+  --done: #9156e0;     /* 済んだ面（白い字に対して 4.5:1 以上） */
+  --faint: #776691;    /* まだの面の番号と、まだのステージの名前（--canvas に対して 4.5:1 以上） */
+  --edge: #e3d8f2;
+  --star: #ffb800;
+  --star-off: #ddd2ea;
   min-height: 0;
   padding: 0;
   gap: 0;
@@ -14,232 +16,105 @@
 
 .m-head {
   position: relative;
-  z-index: 2;
   flex: none;
   display: flex;
   align-items: center;
   justify-content: center;
   min-height: 60px;
-  border-bottom: 3px solid #ffffff;
-  border-radius: 0 0 22px 22px;
-  background: var(--canvas);
-  box-shadow: 0 2px 0 var(--board-wall-edge);
 }
 .m-head h1 { margin: 0; font-size: 22px; font-weight: 900; line-height: 1.3; }
 .map .m-head button {
   position: absolute;
-  left: 10px;
+  left: 12px;
   gap: 6px;
-  padding: 0 12px 0 10px;
-  border-radius: 999px;
+  padding: 0 8px;
+  border: 0;
+  background: none;
   font-size: var(--fs-label);
 }
 .m-head button::before {
   content: "";
-  width: 8px;
-  height: 8px;
+  width: 9px;
+  height: 9px;
   border: solid currentColor;
-  border-width: 0 0 2.5px 2.5px;
+  border-width: 0 0 2px 2px;
   transform: rotate(45deg);
 }
 
-.m-foot {
-  position: relative;
-  z-index: 2;
-  flex: none;
-  padding: 12px 16px 16px;
-  border-top: 3px solid #ffffff;
-  border-radius: 22px 22px 0 0;
-  background: var(--canvas);
-  box-shadow: 0 -2px 0 var(--board-wall-edge);
-}
-.map .m-foot .mode.primary { width: 100%; font-size: min(6.200vw, 24px); }
-@media (max-width: 340px) { .m-head h1 { margin-left: 44px; } }
+.m-foot { flex: none; padding: 12px 16px 16px; }
+.map .m-foot .mode.primary { width: 100%; }
 
-/* ---- 海。中だけが縦に動く ---- */
-.m-sea {
-  position: relative;
+/* ---- 一覧。中だけが縦に動く ---- */
+.m-list {
+  isolation: isolate;
   flex: 1;
   min-height: 0;
-  margin: -22px 0; /* 上と下の帯の、丸い角の後ろまで */
-  padding: 22px 0;
+  padding: 24px 20px 0;
   overflow-x: hidden;
   overflow-y: auto;
   overscroll-behavior: contain;
   touch-action: pan-y;
   scrollbar-width: none;
-  background: #7fd8ee;
 }
-.m-sea::-webkit-scrollbar { display: none; }
+.m-list::-webkit-scrollbar { display: none; }
 
-/* ---- 島 ---- */
+/* 名前の1行だけ（まだのステージ） */
 .m-island {
-  --sand: #ffeebd;
-  --sand-lo: #e2b767;
-  --grass: #9be58a;
-  --grass-hi: #b9f0a4;
-  --leaf: #3fbf6d;
-  --leaf-hi: #a4efb4;
-  --petal: #ff93a0;
-  position: relative;
-  width: 100%;
-  margin-bottom: calc(var(--u) * 14);
-}
-/* まだ開いていない島は、色が薄い */
-.m-island:not([data-open]) { --sand: #eef3f3; --sand-lo: #b9cfd6; --grass: #cfe6e2; --grass-hi: #dcefec; --leaf: #a7ccc9; --leaf-hi: #d3e9e6; --petal: #e6e0ee; }
-
-.m-land, .m-land svg { position: absolute; inset: 0; width: 100%; height: 100%; overflow: visible; }
-.m-land path { stroke-linejoin: round; stroke-linecap: round; }
-.l-foam { fill: none; stroke: #c9f3fb; stroke-width: 26; }
-.l-side { fill: var(--sand-lo); stroke: var(--sand-lo); stroke-width: 10; }
-.l-sand { fill: var(--sand); stroke: var(--sand); stroke-width: 10; }
-.l-grass { fill: var(--grass); stroke: var(--grass-hi); stroke-width: 5; transform: scale(0.94, 0.965); transform-box: fill-box; transform-origin: center; }
-.r-edge, .r-road, .r-walked, .r-dots { fill: none; }
-.r-edge { stroke: #74c765; stroke-width: 30; }
-.m-island:not([data-open]) .r-edge { stroke: #b5d3cf; }
-.r-road { stroke: #f4f7e4; stroke-width: 24; }
-.r-walked { stroke: #ffd75e; stroke-width: 24; }
-.r-dots { stroke: #ffffff; stroke-width: 6; stroke-dasharray: 0.1 15; }
-
-.p-shade { fill: rgba(40, 90, 50, 0.2); }
-.p-trunk { fill: #b98350; }
-.p-leaf { fill: var(--leaf); }
-.p-shine { fill: var(--leaf-hi); }
-.m-land .p-stem { stroke: var(--leaf); stroke-width: 3; }
-.p-petal { fill: var(--petal); }
-.p-heart { fill: #fff3b0; }
-.p-bank { fill: var(--sand); }
-.p-pond { fill: #7fd8ee; }
-.p-ripple { fill: none; stroke: #ffffff; stroke-width: 2.5; }
-
-/* 島の名前とスコアの札 */
-.m-sign {
-  position: absolute;
-  transform: translate(-50%, -50%);
   display: flex;
-  align-items: baseline;
-  gap: 10px;
-  padding: 5px 16px 6px;
-  border: 3px solid var(--sand-lo);
-  border-radius: 16px;
-  background: #fffdf4;
-  box-shadow: 0 3px 0 var(--sand-lo);
-  white-space: nowrap;
+  align-items: center;
+  justify-content: space-between;
+  height: 70px;
+  padding-bottom: 2px;
+  color: var(--faint);
 }
-.m-sign h2, .m-sign p { margin: 0; font-size: 17px; font-weight: 900; line-height: 1.4; }
-.m-sign p { font-size: var(--fs-label); color: var(--accent-deep); }
-.m-sign b { font-size: 18px; font-variant-numeric: tabular-nums; }
+.m-island + .m-island { border-top: 2px solid #e6dcf3; }
+.m-island h2, .m-island p { margin: 0; font-weight: 900; line-height: 1.5; }
+.m-island h2 { font-size: var(--fs-head); }
+.m-island p { font-size: var(--fs-label); }
 
-/* 島の旗。最後の面が済むと色がつき、ぜんぶ★3つなら金色 */
-.m-flag { position: absolute; width: 21.200%; transform: translate(-29%, -92%); }
-.m-flag svg, .m-save svg, .m-stars svg { display: block; width: 100%; overflow: visible; }
-.f-pole { fill: none; stroke: #ffffff; stroke-width: 5; stroke-linecap: round; }
-.f-hill { fill: var(--leaf); }
-.f-top { fill: #ffffff; }
-.m-flag .f-cloth { fill: #edf8e6; stroke: #ffffff; stroke-width: 3; }
-.m-flag .f-star { fill: #cfe8c4; }
-[data-cleared] > .m-flag .f-cloth { fill: var(--accent); }
-[data-cleared] > .m-flag .f-star { fill: #ffffff; }
-[data-gold] > .m-flag .f-cloth { fill: var(--gold); stroke: #fff3b0; }
-[data-gold] > .m-flag .f-star { fill: #ffffff; stroke: var(--gold-lo); stroke-width: 1.600; }
-[data-gold] > .m-flag .f-pole { stroke: #f0a800; }
-[data-gold] > .m-flag .f-top { fill: #fff3b0; }
+/* 開いたステージ：名前とスコア、その下に2段 */
+.m-island[data-open] { display: block; height: auto; padding-bottom: 6px; color: var(--ink); }
+.m-island[data-open] + .m-island[data-open] { padding-top: 24px; }
+.m-name { display: flex; align-items: center; height: 34px; margin-bottom: 10px; }
+.m-gold { width: 18px; margin-left: 6px; }
+.m-name p { margin: 2px 0 0 auto; color: var(--ink-weak); }
+.m-name b { color: var(--accent-deep); font-size: 19px; font-variant-numeric: tabular-nums; }
+.m-half { display: flex; justify-content: space-between; height: 90px; }
 
-/* ---- 面。大きさは、幅320でも44pxより大きい ---- */
+/* ---- 面 ---- */
 .map .m-node {
-  position: absolute;
-  display: block;
-  width: 14.600%;
-  min-width: 0;
-  min-height: 0;
-  aspect-ratio: 1;
-  padding: 0;
-  border: 0;
-  background: none;
-  transform: translate(-50%, -50%);
-}
-.m-ball {
-  position: absolute;
-  inset: 0;
+  position: relative;
   display: flex;
   align-items: center;
   justify-content: center;
+  width: var(--ball);
+  height: var(--ball);
+  padding: 0;
+  border: 0;
   border-radius: 50%;
-  background: #f1f7ec;
-  box-shadow: inset 0 0 0 3px #ffffff, 0 calc(var(--u) * 3) 0 #8fcf83;
-  color: var(--ink-weak);
+  background: var(--surface);
+  box-shadow: inset 0 0 0 2px var(--edge);
+  color: var(--faint);
 }
-.m-ball b { position: relative; font-size: calc(var(--u) * 21); font-weight: 900; line-height: 1; font-variant-numeric: tabular-nums; }
-/* 済んだ面：ブロックと同じゼリーの色とつや */
-.m-node[data-cleared] .m-ball, .m-node[data-now] .m-ball {
-  background: linear-gradient(170deg, var(--c-hi) 0%, var(--c) 45%, var(--c) 72%, var(--c-hi) 120%);
-  box-shadow: inset 0 calc(var(--u) * -4) calc(var(--u) * 5) calc(var(--u) * -2) var(--c-lo), 0 calc(var(--u) * 4) 0 var(--c-lo);
-  color: #ffffff;
-}
-.m-node[data-cleared] .m-ball::before, .m-node[data-now] .m-ball::before {
-  content: "";
-  position: absolute;
-  left: 20%;
-  right: 20%;
-  top: 7%;
-  height: 24%;
-  border-radius: 50%;
-  background: linear-gradient(180deg, rgba(255, 255, 255, 0.9), rgba(255, 255, 255, 0.15));
-}
-.m-node[data-cleared] b, .m-node[data-now] b {
-  font-size: calc(var(--u) * 24);
-  text-shadow: 1.5px 0 var(--c-lo), -1.5px 0 var(--c-lo), 0 1.5px var(--c-lo), 0 -1.5px var(--c-lo), 1px 1px var(--c-lo), -1px 1px var(--c-lo), 1px -1px var(--c-lo), -1px -1px var(--c-lo);
-}
-.m-node[data-cleared] b { margin-top: -4%; }
+.m-node b { font-size: 20px; font-weight: 900; line-height: 1; font-variant-numeric: tabular-nums; }
+.map button.m-node { color: var(--accent-deep); }
+.map .m-node[data-cleared] { background: var(--done); box-shadow: none; color: #ffffff; }
+.map .m-node[data-stars="4"] { background: var(--block-yellow); color: var(--caution-ink); }
+.map .m-node[data-ring] { box-shadow: 0 0 0 3px var(--canvas), 0 0 0 6px var(--accent); }
 
-/* いまいる面：大きく、白い輪が付き、ゆっくりはずむ（地図で動くのは、ここだけ） */
-.map .m-node[data-now] { --c: #9350e6; --c-hi: #cfa6ff; --c-lo: var(--accent-deep); z-index: 1; width: 21%; }
-.m-node[data-now] .m-ball {
-  box-shadow: inset 0 calc(var(--u) * -5) calc(var(--u) * 6) calc(var(--u) * -2) var(--c-lo), 0 0 0 calc(var(--u) * 4) #ffffff, 0 calc(var(--u) * 5) 0 calc(var(--u) * 4) var(--c-lo);
-  transform-origin: 50% 100%;
-  animation: m-hop 1.8s ease-in-out infinite;
+.m-gold svg, .m-stars svg, .m-save svg { display: block; width: 100%; }
+.m-stars { position: absolute; left: 50%; top: calc(100% + 4px); width: 44px; margin-left: -22px; }
+.m-node[data-ring] .m-stars { top: calc(100% + 7px); }
+.map .on { fill: var(--star); }
+.map .off { fill: var(--star-off); }
+
+/* セーブの旗：丸の左上に、小さく。着く前は薄く、着くと色がつく。輪と丸の後ろ */
+.m-save { position: absolute; z-index: -1; left: -13px; top: -10px; width: 18px; }
+.f-pole { stroke: #b9a4d8; stroke-width: 1.5; }
+.f-cloth { fill: #d3c5e6; }
+[data-saved] .f-cloth { fill: #ff7a1a; }
+
+@media (max-width: 340px) {
+  .screen.map { --ball: 48px; }
+  .m-save { left: -11px; width: 16px; }
 }
-.still .m-node .m-ball { animation: none; }
-.m-node[data-now] b { font-size: calc(var(--u) * 34); }
-@keyframes m-hop {
-  0%, 100% { transform: scale(1.04, 0.95); }
-  50% { transform: translateY(-11%) scale(0.98, 1.03); }
-}
-.map button.m-node:active .m-ball { transform: translateY(4%) scale(0.95); animation: none; }
-
-.m-stars { position: absolute; left: 50%; bottom: -20%; width: 100%; transform: translateX(-50%); }
-.m-stars path { paint-order: stroke; stroke-width: 4.500; stroke-linejoin: round; }
-.m-stars .on { fill: #ffd21f; stroke: #7a4500; }
-.m-stars .off { fill: #ffffff; stroke: #8d7aa8; }
-.m-node[data-now] .m-stars { width: 86%; bottom: -15%; }
-.m-node .crown { position: absolute; left: 50%; top: -35%; width: 62%; transform: translateX(-50%); }
-.m-node .crown svg { display: block; width: 100%; }
-
-/* セーブの旗：面の左上に立つ、小さな三角の旗。着くと色がつく */
-.m-save { position: absolute; right: 70%; bottom: 60%; width: calc(var(--u) * 33); }
-.m-save .f-pole { stroke-width: 4.500; }
-.m-save .f-cloth { fill: #edf8e6; stroke: #ffffff; stroke-width: 3; stroke-linejoin: round; }
-.m-save[data-saved] .f-cloth { fill: #ff7a1a; }
-
-/* 島の中のボタン。となりの面を指す */
-.map .m-start {
-  position: absolute;
-  transform: translateY(-50%);
-  height: 44px;
-  padding: 0 14px;
-  border: 3px solid var(--accent);
-  border-radius: 999px;
-  box-shadow: 0 3px 0 var(--accent-deep);
-  color: var(--accent-deep);
-  font-size: 15px;
-  white-space: nowrap;
-}
-.map .m-start.sure { background: var(--warn); border-color: var(--warn-deep); box-shadow: 0 3px 0 var(--warn-deep); color: #ffffff; }
-
-/* ---- 続きの島 ---- */
-.m-more { position: relative; aspect-ratio: 360 / 130; margin-bottom: calc(var(--u) * -8); }
-.m-mist, .m-mist svg { position: absolute; inset: 0; width: 100%; height: 100%; overflow: visible; }
-.x-land { fill: #a9dfe6; }
-.x-road { fill: none; stroke: #c9f3fb; stroke-width: 7; stroke-linecap: round; stroke-dasharray: 0.1 14; }
-.x-cloud { fill: #f3fdff; }
-.m-more p { position: absolute; left: 0; right: 0; bottom: 14%; margin: 0; font-size: 14px; font-weight: 900; line-height: 1.4; text-align: center; }

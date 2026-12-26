@@ -33,7 +33,7 @@
 .screen .album-card{--pic:min(17vw,10.5vh);flex:none;justify-content:flex-start;gap:10px;padding:6px 10px;border-radius:20px;background:linear-gradient(180deg,#ffffff,#efe4ff);box-shadow:0 3px 0 var(--line);font-size:var(--fs-label);line-height:1.3;text-align:left}.card-pic{flex:none;width:var(--pic)}.card-text{flex:1;min-width:0;display:flex;flex-direction:column;gap:2px}.card-text p{margin:0}.card-text .grow-next{line-height:28px}.card-row{display:flex;align-items:center;gap:10px}.card-row .bar{flex:1}.card-row .card-say{flex:1}.card-tag{flex:none;white-space:nowrap;display:flex;align-items:center;gap:4px;padding:1px 8px 1px 10px;border-radius:999px;background:var(--accent-soft);color:var(--accent-deep)}.card-tag::after{content:"";width:7px;height:7px;border:solid currentColor;border-width:2.5px 2.5px 0 0;transform:rotate(45deg) scale(0.9)}.card-say{color:var(--accent-deep)}.card-lost{color:var(--warn-deep);font-size:var(--fs-min)}.screen .album-card.full{flex-direction:column;gap:4px;padding:7px 10px;background:linear-gradient(180deg,#ffffff,#fff0b8);border-color:#e0a800;box-shadow:0 3px 0 #e0a800}.full .card-pic{width:100%;max-width:340px;display:grid;grid-template-columns:repeat(6,1fr);gap:4px}.full .card-text{width:100%;align-items:center}.full .card-row{justify-content:center}.album-card .grow-total{font-size:var(--fs-label)}.album-card .grow-total b{font-size:18px}.screen .album-card.made{background:linear-gradient(180deg,#ffffff,#fff0b8);border-color:#e0a800;box-shadow:0 3px 0 #e0a800}.card-made{display:flex;flex-wrap:wrap;align-items:center;font-size:18px;font-weight:900}.card-new{margin-left:8px}.card-new,.toy[data-new] .toy-done{padding:0 9px;border-radius:999px;background:var(--warn);color:#ffffff}.album-card.made .card-pic,.toy[data-new] .toy-pic{animation:made-hop 0.5s 0.25s ease-out 2}@keyframes made-hop{30%{transform:scale(1.08,0.92)}60%{transform:translateY(-7px) scale(0.98,1.05)}}.picker{display:flex;align-items:center;gap:8px}.picker p{flex:1;margin:0;font-size:var(--fs-label);font-weight:700;line-height:1.3}.picker p span{display:block;white-space:nowrap}.screen button.slot{flex:none;gap:3px;width:min(32vw,124px);padding:4px 2px;white-space:nowrap;border-radius:14px;font-size:var(--fs-label)}.slot .icon{width:22px;height:22px}.slot .icon-again{width:14px;height:14px;color:var(--accent)}.album{gap:10px}.album h1{margin:0;font-size:26px;font-weight:900;line-height:1.25;text-align:center}.toys{flex:1;max-height:500px;display:grid;grid-template:1fr 1fr / repeat(3,minmax(0,1fr));gap:8px 6px;margin:0;padding:0;list-style:none}.toy{position:relative;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:2px;padding:5px 4px;border:2px dashed var(--line);border-radius:18px;text-align:center}.toy p{white-space:nowrap;margin:0;font-size:var(--fs-label);font-weight:700;line-height:1.3}.toy-pic{width:min(100% - 8px,11.5vh)}.toy.plain::after{content:"";height:30px}.toy.plain.now::after{height:16px}.toy .toy-name{font-size:14px;font-weight:900}.toy .toy-left{color:var(--ink-weak)}.toy.done{border:2px solid #e0a800;background:linear-gradient(180deg,#ffffff,#fff0b8)}.toy .toy-done{color:var(--gain);font-weight:900}.toy.now{border:3px solid var(--accent);background:var(--surface)}.toy.now .toy-left{color:var(--ink)}.toy-left b{color:var(--accent);font-size:18px;font-weight:900;line-height:1;font-variant-numeric:tabular-nums}.toy.now .toy-left{line-height:20px}.toy .bar{align-self:stretch;margin:0 6px 1px;height:9px}.toy .toy-gift{display:flex;align-items:center;gap:2px;font-size:var(--fs-min);line-height:1.15;text-align:left;color:var(--accent-deep)}.toy-gift span span{display:block}.toy-gift .icon{width:20px;height:20px}.toy-gift b{font-size:16px}.records{padding:7px 12px 6px;border-radius:18px;background:var(--surface);box-shadow:inset 0 0 0 2px var(--line)}.records h2{margin:0;font-size:var(--fs-label);font-weight:900;line-height:1.4;color:var(--accent-deep)}.records dl{margin:0;display:grid;grid-template-columns:5fr 6fr;column-gap:14px}.records .wide{grid-template-columns:1fr;margin-top:4px;padding-top:4px;border-top:2px solid var(--accent-soft)}.record{display:flex;align-items:baseline;justify-content:space-between;font-size:var(--fs-label);font-weight:700;line-height:25px;white-space:nowrap}.record dd{margin:0}.record b{font-size:18px;font-weight:900;line-height:1;color:var(--accent-deep);font-variant-numeric:tabular-nums}.record .none{color:var(--ink-weak)}@media (max-width:340px){.toy.now .toy-left{font-size:var(--fs-min)}.toy-left b{font-size:15px}.card-made{font-size:16px}}@media (min-height:760px){.album{gap:14px}.records{padding:12px 16px 10px}.record{font-size:14px;line-height:32px}}@media (max-height:600px){.album{gap:7px;padding-top:8px;padding-bottom:10px}.album h1{font-size:22px}.toys{gap:6px}.toy{gap:1px;padding:3px}.record{line-height:22px}}
 
 /* ---- src/styles/map.css ---- */
-#app[data-screen="map"]{height:100vh;height:100dvh;min-height:0}.screen.map{--u:calc(min(100vw,var(--app-max)) / 360);--gold:#ffc61a;--gold-lo:#a86400;min-height:0;padding:0;gap:0}.m-head{position:relative;z-index:2;flex:none;display:flex;align-items:center;justify-content:center;min-height:60px;border-bottom:3px solid #ffffff;border-radius:0 0 22px 22px;background:var(--canvas);box-shadow:0 2px 0 var(--board-wall-edge)}.m-head h1{margin:0;font-size:22px;font-weight:900;line-height:1.3}.map .m-head button{position:absolute;left:10px;gap:6px;padding:0 12px 0 10px;border-radius:999px;font-size:var(--fs-label)}.m-head button::before{content:"";width:8px;height:8px;border:solid currentColor;border-width:0 0 2.5px 2.5px;transform:rotate(45deg)}.m-foot{position:relative;z-index:2;flex:none;padding:12px 16px 16px;border-top:3px solid #ffffff;border-radius:22px 22px 0 0;background:var(--canvas);box-shadow:0 -2px 0 var(--board-wall-edge)}.map .m-foot .mode.primary{width:100%;font-size:min(6.200vw,24px)}@media (max-width:340px){.m-head h1{margin-left:44px}}.m-sea{position:relative;flex:1;min-height:0;margin:-22px 0;padding:22px 0;overflow-x:hidden;overflow-y:auto;overscroll-behavior:contain;touch-action:pan-y;scrollbar-width:none;background:#7fd8ee}.m-sea::-webkit-scrollbar{display:none}.m-island{--sand:#ffeebd;--sand-lo:#e2b767;--grass:#9be58a;--grass-hi:#b9f0a4;--leaf:#3fbf6d;--leaf-hi:#a4efb4;--petal:#ff93a0;position:relative;width:100%;margin-bottom:calc(var(--u) * 14)}.m-island:not([data-open]){--sand:#eef3f3;--sand-lo:#b9cfd6;--grass:#cfe6e2;--grass-hi:#dcefec;--leaf:#a7ccc9;--leaf-hi:#d3e9e6;--petal:#e6e0ee}.m-land,.m-land svg{position:absolute;inset:0;width:100%;height:100%;overflow:visible}.m-land path{stroke-linejoin:round;stroke-linecap:round}.l-foam{fill:none;stroke:#c9f3fb;stroke-width:26}.l-side{fill:var(--sand-lo);stroke:var(--sand-lo);stroke-width:10}.l-sand{fill:var(--sand);stroke:var(--sand);stroke-width:10}.l-grass{fill:var(--grass);stroke:var(--grass-hi);stroke-width:5;transform:scale(0.94,0.965);transform-box:fill-box;transform-origin:center}.r-edge,.r-road,.r-walked,.r-dots{fill:none}.r-edge{stroke:#74c765;stroke-width:30}.m-island:not([data-open]) .r-edge{stroke:#b5d3cf}.r-road{stroke:#f4f7e4;stroke-width:24}.r-walked{stroke:#ffd75e;stroke-width:24}.r-dots{stroke:#ffffff;stroke-width:6;stroke-dasharray:0.1 15}.p-shade{fill:rgba(40,90,50,0.2)}.p-trunk{fill:#b98350}.p-leaf{fill:var(--leaf)}.p-shine{fill:var(--leaf-hi)}.m-land .p-stem{stroke:var(--leaf);stroke-width:3}.p-petal{fill:var(--petal)}.p-heart{fill:#fff3b0}.p-bank{fill:var(--sand)}.p-pond{fill:#7fd8ee}.p-ripple{fill:none;stroke:#ffffff;stroke-width:2.5}.m-sign{position:absolute;transform:translate(-50%,-50%);display:flex;align-items:baseline;gap:10px;padding:5px 16px 6px;border:3px solid var(--sand-lo);border-radius:16px;background:#fffdf4;box-shadow:0 3px 0 var(--sand-lo);white-space:nowrap}.m-sign h2,.m-sign p{margin:0;font-size:17px;font-weight:900;line-height:1.4}.m-sign p{font-size:var(--fs-label);color:var(--accent-deep)}.m-sign b{font-size:18px;font-variant-numeric:tabular-nums}.m-flag{position:absolute;width:21.200%;transform:translate(-29%,-92%)}.m-flag svg,.m-save svg,.m-stars svg{display:block;width:100%;overflow:visible}.f-pole{fill:none;stroke:#ffffff;stroke-width:5;stroke-linecap:round}.f-hill{fill:var(--leaf)}.f-top{fill:#ffffff}.m-flag .f-cloth{fill:#edf8e6;stroke:#ffffff;stroke-width:3}.m-flag .f-star{fill:#cfe8c4}[data-cleared] > .m-flag .f-cloth{fill:var(--accent)}[data-cleared] > .m-flag .f-star{fill:#ffffff}[data-gold] > .m-flag .f-cloth{fill:var(--gold);stroke:#fff3b0}[data-gold] > .m-flag .f-star{fill:#ffffff;stroke:var(--gold-lo);stroke-width:1.600}[data-gold] > .m-flag .f-pole{stroke:#f0a800}[data-gold] > .m-flag .f-top{fill:#fff3b0}.map .m-node{position:absolute;display:block;width:14.600%;min-width:0;min-height:0;aspect-ratio:1;padding:0;border:0;background:none;transform:translate(-50%,-50%)}.m-ball{position:absolute;inset:0;display:flex;align-items:center;justify-content:center;border-radius:50%;background:#f1f7ec;box-shadow:inset 0 0 0 3px #ffffff,0 calc(var(--u) * 3) 0 #8fcf83;color:var(--ink-weak)}.m-ball b{position:relative;font-size:calc(var(--u) * 21);font-weight:900;line-height:1;font-variant-numeric:tabular-nums}.m-node[data-cleared] .m-ball,.m-node[data-now] .m-ball{background:linear-gradient(170deg,var(--c-hi) 0%,var(--c) 45%,var(--c) 72%,var(--c-hi) 120%);box-shadow:inset 0 calc(var(--u) * -4) calc(var(--u) * 5) calc(var(--u) * -2) var(--c-lo),0 calc(var(--u) * 4) 0 var(--c-lo);color:#ffffff}.m-node[data-cleared] .m-ball::before,.m-node[data-now] .m-ball::before{content:"";position:absolute;left:20%;right:20%;top:7%;height:24%;border-radius:50%;background:linear-gradient(180deg,rgba(255,255,255,0.9),rgba(255,255,255,0.15))}.m-node[data-cleared] b,.m-node[data-now] b{font-size:calc(var(--u) * 24);text-shadow:1.5px 0 var(--c-lo),-1.5px 0 var(--c-lo),0 1.5px var(--c-lo),0 -1.5px var(--c-lo),1px 1px var(--c-lo),-1px 1px var(--c-lo),1px -1px var(--c-lo),-1px -1px var(--c-lo)}.m-node[data-cleared] b{margin-top:-4%}.map .m-node[data-now]{--c:#9350e6;--c-hi:#cfa6ff;--c-lo:var(--accent-deep);z-index:1;width:21%}.m-node[data-now] .m-ball{box-shadow:inset 0 calc(var(--u) * -5) calc(var(--u) * 6) calc(var(--u) * -2) var(--c-lo),0 0 0 calc(var(--u) * 4) #ffffff,0 calc(var(--u) * 5) 0 calc(var(--u) * 4) var(--c-lo);transform-origin:50% 100%;animation:m-hop 1.8s ease-in-out infinite}.still .m-node .m-ball{animation:none}.m-node[data-now] b{font-size:calc(var(--u) * 34)}@keyframes m-hop{0%,100%{transform:scale(1.04,0.95)}50%{transform:translateY(-11%) scale(0.98,1.03)}}.map button.m-node:active .m-ball{transform:translateY(4%) scale(0.95);animation:none}.m-stars{position:absolute;left:50%;bottom:-20%;width:100%;transform:translateX(-50%)}.m-stars path{paint-order:stroke;stroke-width:4.500;stroke-linejoin:round}.m-stars .on{fill:#ffd21f;stroke:#7a4500}.m-stars .off{fill:#ffffff;stroke:#8d7aa8}.m-node[data-now] .m-stars{width:86%;bottom:-15%}.m-node .crown{position:absolute;left:50%;top:-35%;width:62%;transform:translateX(-50%)}.m-node .crown svg{display:block;width:100%}.m-save{position:absolute;right:70%;bottom:60%;width:calc(var(--u) * 33)}.m-save .f-pole{stroke-width:4.500}.m-save .f-cloth{fill:#edf8e6;stroke:#ffffff;stroke-width:3;stroke-linejoin:round}.m-save[data-saved] .f-cloth{fill:#ff7a1a}.map .m-start{position:absolute;transform:translateY(-50%);height:44px;padding:0 14px;border:3px solid var(--accent);border-radius:999px;box-shadow:0 3px 0 var(--accent-deep);color:var(--accent-deep);font-size:15px;white-space:nowrap}.map .m-start.sure{background:var(--warn);border-color:var(--warn-deep);box-shadow:0 3px 0 var(--warn-deep);color:#ffffff}.m-more{position:relative;aspect-ratio:360 / 130;margin-bottom:calc(var(--u) * -8)}.m-mist,.m-mist svg{position:absolute;inset:0;width:100%;height:100%;overflow:visible}.x-land{fill:#a9dfe6}.x-road{fill:none;stroke:#c9f3fb;stroke-width:7;stroke-linecap:round;stroke-dasharray:0.1 14}.x-cloud{fill:#f3fdff}.m-more p{position:absolute;left:0;right:0;bottom:14%;margin:0;font-size:14px;font-weight:900;line-height:1.4;text-align:center}
+#app[data-screen="map"]{height:100vh;height:100dvh;min-height:0}.screen.map{--ball:52px;--done:#9156e0;--faint:#776691;--edge:#e3d8f2;--star:#ffb800;--star-off:#ddd2ea;min-height:0;padding:0;gap:0}.m-head{position:relative;flex:none;display:flex;align-items:center;justify-content:center;min-height:60px}.m-head h1{margin:0;font-size:22px;font-weight:900;line-height:1.3}.map .m-head button{position:absolute;left:12px;gap:6px;padding:0 8px;border:0;background:none;font-size:var(--fs-label)}.m-head button::before{content:"";width:9px;height:9px;border:solid currentColor;border-width:0 0 2px 2px;transform:rotate(45deg)}.m-foot{flex:none;padding:12px 16px 16px}.map .m-foot .mode.primary{width:100%}.m-list{isolation:isolate;flex:1;min-height:0;padding:24px 20px 0;overflow-x:hidden;overflow-y:auto;overscroll-behavior:contain;touch-action:pan-y;scrollbar-width:none}.m-list::-webkit-scrollbar{display:none}.m-island{display:flex;align-items:center;justify-content:space-between;height:70px;padding-bottom:2px;color:var(--faint)}.m-island + .m-island{border-top:2px solid #e6dcf3}.m-island h2,.m-island p{margin:0;font-weight:900;line-height:1.5}.m-island h2{font-size:var(--fs-head)}.m-island p{font-size:var(--fs-label)}.m-island[data-open]{display:block;height:auto;padding-bottom:6px;color:var(--ink)}.m-island[data-open] + .m-island[data-open]{padding-top:24px}.m-name{display:flex;align-items:center;height:34px;margin-bottom:10px}.m-gold{width:18px;margin-left:6px}.m-name p{margin:2px 0 0 auto;color:var(--ink-weak)}.m-name b{color:var(--accent-deep);font-size:19px;font-variant-numeric:tabular-nums}.m-half{display:flex;justify-content:space-between;height:90px}.map .m-node{position:relative;display:flex;align-items:center;justify-content:center;width:var(--ball);height:var(--ball);padding:0;border:0;border-radius:50%;background:var(--surface);box-shadow:inset 0 0 0 2px var(--edge);color:var(--faint)}.m-node b{font-size:20px;font-weight:900;line-height:1;font-variant-numeric:tabular-nums}.map button.m-node{color:var(--accent-deep)}.map .m-node[data-cleared]{background:var(--done);box-shadow:none;color:#ffffff}.map .m-node[data-stars="4"]{background:var(--block-yellow);color:var(--caution-ink)}.map .m-node[data-ring]{box-shadow:0 0 0 3px var(--canvas),0 0 0 6px var(--accent)}.m-gold svg,.m-stars svg,.m-save svg{display:block;width:100%}.m-stars{position:absolute;left:50%;top:calc(100% + 4px);width:44px;margin-left:-22px}.m-node[data-ring] .m-stars{top:calc(100% + 7px)}.map .on{fill:var(--star)}.map .off{fill:var(--star-off)}.m-save{position:absolute;z-index:-1;left:-13px;top:-10px;width:18px}.f-pole{stroke:#b9a4d8;stroke-width:1.5}.f-cloth{fill:#d3c5e6}[data-saved] .f-cloth{fill:#ff7a1a}@media (max-width:340px){.screen.map{--ball:48px}.m-save{left:-11px;width:16px}}
 </style>
 </head>
 <body>
@@ -182,7 +182,7 @@ infiniteItems: true,
 const islands = [
 {
 key: 'start',
-label: 'はじまりの しま',
+label: 'ステージ 1',
 normal: [
 { w: 5, h: 6, colors: 3, setups: [1, 1], walls: [0, 0] },
 { w: 5, h: 6, colors: 4, setups: [2, 2], walls: [0, 0] },
@@ -199,6 +199,9 @@ normal: [
 dopa: Array.from({ length: 10 }, () => ({ w: 5, h: 6, colors: 3, setups: [0, 0], walls: [0, 0] })),
 },
 ];
+
+
+const islandsSoon = ['ステージ 2', 'ステージ 3', 'ステージ 4', 'ステージ 5'];
 
 
 const halfStages = 5;
@@ -258,6 +261,7 @@ judge,
 warn,
 runs,
 islands,
+islandsSoon,
 halfStages,
 hint,
 rating,
@@ -6623,208 +6627,32 @@ var ui = (Dopa.ui = Dopa.ui || {});
 var kit = ui.kit;
 var el = kit.el;
 
-
-var WIDE = 360;
-var FOOT = 136;
-var HEAD = 104;
-
-var ROAD = [[82, 0], [156, 84], [236, 126], [298, 192], [212, 240]];
-var HALF = 336;
-var COLORS = ['red', 'yellow', 'blue', 'green'];
-
-
-var PICS = {
-tree: '<ellipse class="p-shade" cx="3" cy="1" rx="17" ry="5"/><path class="p-trunk" d="M-4 1V-14H4V1z"/><circle class="p-leaf" cy="-27" r="17"/><ellipse class="p-shine" cx="-6" cy="-35" rx="6" ry="4" transform="rotate(-28 -6 -35)"/>',
-bush: '<ellipse class="p-shade" cx="2" cy="1" rx="20" ry="4"/><path class="p-leaf" d="M-19 1a9 9 0 0 1 5-15a11 11 0 0 1 20-3a10 10 0 0 1 13 11a5 5 0 0 1-2 7z"/><ellipse class="p-shine" cx="-3" cy="-15" rx="5" ry="2.500"/>',
-flower: '<path class="p-stem" d="M0 0V-9"/><g class="p-petal"><circle cx="0" cy="-17" r="4"/><circle cx="-4.500" cy="-13" r="4"/><circle cx="4.500" cy="-13" r="4"/><circle cx="-2.500" cy="-8.500" r="4"/><circle cx="2.500" cy="-8.500" r="4"/></g><circle class="p-heart" cy="-12.500" r="3"/>',
-pond: '<ellipse class="p-bank" cx="0" cy="0" rx="36" ry="22"/><ellipse class="p-pond" cx="0" cy="2" rx="30" ry="17"/><path class="p-ripple" d="M-16 1q5-5 10 0t10 0M0 10q4-4 8 0t8 0"/>',
-};
-
-var SCENES = {
-start: [
-['pond', 82, 312, 1], ['tree', 42, 258, 1], ['flower', 128, 334, 1], ['flower', 146, 322, 0.8], ['tree', 36, 374, 0.85],
-['bush', 310, 398, 1], ['flower', 276, 418, 0.9],
-['tree', 318, 556, 0.8], ['bush', 60, 586, 1], ['flower', 100, 580, 0.9], ['flower', 150, 650, 0.9], ['tree', 282, 737, 1.05], ['tree', 62, 704, 1.05], ['flower', 104, 694, 1], ['bush', 130, 742, 0.9],
-],
-};
-
-
 function word(text, cls) { return el('span', { class: cls, 'data-nowrap': true, text: text }); }
 function svg(cls, box, inside, attrs) {
 var node = el('span', Object.assign({ class: cls, 'aria-hidden': 'true' }, attrs));
 node.innerHTML = '<svg viewBox="' + box + '">' + inside + '</svg>';
 return node;
 }
-function round(n) { return Math.round(n * 10) / 10; }
-
-function spot(stage) {
-var k = stage - 1;
-var at = ROAD[k % ROAD.length];
-return { x: at[0], y: FOOT + Math.floor(k / ROAD.length) * HALF + at[1] };
-}
+function star(cls, x, y) { return '<path class="' + cls + '" transform="translate(' + x + ' ' + y + ')" d="' + kit.star + '"/>'; }
+function same(a, b) { return a.island === b.island && a.stage === b.stage; }
 
 
-function curve(points, closed) {
-var n = points.length;
-var at = function (i) { return points[closed ? (i + n) % n : Math.max(0, Math.min(n - 1, i))]; };
-var parts = [];
-for (var i = 0; i < (closed ? n : n - 1); i++) {
-var a = at(i - 1);
-var b = at(i);
-var c = at(i + 1);
-var d = at(i + 2);
-parts.push({ from: 'M' + round(b.x) + ' ' + round(b.y), to: 'C' + [b.x + (c.x - a.x) / 6, b.y + (c.y - a.y) / 6, c.x - (d.x - b.x) / 6, c.y - (d.y - b.y) / 6, c.x, c.y].map(round).join(' ') });
-}
-return parts;
-}
-
-
-function coast(tall) {
-var left = [];
-var right = [];
-var END = 74;
-for (var i = 0; i <= 20; i++) {
-var y = 14 + ((tall - 40) * i) / 20;
-var end = Math.max(0, 1 - Math.min(y - 14, tall - 26 - y) / END);
-var bow = (1 - Math.sqrt(1 - end * end)) * 0.62;
-var wave = Math.cos((2 * Math.PI * (y - FOOT)) / HALF);
-var l = 20 - 8 * wave;
-var r = WIDE - 24 - 14 * wave;
-var mid = (l + r) / 2;
-left.unshift({ x: l + (mid - l) * bow, y: tall - y });
-right.push({ x: r + (mid - r) * bow, y: tall - y });
-}
-var line = curve(left.concat(right), true);
-return line[0].from + line.map(function (p) { return p.to; }).join('') + 'z';
-}
-
-
-function land(island, tall) {
-var shape = coast(tall);
-var use = function (cls, more) { return '<path class="' + cls + '" d="' + shape + '"' + (more || '') + '/>'; };
-var points = island.stages.map(function (s) { var p = spot(s.stage); return { x: p.x, y: tall - p.y }; });
-var road = curve(points);
-var line = function (list) { return list.map(function (p) { return p.from + p.to; }).join(''); };
-var all = road.length ? line(road) : '';
-var walked = line(road.filter(function (p, i) { return island.stages[i].cleared; }));
-var pics = (SCENES[island.key] || SCENES.start).filter(function (p) { return p[2] < tall - 40; }).sort(function (a, b) { return b[2] - a[2]; }).map(function (p) {
-return '<g transform="translate(' + p[1] + ' ' + (tall - p[2]) + ') scale(' + p[3] + ')">' + PICS[p[0]] + '</g>';
-}).join('');
-return svg('m-land', '0 0 ' + WIDE + ' ' + tall,
-use('l-foam', ' transform="translate(0 12)"') + use('l-side', ' transform="translate(0 12)"') + use('l-sand') + use('l-grass') +
-'<path class="r-edge" d="' + all + '"/><path class="r-road" d="' + all + '"/><path class="r-walked" d="' + walked + '"/><path class="r-dots" d="' + all + '"/>' + pics,
-{ 'data-allow-overflow': true });
-}
-
-
-function stars(count) {
-return svg('m-stars', '0 0 66 26', [0, 1, 2].map(function (i) {
-return '<path class="' + (i < count ? 'on' : 'off') + '" transform="translate(' + i * 21 + ' ' + (i === 1 ? 3 : 0) + ')" d="' + kit.star + '"/>';
-}).join(''));
-}
-
-function place(node, x, y, tall) {
-node.style.left = round((x / WIDE) * 100) + '%';
-node.style.top = round(((tall - y) / tall) * 1000) / 10 + '%';
-return node;
-}
-
-
-function stageNode(s, o) {
-var tap = o.mode === 'dopa' && s.open;
-var at = spot(s.stage);
-return place(el(tap ? 'button' : 'div', {
+function stageNode(s, at, now, tap) {
+return el(tap ? 'button' : 'div', {
 type: tap ? 'button' : null,
 class: 'm-node',
 'data-stage': s.stage,
 'data-stars': s.crown ? s.stars + 1 : s.stars,
 'data-open': s.open,
 'data-cleared': s.cleared,
-'data-now': o.now === s.stage,
-'data-color': COLORS[(s.stage - 1) % COLORS.length],
+'data-now': same(at, now),
 'aria-label': s.stage + 'めんめ',
-onclick: tap ? function () { o.start(s.stage); } : null,
+onclick: tap,
 }, [
-s.save ? svg('m-save', '0 0 30 46', '<path class="f-pole" d="M27 3V44"/><path class="f-cloth" d="M26 4 2 14 26 24z"/>', { 'data-save': true, 'data-saved': s.open }) : null,
-el('span', { class: 'm-ball' }, [
+s.save ? svg('m-save', '0 0 18 26', '<path class="f-pole" d="M16.500 0V26"/><path class="f-cloth" d="M15.800 1.500V14L0 7.800z"/>', { 'data-save': true, 'data-saved': s.open }) : null,
 el('b', { text: String(s.stage) }),
-s.crown ? ui.finale.crown() : null,
-s.cleared ? stars(s.stars) : null,
-]),
-]), at.x, at.y, o.tall);
-}
-
-
-
-function startButton(name, attrs, sure, go) {
-var timer = 0;
-var label = word(name);
-var node = el('button', Object.assign({ type: 'button', class: 'm-start', 'data-confirm': sure, onclick: function () {
-if (!sure || timer) {
-node.calm();
-go();
-return;
-}
-timer = setTimeout(node.calm, ui.timing().confirm);
-draw();
-ui.sound.play('pick');
-} }, attrs), [label]);
-var draw = function () {
-node.classList.toggle('sure', Boolean(timer));
-label.textContent = timer ? 'もう1どで はじまる' : name;
-};
-node.calm = function () {
-clearTimeout(timer);
-timer = 0;
-draw();
-};
-return node;
-}
-
-function islandNode(island, o) {
-var last = spot(island.stages.length);
-var tall = last.y + HEAD;
-var kids = [land(island, tall)];
-var beside = function (stage, node) { kids.push(place(node, 126, spot(stage).y, tall)); };
-var go = function (stage) { return function () { o.start({ island: island.island, stage: stage }); }; };
-kids.push(place(svg('m-flag', '0 0 76 96', '<ellipse class="f-hill" cx="22" cy="88" rx="22" ry="7"/><path class="f-pole" d="M22 8V88"/><path class="f-cloth" d="M24 12q13-8 25 0t24 0v34q-12 8-24 0t-25 0z"/><path class="f-star" transform="translate(33.500 15) scale(1.200)" d="' + kit.star + '"/><circle class="f-top" cx="22" cy="7" r="5"/>', { 'data-flag': true }), 277, FOOT + 34, tall));
-island.stages.forEach(function (s) {
-kids.push(stageNode(s, { mode: o.mode, now: o.now.island === island.island ? o.now.stage : null, tall: tall, start: function (stage) { go(stage)(); } }));
-});
-if (o.mode === 'normal' && island.open) {
-beside(1, startButton('はじめから', { 'data-start': island.island }, Boolean(o.run), go(1)));
-island.stages.forEach(function (s) {
-if (s.save && s.open) beside(s.stage, startButton('セーブポイントから', { 'data-start-save': island.island }, Boolean(o.run), go(s.stage)));
-});
-}
-kids.push(place(el('div', { class: 'm-sign' }, [
-el('h2', { 'data-nowrap': true, text: island.label }),
-island.score ? el('p', { 'data-nowrap': true, 'data-island-score': island.score }, ['スコア ', el('b', { text: kit.number(island.score) })]) : null,
-]), WIDE / 2, 58, tall));
-var node = el('section', {
-class: 'm-island',
-'data-island': island.island,
-'data-theme': island.key,
-'data-open': island.open,
-'data-cleared': island.cleared,
-'data-gold': island.gold,
-}, kids);
-node.style.aspectRatio = WIDE + ' / ' + tall;
-return node;
-}
-
-
-function more() {
-return el('div', { class: 'm-more', 'data-more': true }, [
-svg('m-mist', '0 0 360 130', '<path class="x-road" d="M212 130Q200 112 184 100"/><path class="x-land" d="M84 96q-8-44 40-52q18-30 58-26q44-8 62 26q46 8 36 52z"/>' +
-'<path class="x-cloud" d="M36 126a17 17 0 0 1 4-33a24 24 0 0 1 42-9a28 28 0 0 1 48-3a26 26 0 0 1 44 3a28 28 0 0 1 48-2a26 26 0 0 1 44 4a23 23 0 0 1 40 9a16 16 0 0 1 14 31z"/>', { 'data-allow-overflow': true }),
-el('p', { 'data-nowrap': true, text: 'つづきの しまは つくっているよ' }),
+s.cleared ? svg('m-stars', '0 0 66 26', [0, 1, 2].map(function (i) { return star(i < s.stars ? 'on' : 'off', i * 21, i === 1 ? 3 : 0); }).join('')) : null,
 ]);
-}
-
-
-function mainButton(name, stage, attrs, go) {
-return el('button', Object.assign({ type: 'button', class: 'mode primary', 'data-primary': true, onclick: go }, attrs), [word(name), word(stage + 'めんめ', 'mode-note')]);
 }
 
 
@@ -6832,29 +6660,91 @@ function render(root, o) {
 var map = Dopa.progress.map(ui.saved.data.progress, o.mode);
 var run = o.run ? Dopa.engine.view(o.run) : null;
 var now = run ? { island: run.island, stage: run.stage } : map.now;
-var spec = map.islands[now.island - 1].stages[now.stage - 1];
-var share = { mode: o.mode, run: o.run, now: now, start: o.start };
-var sea = el('div', { class: 'scroll m-sea', 'data-allow-scroll': true, 'data-sea': true }, [more()].concat(map.islands.map(function (i) { return islandNode(i, share); }).reverse()));
-var screen = el('div', { class: 'screen map' + (o.still ? ' still' : ''), 'data-map': o.mode }, [
+var ring = null;
+var nodes = [];
+var foot = el('div', { class: 'm-foot' });
+var openAt = o.still ? 0 : performance.now() + ui.timing().guard;
+
+function go(at) {
+if (performance.now() < openAt) return;
+if (run && same(at, now)) o.resume(o.run);
+else o.start(at);
+}
+
+
+function moveRing(at) {
+ring = at;
+nodes.forEach(function (n) { n.node.toggleAttribute('data-ring', same(n.at, at)); });
+var resume = run && same(at, now);
+foot.textContent = '';
+foot.appendChild(el('button', {
+type: 'button',
+class: 'mode primary',
+'data-primary': true,
+'data-resume': resume ? o.mode : null,
+'data-start': resume ? null : at.stage,
+'data-start-island': resume ? null : at.island,
+onclick: function () { go(ring); },
+}, [
+word(resume ? 'つづきから' : 'はじめる'),
+el('span', { class: 'mode-note', 'data-nowrap': true }, [at.stage + 'めんめ', run && !resume ? el('span', { 'data-ends': true, text: '・つづきは おわるよ' }) : null]),
+]));
+}
+
+
+function pick(island, s) {
+var at = { island: island.island, stage: s.stage };
+if (!same(at, now)) at.stage = island.stages.filter(function (x) { return x.open && x.stage <= s.stage; }).pop().stage;
+moveRing(at);
+}
+
+function islandNode(island) {
+var attrs = { class: 'm-island', 'data-island': island.island, 'data-open': island.open, 'data-cleared': island.cleared, 'data-gold': island.gold };
+var name = el('h2', { 'data-nowrap': true, text: island.label });
+if (!island.open) return el('section', attrs, [name]);
+var size = Dopa.config.halfStages;
+var halves = [];
+island.stages.forEach(function (s, i) {
+var at = { island: island.island, stage: s.stage };
+var can = s.cleared || s.open || same(at, now);
+var node = stageNode(s, at, now, !can ? null : o.mode === 'dopa' ? function () { go(at); } : function () {
+pick(island, s);
+ui.sound.play('pick');
+});
+nodes.push({ at: at, node: node });
+if (i % size === 0) halves.push(el('div', { class: 'm-half', 'data-half': halves.length + 1 }));
+halves[halves.length - 1].appendChild(node);
+});
+return el('section', attrs, [
+el('div', { class: 'm-name' }, [
+name,
+island.gold ? svg('m-gold', '3 2 18 18', star('on', 0, 0), { 'data-gold-star': true }) : null,
+island.score ? el('p', { 'data-nowrap': true, 'data-island-score': island.score }, ['スコア ', el('b', { text: kit.number(island.score) })]) : null,
+]),
+].concat(halves));
+}
+
+var done = map.islands.every(function (i) { return i.cleared; });
+var list = el('div', { class: 'scroll m-list', 'data-allow-scroll': true, 'data-list': true }, map.islands.map(islandNode).concat(Dopa.config.islandsSoon.map(function (label, i) {
+return el('section', { class: 'm-island', 'data-island-soon': true }, [
+el('h2', { 'data-nowrap': true, text: label }),
+done && i === 0 ? el('p', { 'data-more': true, 'data-nowrap': true, text: 'つくっているよ' }) : null,
+]);
+})));
+moveRing(now);
+if (o.pick) nodes[o.pick - 1].node.click();
+root.appendChild(el('div', { class: 'screen map', 'data-map': o.mode }, [
 el('div', { class: 'm-head' }, [
 el('button', { type: 'button', 'data-go': 'title', onclick: o.back }, [word('タイトルへ')]),
 el('h1', { 'data-nowrap': true, text: Dopa.config.runs[o.mode].label }),
 ]),
-sea,
-el('div', { class: 'm-foot' }, [
-run
-? mainButton('つづきから', now.stage, { 'data-resume': o.mode }, function () { o.resume(o.run); })
-: mainButton(spec.save ? 'セーブポイントから' : 'はじめる', now.stage, null, function () { o.start(now); }),
-]),
-]);
-screen.addEventListener('pointerdown', function (e) {
-screen.querySelectorAll('[data-confirm]').forEach(function (b) { if (!b.contains(e.target)) b.calm(); });
-}, true);
-root.appendChild(screen);
+list,
+foot,
+]));
 
-var node = sea.querySelector('[data-now]').getBoundingClientRect();
-var box = sea.getBoundingClientRect();
-sea.scrollTop += node.top + node.height / 2 - box.top - box.height * 0.5;
+var node = list.querySelector('[data-ring]').getBoundingClientRect();
+var box = list.getBoundingClientRect();
+if (node.bottom + node.height / 2 > box.bottom) list.scrollTop += node.top + node.height / 2 - box.top - box.height / 2;
 }
 
 ui.map = { render: render };
@@ -6939,6 +6829,8 @@ var PRESETS = [
 
 { screen: 'title', preset: 'busy', series: 'link', left: LEFT, saved: [12860, ['bomb', 'rocket']] },
 { screen: 'map', preset: 'normal', map: 'normal', marks: HALFWAY, left: { mode: 'normal', island: 1, from: { stage: 6 }, moves: 5 } },
+
+{ screen: 'map', preset: 'pick', map: 'normal', marks: { stars: [3, 2, 4, 1, 3, 3, 2], scores: [1840, 1520, 2960, 980, 2310, 2450, 1730] }, left: { mode: 'normal', island: 1, from: { stage: 8 }, moves: 5 }, look: { pick: 3 } },
 { screen: 'map', preset: 'dopa', map: 'dopa', marks: { stars: [4, 4, 3, 4, 4, 3, 4], scores: [2140, 2480, 1960, 2820, 2050, 2390, 3110] } },
 { screen: 'map', preset: 'save', map: 'normal', marks: HALFWAY },
 { screen: 'map', preset: 'full', map: 'normal', marks: { stars: [4, 3, 4, 3, 4, 3, 3, 4, 4, 3], scores: [1980, 2240, 2960, 2410, 2310, 2750, 2620, 3180, 2090, 3940] } },
@@ -7221,6 +7113,8 @@ var MODE_NOTE = { normal: '指で引いて、同じ色の出口へ', dopa: 'タ�
 function modeButton(mode, note, primary) {
 return el('button', { type: 'button', 'data-mode': mode, 'data-primary': primary, class: primary ? 'mode primary' : 'mode', onclick: function () {
 app.map = mode;
+app.look = null;
+app.still = false;
 show('map');
 ui.sound.play('pick');
 } }, [
@@ -7234,7 +7128,7 @@ function resumeButton(run) {
 var v = Dopa.engine.view(run);
 return el('button', { type: 'button', 'data-resume': v.mode, 'data-primary': true, class: 'mode primary', onclick: function () { play(run); } }, [
 el('span', { 'data-nowrap': true, text: 'つづきから' }),
-el('span', { class: 'mode-note', 'data-nowrap': true, text: v.modeLabel + '・' + v.islandLabel + ' ' + v.stage + 'めんめ' }),
+el('span', { class: 'mode-note', 'data-nowrap': true, text: v.modeLabel + '・' + v.islandLabel + '・' + v.stage + 'めんめ' }),
 ]);
 }
 
@@ -7242,7 +7136,7 @@ el('span', { class: 'mode-note', 'data-nowrap': true, text: v.modeLabel + '・' 
 function titleActions() {
 var run = ui.saved.latest();
 if (!run) return el('div', { class: 'actions' }, [modeButton('dopa', MODE_NOTE.dopa, false), modeButton('normal', MODE_NOTE.normal, true)]);
-return el('div', { class: 'actions' }, [el('div', { class: 'pair' }, [modeButton('dopa', 'ちずへ', false), modeButton('normal', 'ちずへ', false)]), resumeButton(run)]);
+return el('div', { class: 'actions' }, [el('div', { class: 'pair' }, [modeButton('dopa', 'ステージへ', false), modeButton('normal', 'ステージへ', false)]), resumeButton(run)]);
 }
 
 
@@ -7292,6 +7186,7 @@ ui.map.render(root, {
 mode: mode,
 run: ui.saved.data.runs[mode],
 still: app.still,
+pick: app.look && app.look.pick,
 resume: play,
 start: function (at) { start(mode, at); },
 back: function () { show('title'); },
