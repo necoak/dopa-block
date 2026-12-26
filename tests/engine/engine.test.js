@@ -882,17 +882,19 @@ test('評価（通常）：区切りちょうどで上がり、1つ外では上�
   const top = (2 * GREAT.normal - 100) * 100;
   assert.equal(at(top, 10000, SPARE), 'great');
   assert.equal(at(top - 1, 10000, SPARE), 'good');
-  // いいね！：残り2手で、平均をちょうどにする（連発の割合 ＝ 区切り×2 − 2/SPARE）
+  // いいね！：残りが left 手のとき、平均をちょうどにする連発（連発の割合 ＝ 区切り×2 − left/SPARE）。倍率が変わっても、ちょうどのまま
   const outs = 100 * SPARE * 100;
-  const mid = (2 * GOOD.normal * SPARE - 200) * 100;
-  assert.equal(at(mid, outs, 2), 'good');
-  assert.equal(at(mid - 1, outs, 2), 'plain');
+  const mid = (left) => (2 * GOOD.normal * SPARE - 100 * left) * 100;
+  for (const left of [2, 3]) {
+    assert.equal(at(mid(left), outs, left), 'good', `残り${left}手`);
+    assert.equal(at(mid(left) - 1, outs, left), 'plain', `残り${left}手`);
+  }
   // ギリギリ！：残り0・1だけ。割合が高ければ、すごーい！が先
-  assert.deepEqual([0, 1, 2].map((left) => at(5, 10, left)), ['close', 'close', 'plain']);
+  assert.deepEqual([0, 1, 2].map((left) => at(mid(2) - 1, outs, left)), ['close', 'close', 'plain']);
   assert.deepEqual([0, 1, 2].map((left) => at(10, 10, left)), ['close', 'close', 'good']);
   // 手数が0で止まってからアイテムで助かった面も、ギリギリ！（すごーい！が先なのは同じ）
-  assert.equal(at(5, 10, 3, { usedItem: true, saved: true }), 'close');
-  assert.equal(at(5, 10, 3, { usedItem: true }), 'plain');
+  assert.equal(at(mid(3) - 1, outs, 3, { usedItem: true, saved: true }), 'close');
+  assert.equal(at(mid(3) - 1, outs, 3, { usedItem: true }), 'plain');
   assert.equal(at(10, 10, SPARE, { usedItem: true, saved: true }), 'great');
 });
 
