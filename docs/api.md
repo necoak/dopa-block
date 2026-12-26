@@ -4,10 +4,10 @@
 
 規則の正は `docs/game-design.md`（企画書）で、この文書はそれを関数・操作・イベント・データの形に写したものです。食い違ったら企画書が正で、PM に知らせます。
 
-- **【M1】** の印は、手ざわりの試作（M1）で作った範囲。印のないものは M2 で作った。**【M3】** の印は M3 で作る（どのタスクで作るかは `docs/backlog.md` の M3 の節）
-- 2026-12-25 に、D-039（手数は面ごと、面の終わりは評価とスコア）に合わせて直した。**ドパリール・手数の戻り・次の面の下限3手はなくなった**（細部は D-041）。この分は「M2 の直し」（`docs/backlog.md` の T-207〜T-209）で作る
-- 2026-12-26 に、6回めの試遊の返事（D-047・D-048・D-050。細部は D-049）に合わせて足した。印は【6回め】で、`docs/backlog.md`「6回めの試遊の直し」（T-306〜T-308）で作る：クリア不能の判定（3.3節、局面 `over`、`hopeless`）、手数の警告（ブロックが出なかった手のあとだけの `movesLow`、`view.moves.level`）、要る手数（`Dopa.judge.need`、`view.moves.need`）、全部クリアのお祝い（9節の画面 `finale`）。**変わった約束は1つ**：手数が0になっても、もう届かないと確かに言えるときは `stuck` でなく `over` になる
-- 2026-12-26 に、ステージ制（D-059。M5）の約束を**11節**に足した。印は【M5】。島・面・★・進み具合・保存・面を選ぶ一覧・かべ。**前の節と食い違うところは11節が正**（前の節は、T-505 で前の形を消したあとに PM が直す）
+- 【M1】・M2・【M3】・【6回め】などの印は、いつ作ったかの目じるし（どれも、もうコードにある）
+- 2026-12-25 に、D-039（手数は面ごと、面の終わりは評価とスコア）に合わせて直した。**ドパリール・手数の戻り・次の面の下限3手はなくなった**（細部は D-041）
+- 2026-12-26 に、6回めの試遊の返事（D-047・D-048・D-050。細部は D-049）に合わせて足した。印は【6回め】：クリア不能の判定（3.3節、局面 `over`、`hopeless`）、手数の警告（ブロックが出なかった手のあとだけの `movesLow`、`view.moves.level`）、要る手数（`Dopa.judge.need`、`view.moves.need`）、全部クリアのお祝い（9節の画面 `finale`）。**変わった約束は1つ**：手数が0になっても、もう届かないと確かに言えるときは `stuck` でなく `over` になる
+- 2026-12-26 に、ステージ制（D-059。M5）の約束を**11節**に足し、T-505 で前の形（8面・5面、盤300から引く、`replay`、途中の回が1つ）を消したあと、2〜9.5節もいまのコードに合わせて直した。**2〜10節は共通の約束、11節はステージ制の分**（島と面・★とスコア・一覧・かべ）で、どちらも効く。**まだコードにないのは、【T-506】〜【T-508】の印の所だけ**
 - 2026-12-25 に、M2 のコードと突き合わせて細部を足し（H-012）、M3 の分（8節「画面とのつなぎ」、9節の目印）を足した
 - 2026-12-24 に、規則の変更（D-020〜D-023。1つの操作で出るのは、自分が動かしたブロック1個だけ）に合わせて書き直した。それより前の D-005・D-010〜D-017 と `docs/backlog.md` の Q-番号は、この文書と食い違うところでは効かない（細部は D-024）
 
@@ -28,12 +28,12 @@
 | `Dopa.config` | `config.js` | ゲームの数値（下の表） | dev-engine | 【M1】 |
 | `Dopa.util` | `util.js` | 共通の小道具（丸め、深いコピー） | dev-engine | 【M1】 |
 | `Dopa.rng` | `rng.js` | シード付き乱数 | dev-engine | 【M1】 |
-| `Dopa.boards` | `boards.js` | 盤のデータ（2.5節）。道具が書き出す | dev-engine | 【M1】 |
+| `Dopa.boards` | `boards.js` | 入っている盤のデータと、面ごとの割り当て（2.5節）。盤は道具が書き出す | dev-engine | 【M1】 |
 | `Dopa.board` | `board.js` | **規則の層**：盤1つの上の規則だけ（3.1節） | dev-engine | 【M1】 |
 | `Dopa.judge` | `judge.js` | **クリア不能の判定**：いまの盤・手数・アイテムで、まだ消し切れるか。消し切るのに要る手数も数える（3.3節）。`board.js` のあと、`engine.js` の前に読む | dev-engine | 【6回め】 |
 | `Dopa.engine` | `engine.js` | **進行の層**：1回のプレイの状態と操作（3.2節） | dev-engine | 【M1】 |
-| `Dopa.progress` | `progress.js` | かけらと模型、記録（8節） | dev-engine | M2 |
-| `Dopa.save` | `save.js` | 保存の形（文字列にする／読む。8節） | dev-engine | M2 |
+| `Dopa.progress` | `progress.js` | かけらと模型、記録（8節）、★・スコア・進み具合（11.5節） | dev-engine | M2 |
+| `Dopa.save` | `save.js` | 保存の形（文字列にする／読む。8節・11.6節） | dev-engine | M2 |
 | `Dopa.sim` | `sim.js` | 多数回の自動プレイ（9.5節） | dev-engine | M2 |
 | `Dopa.ui` | `src/ui/` | 画面 | dev-ui | 【M1】 |
 
@@ -41,7 +41,7 @@
 
 | | `Dopa.board`（規則） | `Dopa.engine`（進行） |
 | --- | --- | --- |
-| 知っていること | 盤、ブロック、出口、動ける行き先、出口の前か、じゃまなブロック、アイテムの当たる範囲 | モード、面、れんぞく、面ごとの手数、連発、アイテムの数、取り消し、評価とスコア、終わり |
+| 知っていること | 盤、ブロック、出口、かべ【T-506】、動ける行き先、出口の前か、じゃまなブロック、アイテムの当たる範囲 | モード、島と面、れんぞく、面ごとの手数、連発、アイテムの数、取り消し、評価とスコア、終わり |
 | 知らないこと | モード、れんぞく、手数、数の残り、乱数、面 | マスの上の規則（必ず `Dopa.board` を呼ぶ） |
 | 使う人 | `Dopa.engine`、`Dopa.sim`、`tools/boards.mjs`、画面（引いているあいだの見せ方だけ） | 画面、`Dopa.sim` |
 
@@ -52,20 +52,21 @@
 | `version`、`storage.key` | 版、保存のキー | 【M1】 |
 | `colors` | `[{ key, label, mark }]`。`key` は `'red'`・`'blue'`・`'yellow'`・`'green'` の順、`mark` は ●▲★◆ | 【M1】 |
 | `shapes` | 使ってよいブロックの大きさ `[[w, h], …]` | 【M1】 |
-| `boardGen` | 盤の条件（2.5節）。道具とテストだけが読む：`{ exitLen: [2, 3], count: { normal: 200, dopa: 100 }, maxTinyShare: 0.4, normal: { minOpen: 2 }, dopa: { minBlocks: 12, minOpen: 4, orderRuns: 20, orderSeed: 1, manyOpen: 3, minManyShare: 0.8 } }`。`exitLen` は出口の幅の最小と最大、`count` は入れる盤の数、`maxTinyShare` は 1×1 のブロックの割合の上限（D-025）、`minOpen` は始めに出せるブロックの数の下限、`minBlocks` はブロックの数の下限、`orderRuns`・`orderSeed` はでたらめな順に出す回数とシード、`manyOpen`・`minManyShare` は「出せるブロックが3個以上ある場面が8割以上」の3個と8割 | 【M1】（`count` は M2 から効く） |
+| `boardGen` | 盤の条件（2.5節）。道具とテストだけが読む：`{ exitLen: [2, 3], maxTinyShare: 0.4, normal: { minOpen: 2 }, dopa: { minBlocks: 12, minOpen: 4, orderRuns: 20, orderSeed: 1, manyOpen: 3, minManyShare: 0.8 } }`。`exitLen` は出口の幅の最小と最大、`maxTinyShare` は 1×1 のブロックの割合の上限（D-025）、`minOpen` は始めに出せるブロックの数の下限、`minBlocks` はブロックの数の下限、`orderRuns`・`orderSeed` はでたらめな順に出す回数とシード、`manyOpen`・`minManyShare` は「出せるブロックが3個以上ある場面が8割以上」の3個と8割。盤の大きさ・色の数・下ごしらえ・かべの数の条件は、面ごとに `islands` にある | 【M1】 |
 | `items` | `[{ key, label, labelKana, stuckMoves, size, dirs }]`。`stuckMoves`（3。M2）は、持ち手数が0で止まったとき（`stuck`）に使うと増える持ち手数（D-032(1)）。`key` は `'hammer'`・`'bomb'`・`'rocket'`。`labelKana` はドパモードで見せる名前。`size` はバクダンだけ（`3`。`size` × `size` マス）、`dirs` はロケットだけ（`['row', 'col']`。ボタンを押すたびに変わる順） | 【M1】（ハンマーとバクダン。`stuckMoves` は M2） |
-| `rules` | `bigEvery`（5。れんぞくがこの倍数で祝う）、`maxItems`（3）、`undoDepth`（1）、`lowMoves`（3。残りの手数がこの数以下なら、画面が「少ない」印を付けた。【6回め】からは画面は `view.moves.level` を読み、`level` はこの数を使わない。ブロックが残っていて残り3手以下なら、余裕はいつも2以下なので、`level` は2になる） | 【M1】は `bigEvery` だけ |
+| `rules` | `bigEvery`（5。れんぞくがこの倍数で祝う）、`maxItems`（3）、`undoDepth`（1）、`lowMoves`（3。いまは誰も読まない。画面は `view.moves.level` を読む） | 【M1】は `bigEvery` だけ |
 | `judge` | `{ deep: 3, boards: 300 }`。`deep` は、余裕（残りの手数 − 残りのブロック）がこれより大きいあいだは下ごしらえを数えない、の境目。`boards` は、1回の判定で調べる盤の数の上限（3.3節） | 【6回め】 |
 | `warn` | `{ spare: [5, 2] }`。手数の警告の余裕の境目（弱い・強い）。この数以下で `level` が1・2になる（6節「手数の警告」。D-050） | 【6回め】 |
-| `runs` | `{ normal: { label, stages: [{ w, h, colors, setups: [lo, hi] }], movesRate, startItems: ['hammer'] }, dopa: { label, stages: [{ w, h, colors, setups: [0, 0] }], infiniteItems: true } }`。`stages` は面の順、`colors` は色の数、`setups` は下ごしらえの最少の数の幅（両端を含む）。`movesRate` は、**面の始めの手数 ＝ その盤の `par` × これ（切り上げ。先に小数の誤差を丸める）** | M2（`label`・`infiniteItems` と、盤を作るときの `stages` は M1 から） |
-| `rating` | `{ grades: [{ key, label, multiplier, normal, dopa }], itemFor: 'best' }`。企画書5節「評価」の表と同じ順で、**上から見て、はじめに当てはまるもの**。`key` は `'best'`・`'great'`・`'close'`・`'good'`・`'plain'`、`label` は「さいこー！」など（どちらのモードも同じ言葉）、`multiplier` はかけらの倍率。`normal`・`dopa` は条件で、`{ min }`（割合の下限。整数の%。通常は2つの割合の平均、ドパモードは連発の割合）、`{ maxLeft }`（残りの手数がこれ以下。Q-19 が「する」なら `orStuck: true` を付け、その面で1度でも手数が0で止まっていれば当てはまる）、`{}`（いつでも）、`null`（そのモードでは出ない）。`normal` の `best` だけ `noItem: true`（その面でアイテムを使っていない）も付く。`itemFor` は、通常でアイテムがもらえる評価 | M2 の直し |
+| `runs` | `{ normal: { label, movesRate, startItems: ['hammer'] }, dopa: { label, infiniteItems: true } }`。`movesRate` は、**面の始めの手数 ＝ その盤の `par` × これ（切り上げ。先に小数の誤差を丸める）**。`movesRate` がないモードは手数を数えない | M2（`label`・`infiniteItems` は M1 から） |
+| `islands`・`islandsSoon`・`halfStages` | 島と面の決まり。面ごとの盤の条件、まだ作っていない島の名前、半分の面の数（11.1節） | 【M5】 |
+| `rating` | `{ grades: [{ key, label, multiplier, stars, normal, dopa }], itemFor: 'best' }`。企画書5節「評価」の表と同じ順で、**上から見て、はじめに当てはまるもの**。`key` は `'best'`・`'great'`・`'close'`・`'good'`・`'plain'`、`label` は「さいこー！」など（どちらのモードも同じ言葉）、`multiplier` はかけらの倍率、`stars` は★の数（3・3・2・2・1。`best` だけ `crown: true` も付く。【M5】）。`normal`・`dopa` は条件で、`{ min }`（割合の下限。整数の%。通常は2つの割合の平均、ドパモードは連発の割合）、`{ maxLeft }`（残りの手数がこれ以下。`orStuck: true` が付いていれば、その面で手数が0で止まってからアイテムで助かったときも当てはまる）、`{}`（いつでも）、`null`（そのモードでは出ない）。`normal` の `best` だけ `noItem: true`（その面でアイテムを使っていない）も付く。`itemFor` は、通常でアイテムがもらえる評価 | M2 の直し |
 | `score` | `{ perOut: 10, perMove: 200 }`。連発の点（1個につき 10 × 連発の数）と、残った手数1つの点 | M2 の直し |
 | `models` | `[{ key, label, need, unlock }]`。作る順。`unlock` は、完成すると通常の始めのアイテムがどう変わるか：`{ choice: 'bomb' }`（選べるものが増える）／`{ count: 2 }`（選べる数がこうなる）／`null` | M2 |
 | `hint` | `idleMs`（ドパモードで誘うまでの時間） | 【M1】 |
 
 ### 2.5 盤のデータ（`src/engine/boards.js`）【M1】
 
-【M5】面ごとの盤の割り当てと、かべの項目は11.2節。
+面ごとの割り当て（`islands`）の決まりと、かべの項目は11.2節。
 
 ```js
 Dopa.boards = {
@@ -80,23 +81,25 @@ Dopa.boards = {
     },
   ],
   dopa: [ /* 同じ形 */ ],
+  islands: [{ normal: ['n004', /* 面の順に10個 */], dopa: ['d006', /* 10個 */] }],   // 面ごとの盤の id（11.2節）
 };
 ```
 
 - **座標**：左上のマスが `(0, 0)`、右へ `x`、下へ `y`。ブロックの位置は左上のマス、`w` は横、`h` は縦のマス数
 - **出口**：辺は `'top'`・`'right'`・`'bottom'`・`'left'`。上下の辺の「始まり」は `x`、左右の辺は `y`。「幅」は辺に沿ったマス数（`config.boardGen.exitLen`。2〜3）。同じ色の出口は1つだけ。同じ辺の出口どうしは重ならない
 - 盤の色の数は `exits.length`。出口のある色のブロックが必ず1つ以上あり、出口のない色のブロックはない
-- 種別は、入っている配列（`normal`／`dopa`）で決まる。どの面に出せるかは `w`・`h`・色の数・`setups` から `config.runs` で選ぶ（盤のほうに面の番号を書かない）
-- 手で書き換えない。`tools/boards.mjs` が書き出す
-- **ファイルの中の書き方**（M2）：300面をそのまま並べると約120KBになるので、`boards.js` の中では盤1つを1行の短い文字列で持ち、読み込むときに上の形へ広げて `Dopa.boards` に入れる。読む側から見える形は変わらない。文字列の書き方は `boards.js` の先頭のコメントに書く（dev-engine が決める）。`dist/index.html` で盤が占める分は45KBまで
-- 盤の数は `config.boardGen.count`。試作の6面（`n004`〜`n006`・`d006`〜`d008`）は、id も中身もそのまま残して数に入れる（見本と自己テストが名前で使う）
+- 種別は、入っている配列（`normal`／`dopa`）で決まる。どの面で使うかは `islands` だけが知っている（盤のほうに面の番号を書かない）
+- **入っているのは、島の面で使う盤だけ**（いまは20）。どの盤も、ちょうど1つの面で使う。作った盤の全部（材料の盤300）は `tests/helpers/pool.js` にあり、ゲームには入らない。規則・判定のテストと、次の島の盤を作る材料に使う
+- 手で書き換えるのは `islands`（ファイルの中の `ISLANDS`）だけ。盤は、`node tools/boards.mjs --use` が材料から写す（9.5節）
+- **ファイルの中の書き方**：盤1つを1行の短い文字列で持ち、読み込むときに上の形へ広げて `Dopa.boards` に入れる。読む側から見える形は変わらない。文字列の書き方は `boards.js` の先頭のコメントに書く（dev-engine が決める）。材料の盤も同じ書き方
 
-盤の条件（企画書3・4節、D-023。数は `config.boardGen`）。`node tools/boards.mjs --check` と `tests/engine/boards.test.js` が、入っている全部の盤で確かめる：
+盤の条件（企画書3・4節、D-023。数は `config.boardGen`）。`node tools/boards.mjs --check` と `tests/engine/boards.test.js` が、入っている全部の盤で確かめる（材料の盤は `--check --pool`）：
 
 | 条件 | 通常 | ドパモード |
 | --- | --- | --- |
 | 形が正しい（重ならない、はみ出さない、大きさが `config.shapes` にある、出口の決まり、どのブロックも同じ色の出口に収まる大きさ） | ○ | ○ |
 | 解ける。`setups` が、本当に下ごしらえの最少の数。`par` が決まりどおり | ○ | ○（`setups` は 0） |
+| 使っている面（`config.islands`）の `w`・`h`・色の数・`setups` の幅に合う。使っている面は、ちょうど1つ | ○ | ○ |
 | 始めに出せるブロックの数 | 2個以上 | 4個以上 |
 | ブロックの数 | — | 12個以上 |
 | 1×1 のブロックの割合 | 4割以下 | 4割以下 |
@@ -124,7 +127,7 @@ board = {
 
 | 関数 | 返すもの |
 | --- | --- |
-| `fromData(data, { flip, colors })` | 2.5節のデータ → `board`。`flip` は左右の反転、`colors` は色の入れ替え（`{ red: 'blue', … }`）。省いたらそのまま |
+| `fromData(data, { flip, colors })` | 2.5節のデータ → `board`。`flip` は左右の反転、`colors` は色の入れ替え（`{ red: 'blue', … }`）。省いたらそのまま。面の盤は反転も入れ替えもしないので、エンジンはいつも `flip: false`・`colors: null` を渡す（保存の形を変えないために口だけ残した。D-080(2)） |
 | `problems(data)` | 2.5節の「形が正しい」に反するところの文字列の配列（なければ空） |
 | `reach(board, id)` | 動かせる行き先の全部：`[{ x, y, steps, exit }]`。いまのマス（`steps: 0`）も入る。`exit` は、**そのマスが出口の前か**（下の表）。`steps` の少ない順 |
 | `path(board, id, to, from)` | `from`（省くといまのマス）から `to` までの最短の道順 `[{ x, y }, …]`（両端を含む）。行けなければ `null` |
@@ -172,11 +175,13 @@ Dopa.engine.actions(state) -> [action] // いま出せる操作（UI はこれ�
 | --- | --- | --- |
 | `seed` | 整数か文字列。UI は起動時に作る（`?seed=` があればそれ） | 【M1】 |
 | `mode` | `'normal'` / `'dopa'` | 【M1】 |
+| `island` | 島の番号（1から）。省いたとき・範囲の外は1 | 【M5】 |
+| `stage` | 始める面（1から）。ドパモードはどの面でも効く。通常は半分の始め（1か6）だけ効き、ほかは1になる。範囲の外は1（11.4節） | 【M5】 |
 | `startItems` | 通常の始めに持つアイテム `['bomb', …]`（8節の `startItems` から選んだもの。2つ選べるときは `['bomb', 'bomb']` のように同じものでもよい）。**ちょうど `count` 個**でなければ（足りない・多い・選べないものが混ざる）、全部を捨てて決まりの始めのアイテム（ハンマー1つ）になる。省いてもハンマー1つで、2つ選べるようになっても増えない。だから、画面は通常を始めるたびに、ちょうど `count` 個を必ず渡す（8節「画面とのつなぎ」） | M2 |
 | `progress` | 8節の `progress`。`startItems` が選んでよいものかを確かめるのに使う（違えば決まりの始めのアイテムにする）。省くと、模型が1つもできていないとみなす | M2 |
-| `from` | **見本と確認のためだけ**：`{ stage, movesLeft, items, boards }`。その面・その残りから始める。`movesLeft` は1以上の整数で、**始めの面の、残りの手数だけ**を決める（`view.moves.start` は決まりの数のまま。次の面からは決まりの数。省くと決まりの数）。`boards` は面の順の盤の id（`[null, null, 'n006']`。`null` と足りない分は、ふつうに選ぶ）で、名前を書いた盤は反転も色の入れ替えもせず、データのまま出す（乱数を引く回数は変えない）。名前を書いた盤は、ほかの面の候補から外す（同じ回に2度出ない）。知らない id と、ほかのモードの盤の id は**例外**を投げる（見本の書きまちがいに気づくため。`create` が例外を投げるのは、ここだけ）。`items` は `{ hammer: 99 }` のように数を直に決める（`maxItems` を見ない。結果の画面の見本を、ブロックを全部壊して作るため） | 【M1】は `stage` と `items`。`movesLeft`・`boards` は M2 |
+| `from` | **見本と確認のためだけ**：`{ stage, movesLeft, items, boards }`。その面・その残りから始める。`stage` は、通常でもどの面でも効く（上の `stage` より先に見る）。`movesLeft` は1以上の整数で、**始めの面の、残りの手数だけ**を決める（`view.moves.start` は決まりの数のまま。次の面からは決まりの数。省くと決まりの数）。`boards` は面の順の盤の id（`[null, null, 'n006']`）で、名前を書いた面だけ、島の盤の代わりにその盤になる。`null` と足りない分は、島の盤のまま。ほかの面の盤の名前を書くと、同じ盤が2度出る（止めない）。知らない id と、ほかのモードの盤の id は**例外**を投げる（見本の書きまちがいに気づくため。`create` が例外を投げるのは、ここだけ）。`items` は `{ hammer: 99 }` のように数を直に決める（`maxItems` を見ない。結果の画面の見本を、ブロックを全部壊して作るため） | 【M1】は `stage` と `items`。`movesLeft`・`boards` は M2 |
 
-乱数を引く順（`create` の分を変えると見本が全部変わる）：`create` で1面ずつ、盤 → 左右の反転 → 色の入れ替え（`config.colors` の4色を並べ替えて、もとの4色に当てる。3色の盤にも緑が出る）。そのあとは、評価でアイテムがもらえるときに、種類を1回だけ引く（3つとも同じ確率）。ほかでは引かない（評価に運はない）。同じ回に同じ盤は2度出さない。面に出せる盤は、`w`・`h`・色の数が同じで、`setups` が幅に入るもの（通常の4面と7面は同じ50面から選ぶ）。
+盤は、島の面ごとに決まっている（11.2節）。`create` は乱数を引かず、盤の反転も色の入れ替えもしない。**乱数を引くのは、評価でアイテムがもらえるときの種類だけ**（1回。3つとも同じ確率。評価に運はない）。前の「面ごとに盤を引く」形は、T-505 で消した。
 
 #### 引いているあいだに画面が呼ぶもの【M1】
 
@@ -220,19 +225,6 @@ Dopa.engine.actions(state) -> [action] // いま出せる操作（UI はこれ�
 - アイテムを使った面でも、手数の割合と点は、いまの残りの数でそのまま計算する（`stuck` の3手で増えた分も入る）。上限は1
 - 「アイテムを使った」は、その面で `item` が通ったか。ドパモードの評価には関係しない
 
-#### 面を選んでやり直す `Dopa.engine.replay`（企画書6節。D-043）
-
-【M5】T-505 で消す。一覧から面を選ぶ形に替わる（11節）。
-
-```js
-Dopa.engine.replay(state, stage) -> { state, events }
-```
-
-- 使えるのは、ドパモードの `result` で、`stage` が着いた面（`1`〜`view.result.stage`）のとき。ほかは断る（`rejected`、`reason: 'phase'`）。`apply` の操作ではなく、`actions` にも出ない
-- 返る `state` は、同じ盤（id・反転・色）でその面の始め。イベントは `stageStarted`（`moves: null`）
-- `stage` より前の面の評価とスコアは残り、その面からあとは消える。れんぞく（いまも最高も）・`moves.used`・`shards` は0から（前の面のかけらを2度足さない）
-- 何回でもできる。やり直した回を途中で「おわる」と、それより先の面は、着いていない面に戻る
-
 ### 3.3 クリア不能の判定 `Dopa.judge`【6回め】
 
 企画書6節「クリア不能」、D-047・D-048。**通常だけ**。ドパモードは手数を数えないので呼ばない。
@@ -260,6 +252,8 @@ Dopa.judge.need(board) -> 整数               // いまの盤を手数だけ（
 - 余裕 M − n が `config.judge.deep` より大きいときは調べずに `null`。1回の判定で調べる盤は、アイテムの分も合わせて `config.judge.boards` まで。超えたら `null`
 - `need` は、下ごしらえの最少の数が分かれば「ブロックの数 ＋ その数」、`config.judge.boards` で打ち切ったら、確かに言える下限（本当の数より多くは言わない）。盤の数の上限は、下ごしらえを1つ増やして確かめるたびに数え直す。`over` のとき、残りの手数より必ず多い
 - 下ごしらえを数えるところは `tools/boards.mjs` の `findSetups` と同じ考え方（出せるものを全部出す → 置き直し1手ずつの幅優先）。答えは `findSetups` と必ず同じになる（テストで確かめる）。ただし遊んでいる端末で動くので、行ける範囲をビットで持つなど、速く小さく書く（下調べでは、`Dopa.board.reach` を使う形の約5倍速く、縮めて約5KB）。盤の形を見分ける名前は、縮めた数（ハッシュ）にしない（ぶつかると、まちがって終わらせる）
+- 調べられるのは、横7・縦8マスまでの盤（マスを8×8のビットで持つため）。それより大きい盤では、いつも `null`（終わらせない）。いまの盤は 6×8 まで
+- かべのある盤での決まりは11.3節【T-506】
 
 いつ呼ぶか：通常の `move` と `item` のあと、手数を決めて、消し切っていないと分かったところで1回だけ。`undo`・`next`・`create` のあとと、`view` の中では呼ばない（例外は、`stuck` のときの `helps` と、`over` のときの `need` だけ）。
 
@@ -275,7 +269,7 @@ Dopa.judge.need(board) -> 整数               // いまの盤を手数だけ（
 | `clear` | `clear`（プレイ画面の上に重ねて出す。9節） | `next` | 【M1】 |
 | `result` | `result` | なし（次の回は `create`） | 【M1】 |
 
-回の外の画面：`title`（回がない。続きがあれば保存の `run` から）と `album`（`Dopa.progress` を見せるだけ）には、phase がない。
+回の外の画面：`title`（回がない。続きがあれば保存の `runs` から）と `album`（`Dopa.progress` を見せるだけ）には、phase がない。
 
 進み方：
 
@@ -346,7 +340,7 @@ create → play ─（消し切った）→ clear ─ next → play（次の面�
 
 | type | 主な中身 | いつ |
 | --- | --- | --- |
-| `stageStarted` | `stage`、`stages`、`moves`（面の始めの手数。ドパモードは `null`）。`next` で次の面に入ったとき | 【M1】（`moves` は M2 の直し） |
+| `stageStarted` | `stage`、`stages`、`moves`（面の始めの手数。ドパモードは `null`）、`save`（通常のセーブポイントに入ったときだけ `true`。ほかは項目ごとない。11.4節）。`next` で次の面に入ったとき | 【M1】（`moves` は M2 の直し、`save` は【M5】） |
 | `blockMoved` | `id`（引いた・押したブロック）、`path`（始めのマスから止まるマスまで。もう出口の前にいたら、いまのマス1つだけ）、`by`：`'drag'` ／ `'tap'` | 【M1】 |
 | `itemUsed` | `item`、`x`、`y`、`dir`、`left`（使ったあとの残り。無限なら `null`） | 【M1】 |
 | `blockBroken` | `id`、`color`、`x`、`y`、`w`、`h`、`last`（面の最後の1個なら `true`）。壊した1個につき1つ。`id` の小さい順 | 【M1】 |
@@ -395,7 +389,7 @@ stuck でアイテムを使って「ここまで！」になり、もどした  
 
 手数の警告【6回め】（企画書6節、D-050。通常だけ。数は `config.warn`）：
 
-- **余裕** ＝ 残りの手数 − 残りのブロック（`view.moves.spare`）。ブロックが出た手では変わらず、出さずに置いた手でだけ1減る。下ごしらえは数えない。最短で解くと、余裕は7より小さくならない（入っている盤200枚。倍率1.55）
+- **余裕** ＝ 残りの手数 − 残りのブロック（`view.moves.spare`）。ブロックが出た手では変わらず、出さずに置いた手でだけ1減る。下ごしらえは数えない。最短で解くと、余裕は7より小さくならない（材料の通常の盤200枚。倍率1.55）
 - `view.moves.level`：`2`（強い）は、余裕が `spare[1]`（2）以下。`1`（弱い）は、余裕が3〜`spare[0]`（5）。ほかは `0`。局面が `play`・`stuck`・`over` のあいだは、どの操作のあとでも、いまの余裕で決まる（色のため）。`clear` と `result` では `0`（間に合ったことを責めない。D-044）
 - `movesLow` を出すのは、**ブロックが出なかった `move`** のあとで、局面が `play` のまま、余裕が `spare[0]`（5）以下のとき。当てはまる手では毎回出す（境目をまたいだ手だけではない）
 - 出さないとき：ブロックが出た手（残りの手数がいくつでも）、`stuck`・`over` になった手（札や知らせが言うので）、`item`、`undo`
@@ -410,11 +404,13 @@ stuck でアイテムを使って「ここまで！」になり、もどした  
 ```js
 {
   phase, version, mode, modeLabel,                                     // 【M1】
-  stage, stages,                                                       // 【M1】何面め（1から）／全部で何面
+  stage, stages,                                                       // 【M1】何面め（1から）／その島の面の数（10）
+  island, islandLabel, islands,                                        // 【M5】島の番号（1から）／「ステージ 1」／できている島の数
   board: {                                                             // 【M1】Dopa.board にそのまま渡せる
     w, h,
     exits:  [{ color, mark, side, at, len }],
-    blocks: [{ id, color, mark, x, y, w, h }]
+    blocks: [{ id, color, mark, x, y, w, h }],
+    walls:  [{ x, y }]                                                 // 【T-506】かべのマス。ない盤でも、いつも配列（空）
   },
   blocksLeft,                                                          // 【M1】残りのブロックの数（企画書 U9）
   moves: { used, left, start },                                        // 【M1】used はこの回で使った数。left はこの面の残り、start はこの面の始めの決まりの数（M2 の直し）。数えないとき（ドパモード）は left も start も null。
@@ -429,49 +425,60 @@ stuck でアイテムを使って「ここまで！」になり、もどした  
   clear: {                                                             // M2 の直し。中身の決め方は3.2節
     stage, bestStreak, grade, label, combo, outs, comboShare,          // combo はこの面の連発の最高（combo.best）、label は評価の言葉
     movesLeft, movesStart, movesShare,                                 // ドパモードは3つとも null
-    points: { combo, moves }, score, item, shards, multiplier, gained  // gained ＝ shards × multiplier
+    points: { combo, moves }, score, item, shards, multiplier, gained, // gained ＝ shards × multiplier
+    stars, crown                                                       // 【M5】★の数（1〜3）と、かんむり（真偽）
   } | null,
-  result: { cleared, reason, stage, stages, blocksLeft, bestStreak, movesUsed, shards, score, grades } | null   // 【M1】（reason・shards は M2。score と grades は M2 の直し。grades は消し切った面の順の評価の key）
+  result: {                                                            // 【M1】（reason・shards は M2。score と grades は M2 の直し）
+    cleared, reason, stage, stages, blocksLeft, bestStreak, movesUsed, shards, score,
+    grades,                                                            // 消し切った面の順の評価の key（途中の面から始めた回は、始めた面から）
+    restart                                                            // 【M5】通常で失敗したとき、始め直す面。ほかは null（11.4節）
+  } | null
 }
 ```
 
 - `modeLabel` と `items[].label` は、ドパモードではひらがなとカタカナだけの言葉を返す
 - `clear` は phase が `clear` のときだけ、`result` は `result` のときだけ入る。ほかは `null`。`phase` が `clear`・`result` のあいだも `board` は入る（消し切ったら `blocks` は空）
 - `shards.stage`・`combo`・`score.stage` は、`clear` と `result` でも、その面の数のまま残る（始めに戻るのは、次の面に入ったとき）。`clear` に入った時点で、`shards.run`・`score.run` にはこの面の分が、`items` にはもらったアイテムが、もう入っている（画面が、数え上げが終わるまで見せないのは演出）
-- `state` の中身（`rng`、面ごとの盤の割り当て、取り消しのための控えなど）は画面が読まない
+- 回のスコア（`score.run`・`result.score`）は、画面には出さない（画面は面と島のスコア。11.5節）。自動プレイが使う
+- `state` の中身（`rng`、面ごとの盤の割り当て `boards: [{ id, flip: false, colors: null }]`、取り消しのための控えなど）は画面が読まない
 
 ## 8. 保存
 
-【M5】`format` は2になり、途中の回はモードごとに1つ、★が増える（11.5・11.6節）。
-
-M2 で形（`Dopa.save`・`Dopa.progress`）を作った。画面とつなぐのは M3（下の「画面とのつなぎ」）。
+形は `Dopa.save`・`Dopa.progress` が決め、読み書きは画面がする（下の「画面とのつなぎ」）。
 
 ```js
 data = {
-  format: 1,
-  progress: { shards, records: { clears, bestStage, bestStreak, bestScore: { normal, dopa } } },   // かけらの合計と、記録（bestScore だけがモードごと。ほかは通常だけ）
+  format: 2,
+  progress: {
+    shards,                                                          // かけらの合計
+    records: { clears, bestStage, bestStreak },                      // 記録。通常だけ
+    stars, scores, shown,                                            // 【M5】面ごとの★・スコア（どちらのモードも。11.5節）
+  },
   sound: true,
   startItems: ['bomb'],                                              // 【M3】タイトルで選んだ始めのアイテム。まだ選んでいなければ []（D-038）
-  run: state | null                                                  // 途中の回（Dopa.engine の state をそのまま）
+  runs: { normal: state | null, dopa: state | null },                // 【M5】途中の回（Dopa.engine の state をそのまま）。モードごとに1つ
+  mode: 'normal' | 'dopa' | null,                                    // 【M5】最後に遊んだモード（タイトルの「つづきから」が使う）
 }
 
 Dopa.save.empty() -> data
 Dopa.save.serialize(data) -> string
 Dopa.save.parse(string) -> { data, broken }                          // 例外を投げない
 
-Dopa.progress.addRun(progress, state) -> { progress, gained, steps, beats }  // 結果に着いた回を1回だけ足す
-Dopa.progress.view(progress) -> { shards, models: [{ key, label, need, have, done }], current, records }   // current は、いま作っている模型の key。全部できたら null
+Dopa.progress.addRun(progress, state) -> { progress, gained, steps, beats, island }  // 結果に着いた回を1回だけ足す。island は11.5節
+Dopa.progress.view(progress) -> { shards, models: [{ key, label, need, have, done }], current, records, scores }   // current は、いま作っている模型の key。全部できたら null。scores は11.5節
 Dopa.progress.startItems(progress) -> { count, choices: [key…] }      // 通常の始めに選べるアイテム（count 個。同じものを2つでもよい）
 ```
+
+`addStars`・`map`・`cleanStars`・`cleanScores` は11.5節。
 
 - キーは `dopablock.v1`（`config.storage.key`）の1つだけ。全部を1つの文字列で書く
 - 模型は、かけらの合計（`shards`）から毎回計算する（できた模型を別に保存しない。二重の正を作らない）
 - `steps` は、模型の伸びを順に見せるための `[{ model, from, to, need, done }]`
-- 途中で終わった回（`cleared: false`。ドパモードの「おわる」も）も、同じように `addRun` で足す。`bestScore` も、途中で終わった回を入れて最高を残す
-- `beats` は、この回が前の記録を超えたもの（`'bestStage'`・`'bestStreak'`・`'bestScore'`。前が0のとき、つまりはじめての記録は入れない）。画面は「新記録」の印に使い、自分でくらべない（M2 の直し）
-- phase が `result` になったら、画面はすぐ `addRun` した `progress` と `run: null` を**いっしょに1回で**書く（閉じて開き直しても、2度足されない）
-- 途中の回は、`apply` のたびに書く。続きから始めたときも、もらえるアイテムは引き直されない（`rng` が `run` に入っている）
-- `parse` は、読めなければ `empty()` と `broken: true` を返す。`run` だけが読めない・版（`state.v`）が違う・色の割り当てが4色の並べ替えでない（H-016）ときは、`run` だけを `null` にして `progress` を残す（`broken` は `false`）。記録や音だけが読めないときも、そこだけを始めの値（0、音あり）にする（`bestScore` のない前の形も同じ）
+- 途中で終わった回（`cleared: false`。ドパモードも）も、同じように `addRun` で足す。結果に着いていない回を渡すと、何も足さない（`gained` は0、`steps`・`beats` は空、`island` は `null`）
+- `beats` は、この回が前の記録を超えたもの（`'bestStage'`・`'bestStreak'`。前が0のとき、つまりはじめての記録は入れない。ドパモードは記録がないので、いつも空）。画面は「新記録」の印に使い、自分でくらべない（M2 の直し）
+- phase が `result` になったら、画面はすぐ `addRun` した `progress` と、そのモードの `runs` を `null` にしたものを**いっしょに1回で**書く（閉じて開き直しても、2度足されない）
+- 途中の回は、`apply` のたびに書く。続きから始めたときも、もらえるアイテムは引き直されない（`rng` が `state` に入っている）
+- `parse` は、読めなければ（JSON でない・知らない `format`・かけらの数がおかしい）`empty()` と `broken: true` を返す。途中の回だけが読めないときは、その回だけを `null` にして、ほかは残す（`broken` は `false`。確かめることは11.6節）。記録・★・スコア・音・始めのアイテム・モードも、読めないところだけを始めの値にする。知らない項目（前の版の `run`・`records.bestScore` など）は読み飛ばす。前の形（`format` 1）からの引き継ぎは11.6節
 - `parse(null)`（まだ保存がない）は `empty()` と `broken: false`、空の文字列は `broken: true`
 - 読み書きは UI 側（`src/ui/storage.js`）で必ず try/catch に包む。使えなくても遊べる（`CLAUDE.md`）
 - `?seed=`・`?screen=`・`?preset=`・`?selftest` で開いたときは保存しない
@@ -484,10 +491,11 @@ Dopa.progress.startItems(progress) -> { count, choices: [key…] }      // 通�
 | --- | --- |
 | 正 | 開いているあいだの正は、画面が持つ `data`（メモリの中）。`localStorage` は写し。**書けなくても `data` は進む**（そのページを閉じるまでは、模型も始めのアイテムもふつうに育つ） |
 | 読む | 起動のとき1回だけ（`parse(store.read(key))`）。起動しただけでは書かない（読めなかった保存を、遊ぶ前に消さない） |
-| 書く | 状態が変わった `apply` 1回につき1回、回を始めたとき、ドパモードの面のやり直し（`Dopa.engine.replay`）を始めたとき、結果に着いたとき、音の入切・始めのアイテムの選びを変えたとき。引いている途中（指が動くだけ）では書かない |
-| 結果に着いた | `result` に変わったその場で `addRun` を1回だけ呼び、返った `{ progress, gained, steps }` を画面が覚えて、結果の画面はそれを描く。**描くたびに `addRun` を呼ばない** |
-| 続きから | `data.run` があれば、`play`・`stuck`・`over`・`clear` のどの局面からでも、その `state` をそのままプレイ画面に渡す。`result` の回は書かないので、読んだ `run` が `result` なら捨てる（`parse` は通す。続きとして見せず、`addRun` もしない） |
-| 続きがあるのに新しく始める | 先に、残っていた回を「おわる」で閉じて、かけらを足す（`phase` が `clear` なら `next` を1回 → まだ `result` でなければ `giveUp` → `addRun`）。それから新しい回を `create` する。消した分のかけらは、なくならない（企画書7節） |
+| 書く | 状態が変わった `apply` 1回につき1回、回を始めたとき、音の入切・始めのアイテムの選びを変えたとき。引いている途中（指が動くだけ）では書かない。【M5】`clear` になったときは、`addStars` した `progress`（★とスコア）と途中の回を**1回で**書く |
+| 結果に着いた | `result` に変わったその場で `addRun` を1回だけ呼び、返った答えを画面が覚えて、結果の画面はそれを描く。**描くたびに `addRun` を呼ばない** |
+| 一覧へもどる【M5】 | 途中の回を閉じない（`giveUp` も `addRun` もしない）。次に、その続きから始まる |
+| 続きから | `play`・`stuck`・`over`・`clear` のどの局面からでも、その `state` をそのままプレイ画面に渡す。タイトルでは `data.mode` の回（なければ、もう1つのモードの回）、一覧ではそのモードの回【M5】。`result` の回は書かないので、読んだ回が `result` なら捨てる（`parse` は通す。続きとして見せず、`addRun` もしない） |
+| 続きがあるのに新しく始める | **同じモードの**回が残っていれば、先に「おわる」で閉じて、かけらを足す（`phase` が `clear` なら `next` を1回 → まだ `result` でなければ `giveUp` → `addRun`）。それから、始める島と面（`island`・`stage`）を渡して `create` する。もう1つのモードの回には触らない【M5】。消した分のかけらは、なくならない（企画書7節） |
 | 始めのアイテム | `Dopa.progress.startItems` の `count` 個ちょうどを、いつも `create` に渡す（`progress` もいっしょに）。選んだものが足りなければ `choices` の先頭（ハンマー）で埋め、多ければ切る。`addRun` の前と後の `startItems` をくらべ、選べる種類が増えたら、増えたものを次の回の選びにする。個数が増えたら、いま選んでいるものをもう1つ足す（Q-18） |
 | 差し替え口 | `Dopa.ui.store` の読み書き先を、自己テストが作りものに差し替えられるようにする（ふつう・読むと例外・書くと例外・ない、の4つ）。本物の `localStorage` には触らない |
 
@@ -502,7 +510,7 @@ Dopa.progress.startItems(progress) -> { count, choices: [key…] }      // 通�
 
 音の設定（`sound`）は、振動の入切も兼ねる【M4】。形は変えない（振動だけの設定は持たない。D-058）。
 
-クリア不能と保存【6回め】：`over` もほかの局面と同じに書き、続きから開くと、同じ「ここまで！」の札（もどせるなら、もどすも）が出る。`state` に足す項目はなく、`STATE_VERSION` は4のまま（前の版の途中の回も読める）。ただし、アイテムで `over` になった回だけは、`run.history` の控えに `items`・`usedItem`・`saved`・`phase`・`history` も入る（D-053）。これらのない控えと、空の `history`（前の版）も読む。`over` でない回の控えにこれらがあるか、中身がおかしければ、`run` だけを捨てる。`parse` は、`over` の回を、通常・ブロックが残っている・消し切っていない面のときだけ通す（本当に不能かは計算し直さない）。前の版で書いた回は、もう不能でも `play`・`stuck` のまま開き、次の1手で判定される。
+クリア不能と保存【6回め】：`over` もほかの局面と同じに書き、続きから開くと、同じ「ここまで！」の札（もどせるなら、もどすも）が出る。アイテムで `over` になった回だけは、`state.history` の控えに `items`・`usedItem`・`saved`・`phase`・`history` も入る（D-053）。`over` でない回の控えにこれらがあるか、中身がおかしければ、その回だけを捨てる。`parse` は、`over` の回を、通常・ブロックが残っている・消し切っていない面のときだけ通す（本当に不能かは計算し直さない）。
 
 ## 9. 画面の約束（tools/shot.mjs と e2e と品質ゲートが読む）
 
@@ -557,19 +565,16 @@ Dopa.progress.startItems(progress) -> { count, choices: [key…] }      // 通�
 
 面の終わり（`clear`）は、別の画面に移らず、プレイ画面の上に重ねて出す。`listScreens()` には `clear` を入れ、`?screen=clear&preset=…` で開いたときの `#app[data-screen]` は `clear`。遊んでいる途中は `play` のままで、`data-phase` で見分ける。
 
-結果の `[data-score]` は `view.result.score`、`[data-grades]` の子の `[data-grade]` は `view.result.grades` の順（M2 の直し）。
-
 全部クリアのお祝い【6回め】（企画書6節「全部クリアのお祝い」。両方のモード）：
 
 - 画面の名前は `finale`（`listScreens()` に入れる。見本は `finale`・`finale:dopa`）。**流れ**：最後の面の評価の札 → `next` を渡して `result` にし、いつもどおり `addRun` と保存を済ませる → `view.result.cleared` が `true` なら `finale` → 結果。途中で閉じても、かけらも記録もなくならない（開き直すとタイトル）
 - 画面全体が専用の絵で、盤と札は出さない。押せば、どこでも結果へ進む（出た直後の連打の守りは `timing.js` の `guard`）。押さなくても、しばらくで結果へ進む
-- 出すのは `view.result`（面の数、評価の並び、スコア）だけ。画面でくらべたり足したりしない。ドパモードは漢字と手数を出さない
-- 途中で終わった回（`cleared: false`）には出さない。ドパモードで面をやり直して最後まで行ったときは、また出す
+- 出すのは `view.result`（面の数、評価の並び）と、`addRun` の `island.score`（島のスコア。11.5節）だけ。画面でくらべたり足したりしない。ドパモードは漢字と手数を出さない
+- 途中で終わった回（`cleared: false`）には出さない。途中の面から始めた回でも、最後の面まで消し切れば出す
 
 | 目印 | 中身 |
 | --- | --- |
-| `[data-finale]` | お祝いの画面の根もと。値は `view.mode`。中に、面の数だけ `[data-grade]`（`view.result.grades` の順） |
-| `[data-cleared]` | 結果の画面の根もと。`view.result.cleared` が `true` のときだけ付き、お祝いの見た目になる |
+| `[data-finale]` | お祝いの画面の根もと。値は `view.mode`。中に、この回で消し切った面の数だけ `[data-grade]`（`view.result.grades` の順）と、`[data-score]`（島のスコア） |
 | `.fin-veil` | 結果の画面が `finale` から来たときだけ、上に重なるお祝いの空の色。`timing.js` の `finale.leave`（0.28秒）で引いて、要素ごと消える。指は通す。結果を直接開いた見本と、動きを減らす設定では作らない |
 
 お祝いのための口（UI の内部の約束で、エンジンには関係しない）：
@@ -594,22 +599,21 @@ Dopa.progress.startItems(progress) -> { count, choices: [key…] }      // 通�
 
 | 目印 | 中身 |
 | --- | --- |
-| `[data-resume]` | タイトルの「つづきから」のボタン。値は残っている回のモード。`data.run` があるときだけ作り、そのときの主ボタン（`data-primary`）になる |
-| `[data-mode]` | タイトルのモードのボタン（いまと同じ）。続きがあるときは2回押し（`data-confirm`）になる |
+| `[data-resume]` | タイトルと一覧の「つづきから」のボタン。値は残っている回のモード。途中の回があるときだけ作り、そのときの主ボタン（`data-primary`）になる（一覧は11.7節） |
+| `[data-mode]` | タイトルのモードのボタン。押すと、そのモードの一覧へ行く（1回押し。途中の回は残る） |
 | `[data-start-item]` | 通常の始めのアイテムの枠。値はいま選んでいるアイテムの `key`。`startItems().count` 個。選べるものが1種類だけのときは作らない |
 | `[data-model="house"]` など | 模型1つ。`data-have`・`data-need` は、画面が見せ終えた（伸び終わった）ときに `Dopa.progress.view` と同じ値。できあがったら `data-done` を付ける。タイトル・結果・図鑑のどこでも同じ目印 |
 | `[data-next]` | 次の目標までの残り。値は、いま作っている模型の `need - have`。全部できたら作らない |
-| `[data-go]` | 画面を移るボタン。値は行き先（いまの `title`・`again` に `album` を足す） |
-| `[data-replay]` | ドパモードの結果の、着いた面のボタン。値は面の番号。押すと `Dopa.engine.replay` |
-| `[data-beat]` | 新記録の印。値は `addRun` の `beats` の1つ |
+| `[data-go]` | 画面を移るボタン。値は行き先（`title`・`map`・`again`・`album`） |
+| `[data-beat]` | 新記録の印。値は `addRun` の `beats` の1つか、`island`（島の新記録。11.7節） |
 | `[data-unlock]` | 模型ができて、もらえるもの。値は `models[].unlock` の `choice` か `count` |
 | `[data-shards]` | 6つとも完成したあとの、かけらの合計 |
 | `[data-new]` | 閉じた回でできて、まだ見ていない模型がある（`ui.saved.news`）。タイトルの図鑑の札（`[data-go="album"]`）と、図鑑のその模型の枠に付く。値はない |
 | `[data-state]` | 図鑑の模型の枠。`done`（できた）・`now`（いま作っている）・`far`（まだ） |
-| `[data-record]` | 図鑑の記録の1行。値は `clears`・`bestStage`・`bestStreak`・`normal`・`dopa`（モードごとの最高のスコア）・`shards`（かけらの合計）。0なら「まだ」と出す |
+| `[data-record]` | 図鑑の記録の1行。値は `clears`・`bestStage`・`bestStreak`・`normal`・`dopa`（モードごとの、全部の島のスコアの合計）・`shards`（かけらの合計）。0なら「まだ」と出す |
 | `#app[data-growing]` | 結果の、模型の伸びを見せているあいだだけ |
 
-見本の名前は企画書9節「画面一覧」の表。そのほかに、`play` の `rocket`・`streak`・`call`・`call-big`・`blocked`、`result` の `dopa-stop`（ドパモードを3面めで「おわる」。遊び直せる面と、まだの面）がある。【6回め】で `play:warn`・`play:over`・`play:over-item`・`finale`・`finale:dopa` を足す。
+見本の名前の正は `Dopa.ui.listPresets()`。企画書9節「画面一覧」の表と、そのほかに `play` の `rocket`・`streak`・`call`・`call-big`・`blocked`・`warn`・`over`・`over-item`、`finale`・`finale:dopa`、ステージ制の分（11.7節）がある。
 
 見本（`listPresets()`）は、開くたびに同じ見た目になるようにする（乱数を固定し、時刻や終わらないアニメーションを入れない）。e2e が基準画像と許容0画素で比べる（S-01）。見本は、エンジンの `create`（`seed` と `from`）と決まった操作で作り、画面が盤を手で書かない。模型の伸びる見本も、始めのかけらの数だけを決めて `Dopa.progress.addRun` で作る（伸びたあとの数を手で書かない）。
 
@@ -651,10 +655,13 @@ Dopa.progress.startItems(progress) -> { count, choices: [key…] }      // 通�
 
 | 使い方 | 中身 | いつ |
 | --- | --- | --- |
-| `node tools/boards.mjs --check` | `src/engine/boards.js` の全部の盤を2.5節の条件で確かめ、盤ごとに1行（id・大きさ・色の数・ブロックの数・`setups`・`par`・合否）を出す。通常の盤は、いちばん少ない手数の解き方（`[[id, x, y], …]`。できれば下ごしらえを先に済ませるもの）も1行出す（画面の見本と検証が使う）。1つでもだめなら終了コード1 | 【M1】 |
-| `node tools/boards.mjs --make --seed N` | 盤を作って解き、条件に合うものを `src/engine/boards.js` に書き出す。同じシードなら同じファイルになる（探すのを打ち切るのは回数で決め、時間では決めない）。M1 は、条件に合う候補を多めに作って並べ、`trial` の6面に使うものだけを書き出す。候補の一覧は画面に出す | 【M1】は6面、M2 で `boardGen.count` の300面（下の2行） |
-| `node tools/boards.mjs --make --only 面 --part k/K --work フォルダ` | 1つの面の候補探しを K 個に分けたうちの k 番め（1から）だけを回し、見つけた候補を作業フォルダに書く。`--part` を省くと、その面を全部回す。`--only` も省くと、全部の面を回して `--merge` まで行う。1つが、4並列で1分くらいまでになる大きさに分ける。途中で途切れても、終わった分は残る。もう書いてある分は、飛ばす | M2 |
-| `node tools/boards.mjs --merge --work フォルダ` | 作業フォルダの候補を集めて並べ、面ごとの決まった数を選んで `src/engine/boards.js` に書き出す。分けた数・並列の数・回した順がちがっても、同じシードなら同じファイルになる。足りない分があれば、名前を出して終了コード1。`--dry` を付けると、選んだ結果の表だけを出して、ファイルを書かない | M2 |
+| `node tools/boards.mjs --check` | `src/engine/boards.js` の全部の盤を、使っている面の条件（2.5節・11.2節）で確かめ、盤ごとに1行（id・大きさ・色の数・ブロックの数・`setups`・`par`・合否）を出す。通常の盤は、いちばん少ない手数の解き方（`[[id, x, y], …]`。できれば下ごしらえを先に済ませるもの）も1行出す（画面の見本と検証が使う）。1つでもだめなら終了コード1。`--pool` を付けると、材料の盤（`tests/helpers/pool.js`）を、作ったときの条件で確かめる | 【M1】（`--pool` は【M5】） |
+| `node tools/boards.mjs --use` | `src/engine/boards.js` を、いまの `boards.islands` で使う盤だけに書き直す（材料から写す）。材料にない id は例外 | 【M5】 |
+| `node tools/boards.mjs --make --seed N` | 材料の盤を作って解き、条件に合うものを選んで `tests/helpers/pool.js` に書き出す。同じシードなら同じファイルになる（探すのを打ち切るのは回数で決め、時間では決めない）。盤の形ごとの条件と数は、道具の中の `SETS`（8つの形、合わせて300） | M2 |
+| `node tools/boards.mjs --make --only 面 --part k/K --work フォルダ` | 1つの形（`SETS` の名前）の候補探しを K 個に分けたうちの k 番め（1から）だけを回し、見つけた候補を作業フォルダに書く。`--part` を省くと、その形を全部回す。`--only` も省くと、全部を回して `--merge` まで行う。1つが、4並列で1分くらいまでになる大きさに分ける。途中で途切れても、終わった分は残る。もう書いてある分は、飛ばす | M2 |
+| `node tools/boards.mjs --merge --work フォルダ` | 作業フォルダの候補を集めて並べ、形ごとの決まった数を選んで `tests/helpers/pool.js` に書き出す。分けた数・並列の数・回した順がちがっても、同じシードなら同じファイルになる。足りない分があれば、名前を出して終了コード1 | M2 |
+
+`--dry` を付けると、`--merge` と `--use` は、結果だけを出してファイルを書かない。`--workers N` は並べて回す数（省くと CPU の数）。**島の盤を決める手順**：`--make` で材料を作る → `--check --pool` の表を見て選ぶ → `boards.js` の `ISLANDS` に id を書く → `--use` → `--check`。
 
 ほかの道具とテストが使う関数（`export`。読み込んだだけでは何も動かない）【M1】：
 
@@ -664,6 +671,10 @@ clearsAll(Dopa, board)    -> ok                        // 下ごしらえなし�
 findSetups(Dopa, board, { max }) -> { setups, moves } | null   // 下ごしらえの最少の数と、その解き方。max 手以内になければ null
 findFrontSetups(Dopa, board, setups) -> { moves } | null       // 始めに setups 手だけ続けて置き直せば、残りを途切れずに全部出せる解き方
 randomOrders(Dopa, board, { n, seed }) -> { cleared, manyShare, meanOpen }   // でたらめな順に出して n 回
+replay(Dopa, board, moves) -> board | null                     // 解き方を規則どおりに指していく（前の Dopa.engine.replay とは別のもの）
+checkBoard(Dopa, kind, data, stages) -> [文字列…]               // 盤1つの、条件に合わないところ。stages は置ける面の条件（省くと、使っている面）
+checkAll(Dopa, boards, problemsOf) -> [{ kind, data, problems }] // 全部の盤。id の重なりと、反転・色の入れ替えで同じ盤（lookOf）も見る
+useBoards(pool, islands) -> { boards, source }                 // --use の中身（ファイルは書かない）
 ```
 
 - `moves` は `[{ id, to: { x, y } }, …]`（出す手も入る）。`Dopa.board.move` に順に渡せば、同じ結果を確かめられる
@@ -674,11 +685,12 @@ randomOrders(Dopa, board, { n, seed }) -> { cleared, manyShare, meanOpen }   // 
 
 ```js
 Dopa.sim.playBoard({ board, player, seed }) -> { moves, setups, cleared, bestStreak }   // 盤1つを、持ち手数なしで（I5）
-Dopa.sim.playOne({ seed, mode, player }) -> { seed, mode, player, cleared, stage, movesUsed, movesLeft, bestStreak, score, shards, ended, log }
-Dopa.sim.many({ n, mode, player, seedFrom }) -> [summary]
-Dopa.sim.stats(rows) -> { n, clearRate, bestStreakMean, movesMean, stageMean, unfinished }
+Dopa.sim.playOne({ seed, mode, player, island, stage }) -> { seed, mode, player, cleared, stage, movesUsed, movesLeft, bestStreak, score, shards, ended, log }
+Dopa.sim.many({ n, mode, player, island, stage, seedFrom }) -> [summary]
+Dopa.sim.stats(rows) -> { n, clearRate, bestStreakMean, movesMean, stageMean, scoreMean, shardsMean, unfinished, gradeShares }
 ```
 
+- 【M5】`island`・`stage` は、`create` にそのまま渡す（省くとどちらも1。通常で6を渡すと後半だけの回になる）
 - `player` の決まり（どれも、出せるブロックがあれば、出せなくなるまで先に全部出す。出して損はないため）。置き直す1手の選び方だけがちがう：
   - `'greedy'`（目先の1手だけ）：置いたあとに続けて出せるブロックがいちばん多い手
   - `'ahead'`（2手先まで読む）：置いて続けて出せる数と、そのあともう1手置いて続けて出せる数のいちばん大きいもの、の合計がいちばん多い手（1手めで消し切れるなら、その手）
@@ -692,7 +704,20 @@ Dopa.sim.stats(rows) -> { n, clearRate, bestStreakMean, movesMean, stageMean, un
 - 1面の置き直しが上限（`sim.js` の定数。60手くらい）を超えたら `giveUp` し、`unfinished` に数える
 - `bestStreakMean` は回の最高のれんぞくの平均。`stats` には、評価がそれぞれ何割出たか（`gradeShares: { best, great, close, good, plain }`。消し切った面の全部で数える）、回のスコアの平均（`scoreMean`）、回のかけらの平均（`shardsMean`）も入れる
 - 自動プレイは `undo` を使わない。`stuck` で使うアイテムがなければ `giveUp` する（通常の失敗。`clearRate` では、消し切れなかった回に数える）
-- `tools/sim.mjs` は、I1・I2 を `tools/boards.mjs` の関数で、I3〜I6 を `Dopa.sim` で測る。M0・M1 では5つとも「未測定」と出し、終了コード1で終わる（D-006）。M2 からは全部測る。`--quick`（粗く早く）、`--n`（回数）、`--only I1,I3`（出すものだけ選ぶ。測るのは全部）、`--rate 1.15`（面の手数の倍率を仮に変えて測る。`config.js` は変えない）、`--workers N`（並べて回す数。結果は変わらない）
+
+### `tools/sim.mjs`（I1〜I7 を測る。【M5】の形）
+
+番号・条件・目標の正は企画書10節（`tests/static/guards.test.js` が見くらべる）。全部合格で終了コード0、1つでも外れたら1。
+
+| 番号 | 測り方 |
+| --- | --- |
+| I1 | 入っている盤の全部を `checkAll` で確かめ、盤の数が面の数と同じこと |
+| I2 | ドパモードの盤を、盤ごとにでたらめな順で（`randomOrders`）と、島ごとに10面を通して（`player: 'random'`） |
+| I3・I4・I7 | 島ごとに、1面めから10面を通した回で測る（失敗してもやり直さない。アイテムは始めのハンマーだけ）。I3 には、半分ごとの割合を目標なしでそえる：前半は、通しの回のうち6面めに着いた割合。後半は、6面めから始めて（`stage: 6`）10面めまで消し切った割合 |
+| I5 | 入っている通常の盤の1つずつで、`playBoard` の置き直しの数をくらべる |
+| I6 | 全部の島の通しの回の、消し切った面の評価。**やさしく作る1・2・5・9面め（紹介と息抜き）は数えない**（D-080(1)）。10面とも数えた割合も、目標なしでそえる |
+
+引数：`--quick`（粗く早く）、`--n`（回数）、`--only I1,I3`（出すものだけ選ぶ。測るのは全部）、`--rate 1.15`（面の手数の倍率を仮に変えて測る。`config.js` は変えない）、`--workers N`（並べて回す数。結果は変わらない）。I7 の「難しい面は8と10」と I6 の「やさしい面」の番号は、どの島でも同じ（stage-plan.md 6節の流れ）。
 
 ## 10. 変えるとき
 
@@ -700,16 +725,14 @@ Dopa.sim.stats(rows) -> { n, clearRate, bestStreakMean, movesMean, stageMean, un
 
 ## 11. ステージ制【M5】
 
-企画の正は `docs/stage-plan.md`、細部の決定は `docs/decisions.md` の D-061〜D-075（半分とセーブポイントは D-068、ステージの スコアは D-069、その細部は D-070。印は【T-510】。面を選ぶ画面の一覧は D-074・D-075。印は【T-512】）。**この節の「島」は、10面のまとまりのこと。画面には「ステージ 1」と出し、「しま」「ちず」の字は出さない**（コードの名前 `island`・`map` はそのまま）。「一覧」は画面 `map` のこと。**この節と、前の節（8面・5面、盤300、`replay`、途中の回が1つ、など）が食い違うところは、この節が正。** 書いていないこと（規則、イベント、手数、れんぞく、評価、スコア、警告、クリア不能、演出の口）は、前の節のまま。
-
-作る順は、足す（T-501・T-502）→ 画面を切りかえる（T-503・T-504）→ 前の形を消す（T-505）。途中のどのコミットでも、ゲームが動きテストが通るように、T-505 までは前の形も残す（11.8）。
+企画の正は `docs/stage-plan.md`、細部の決定は `docs/decisions.md` の D-061〜D-081（半分とセーブポイントは D-068、ステージの スコアは D-069、その細部は D-070。印は【T-510】。面を選ぶ画面の一覧は D-074・D-075。印は【T-512】）。**この節の「島」は、10面のまとまりのこと。画面には「ステージ 1」と出し、「しま」「ちず」の字は出さない**（コードの名前 `island`・`map` はそのまま）。「一覧」は画面 `map` のこと。書いていないこと（規則、イベント、手数、れんぞく、評価、スコア、警告、クリア不能、演出の口、保存の形）は、2〜9.5節にある。
 
 ### 11.1 島と面の決まり `Dopa.config.islands`
 
 ```js
 Dopa.config.islands = [
   {
-    key: 'start', label: 'ステージ 1',          // 【T-512】画面に出す名前。両方のモードで同じ（T-503 までは「はじまりの しま」）
+    key: 'start', label: 'ステージ 1',          // 【T-512】画面に出す名前。両方のモードで同じ
     normal: [{ w: 5, h: 6, colors: 3, setups: [1, 1], walls: [0, 0] }, /* 10面 */],   // その面に置く盤の条件
     dopa:   [{ w: 5, h: 6, colors: 3, setups: [0, 0], walls: [0, 0] }, /* 10面 */],
   },
@@ -722,8 +745,6 @@ Dopa.config.islandsSoon = ['ステージ 2', 'ステージ 3', 'ステージ 4',
 - 【T-512】`islandsSoon` を読むのは一覧だけ。エンジンの `map`・`create`・保存は見ない。島ができたら（T-507 など）、`islands` に足して、ここから外す。全部できたら空の配列。画面は、名前を番号から組み立てない
 - 1島の面の数は、`normal`・`dopa` の配列の長さ（どちらも10）。10 を画面やエンジンに直書きしない
 - 【T-510】`Dopa.config.halfStages = 5`：半分の面の数。**半分の始め**は、`(stage − 1) % halfStages === 0` の面（いまは1と6）。**セーブポイント**は、通常の、1面めでない半分の始め（6）。5 と 6 を画面やエンジンに直書きしない。1島の面の数は `halfStages` で割り切れること
-- `config.runs[mode]` に残るのは `label`・`movesRate`・`startItems`・`infiniteItems`。`stages` と `boardGen.count` は T-505 で消す
-- `config.rating.grades[]` に `stars`（3・3・2・2・1）を足す。`best` だけ `crown: true` も付く
 
 ### 11.2 盤の割り当てと、盤の形
 
@@ -732,8 +753,7 @@ Dopa.boards.islands = [{ normal: ['n004', /* 10個 */], dopa: ['d006', /* 10個 
 ```
 
 - **面ごとに盤は決まっている**。何度遊んでも、同じ面は同じ盤・同じ向き・同じ色。`create` は盤を引かず、反転も色の入れ替えもしない（変えたい向きと色は、道具が盤のデータに焼き込む）
-- 1つの盤を2つの面で使わない。T-505 からは、`Dopa.boards` に入っている盤は、どれもちょうど1つの面で使う
-- T-505 で外す盤（いまの300のうち、島で使わないもの）は `tests/helpers/` に移し、規則・判定のテストと、かべの盤を作るときの材料に使う。`dist` には入らない
+- 1つの盤を2つの面で使わない。`Dopa.boards` に入っている盤は、どれもちょうど1つの面で使う。使わない盤は `tests/helpers/pool.js`（2.5節）
 
 盤のデータ（2.5節）に足す項目。**ない盤では省く**：
 
@@ -744,33 +764,58 @@ Dopa.boards.islands = [{ normal: ['n004', /* 10個 */], dopa: ['d006', /* 10個 
 | `blocks[i][5]` | ブロックの印。`{ ice: 3 }`（こおり。あと何個消えると、とけるか）、`{ key: true }`（かぎ） | 島4・島5（同上） |
 | `doors` | とびらのマス `[[x, y], …]`。閉じているあいだは、かべと同じ | 島5（同上） |
 
-`Dopa.board` の board（3.1節）と `view.board` では、`walls: [{ x, y }, …]`。`view.board.walls` は、ない盤でも**いつも配列**（空）。
+`walls` の持ち方（【T-506】。かべは**盤が持つ**。画面・保存・道具が、盤 id から引き直すことはしない）：
 
-### 11.3 かべの決まり（T-506）
+| 場所 | 形 | かべがないとき |
+| --- | --- | --- |
+| 盤のデータ（`Dopa.boards`） | `walls: [[x, y], …]` | 項目を付けない。空の配列が来たら、ないのと同じに扱う |
+| `Dopa.board` の board（3.1節）・`state.board`・取り消しの控えの盤 | `walls: [{ x, y }, …]`（データと同じ順。`flip` では `x` だけを裏返し、並べ直さない） | **項目を付けない**（空の配列も付けない）。読む側は、項目がなければかべなしとみなす |
+| `view.board` | `walls: [{ x, y }, …]` | **いつも配列**（空） |
+
+- 島1の `state`・保存・イベントは、いまと1文字も変わらない。だから `STATE_VERSION` は5、`format` は2のままで、試遊の版の保存も読める
+- 盤を写すとき（置く・出す・壊す・解く）は、ブロックだけを替え、`walls` はそのまま引き継ぐ。1手で `walls` が変わることはない
+- `boards.js` の1行には、かべを5つめの組として足す（1マスが2文字。`x`・`y`）。かべのない盤には足さないので、いまの20行は変わらない。`tests/helpers/pool.js` は、盤の行を変えずに、読み込む所だけを同じ書き出し（`sourceOf`）にそろえる
+
+### 11.3 かべの決まり【T-506】
+
+動き：
 
 - かべのマスには、ブロックが重ならない。引いて通ることも、またぐことも、出るときに通ることもできない。動かない、壊れない、増えない
-- アイテムの範囲に入ってもよい（かべの向こうのブロックも壊れる。ロケットもバクダンも、かべで止まらない）。範囲に壊れるブロックがなければ、今までどおり `noTarget`
-- 「通れないマスか」は、規則の層の1か所（`Dopa.board` のマス目）で決め、`reach`・`path`・`move`・`tap`・`problems`・判定・自動プレイ・道具がみな同じものを読む
-- `blockersOf`（じゃまなブロック）は、かべを通り抜ける道を数えない。かべしかじゃまがなければ、空の配列でもよい
-- `Dopa.judge`：3.3節の「まだ消し切れるのに終わらせない」は、かべで盤が2つ以上に分かれていても成り立つこと。いまの判定は「ほかのブロックがなければ、置ける所の全部へ行ける」を前提にしているので、そのままでは使えない。確かめきれなければ `true`（まだできる）と言う
-- 盤の条件（2.5節の表に足す）：かべは、ブロックとも、ほかのかべとも重ならない。**出口に接するマスには置かない**。かべの数は `config.islands` の `walls` の幅に入る。どの盤も、アイテムなしで解ける（`setups` がかべのある盤での最少の数）
+- アイテムの範囲に入ってもよい（かべの向こうのブロックも壊れる。ロケットもバクダンも、かべで止まらない）。`area` は、かべがあっても同じ四角。かべのマスを選んでもよく、範囲に壊れるブロックがなければ、今までどおり `noTarget`（ハンマーでかべを選んだときも）
+- 「通れないマスか」は、規則の層の1か所（`Dopa.board` のマス目）で決め、`reach`・`path`・`exitFrom`・`move`・`tap`・自動プレイ・道具がみな同じものを読む。判定だけは、自分のマス目（ビット）に、同じ `board.walls` を写す
+- じゃまなブロック（`blockers`）：かべを通る道は数えない。盤の外と同じに、道にならないマスとして扱う。かべのせいで道が1本もなければ、空の配列（例外にしない）。解ける盤なら、必ず1つ以上ある
+
+形の確かめ（`Dopa.board.problems` が言うもの）：`walls` が `[x, y]` の整数の一覧でない、盤からはみ出している、同じマスが2つある、ブロックと重なっている、**出口に接するマス**にある。出口に接するマスとは、出口のある辺の、盤のいちばん端の1列のうち、出口の幅のマス（`['red', 'top', 1, 2]` なら `(1, 0)` と `(2, 0)`）。
+
+盤の条件（2.5節の表に足す。`checkBoard` が見る）：かべの数が、その面の `config.islands` の `walls` の幅に入る（材料の盤の条件 `SETS` には `walls` がないので、0個とみなす）。どの盤も、アイテムなしで解ける（`setups` は、かべのある盤での最少の数）。同じ盤かどうか（`lookOf`）も、かべまで入れて見る。
+
+保存：`state.board` は `walls` ごと書く。読むときは、その面の盤（`fromData` したもの）の `walls` と、並びも入れて同じでなければ、その回を捨てる（あるはずのかべがない・ないはずのかべがある・場所が違う）。ブロックがかべに重なっている回も捨てる。取り消しの控えの盤も、同じに確かめる。
+
+クリア不能の判定（`Dopa.judge`。**まだできるのに終わらせない**が、いちばん大事）：
+
+- 3.3節の決め方の表・`need`・`helps`・上限（`judge.deep` 3、`judge.boards` 300）は、かべがあっても**そのまま使う**。「ブロックが減って、できなくなることはない」も「出せるものは先に出してよい」も、動かないかべでは変わらないため。変えるのは、マス目の作り方の2つだけ：
+    1. 空きマスから、かべのマスを除く
+    2. **ブロックが置けるマスと出口の前のマスは、同じ種類（色と大きさ）の1個からでなく、盤のブロックの1個ずつから集める**。「ほかのブロックがなければ（かべはある）そこへ行ける所」（`Dopa.board.reach` をそのブロックだけの盤で呼んだもの）を、同じ種類のどのブロックの分も合わせたもの。もう集めた所にいるブロックは、呼び直さなくてよい
+- 2 がいるわけ：いまのコードは、種類ごとに1個めのブロックからだけ集めている。かべで分かれた盤では、向こう側にいる同じ種類のブロックのマスと出口が抜け、「出られない」と読んで、まだできる回を終わらせる
+    - 例1（**アイテムなしで解ける、正しい盤でも起きる**）：5×6、赤の出口が `['red', 'top', 0, 3]`、かべが `x: 1` の `y: 1`〜`5`、赤の 1×2 が `(0, 4)` と `(2, 4)`。それぞれまっすぐ上がれば2手で消し切れるのに、手数2・アイテムなしで `false` になる
+    - 例2（アイテムがいる形）：5×6、赤の出口が `['red', 'bottom', 0, 2]`、かべが `y: 2` の横1列、赤の 1×1 が `(0, 0)` と `(4, 5)`。手数1・ハンマー1つなら、下を出して上を壊せば消し切れるのに、`false` になる
+- 答えの形も変えない。`false` は確かに言えるときだけで、分からない・打ち切ったときは `null`（エンジンは `true` と同じに扱い、続けられる）。**かべがあるからという理由だけで、いつも `null` にしない**（「ここまで！」が出なくなる）
 
 ### 11.4 `Dopa.engine` の変わる所
 
 | 名前 | 中身 |
 | --- | --- |
-| `create({ island })` | 島の番号（1から）。範囲の外か、省いたときは1（T-505 まで、省くと前の形の回） |
-| `create({ stage })` | 始める面（1から）。ドパモードは、どの面でも効く。通常は、**半分の始め（1か6）だけ**効き、ほかは1に丸める【T-510】（T-501 では、通常はいつも1面め）。範囲の外は1。どの面から始めても、アイテムは始めの数、れんぞくは0から。着いた面かどうかはエンジンでは見ない（画面が、11.5 の `open` の面だけを渡す） |
-| `create({ from })` | 見本だけ。前と同じ。`from.stage` はどちらのモードでも効く。`from.boards` に名前を書いた面だけ、島の盤の代わりにその盤になる |
+| `create({ island })` | 島の番号（1から）。範囲の外か、省いたときは1 |
+| `create({ stage })` | 始める面（1から）。ドパモードは、どの面でも効く。通常は、**半分の始め（1か6）だけ**効き、ほかは1に丸める【T-510】。範囲の外は1。どの面から始めても、アイテムは始めの数、れんぞくは0から。着いた面かどうかはエンジンでは見ない（画面が、11.5 の `open` の面だけを渡す） |
+| `create({ from })` | 見本だけ（3.2節）。`from.stage` はどちらのモードでも効く。`from.boards` に名前を書いた面だけ、島の盤の代わりにその盤になる |
 | 乱数 | `create` では引かない。引くのは、評価でもらうアイテムの種類だけ |
 | `state` | `island` が増える。`STATE_VERSION` は5。前の版の途中の回は読まない |
 | `view` | `island`（番号）・`islandLabel`・`islands`（できている島の数）が増える。`stage`・`stages` は、島の中の 1〜10 と 10 |
-| `view.clear` | `stars`（1〜3）・`crown`（真偽）が増える。`stageRated` のイベントにも同じものが入る（前の形の回では、どちらにもない） |
-| `view.result.restart` | 【T-510】失敗したとき、始め直す面。通常で `cleared` が `false` なら、終わった面と同じ半分の始め（1〜5面めなら1、6〜10面めなら6）。クリアした回とドパモードは `null`。前の形の回にはない。画面はこの面を、同じ `island` といっしょに `create` へ渡すだけ（自分で計算しない） |
+| `view.clear` | `stars`（1〜3）・`crown`（真偽）が増える。`stageRated` のイベントにも同じものが入る |
+| `view.result.restart` | 【T-510】失敗したとき、始め直す面。通常で `cleared` が `false` なら、終わった面と同じ半分の始め（1〜5面めなら1、6〜10面めなら6）。クリアした回とドパモードは `null`。画面はこの面を、同じ `island` といっしょに `create` へ渡すだけ（自分で計算しない） |
 | `stageStarted` の `save` | 【T-510】`next` でセーブポイントに入ったときだけ `save: true` が付く（通常の6面め）。ほかの面とドパモードでは、項目ごとない。「セーブ！」の知らせはこれで出す |
 | `next` | 島の最後の面のあとは、前と同じに `result`（`cleared: true`）。次の島へは、エンジンは進まない（画面が新しく `create` する） |
 | `giveUp` | 前と同じ。使うのは、`stuck`・`over` で終わるときと、残っている回を閉じるとき |
-| `replay` | T-505 で消す。一覧から面を選ぶ形に替わる |
 
 途中の面から始めた回（ドパモードと、通常の6面めから）の `view.result.grades` は、始めた面からの分だけ入る（`finale` は、もうこの並びを描ける）。
 
@@ -779,7 +824,7 @@ Dopa.boards.islands = [{ normal: ['n004', /* 10個 */], dopa: ['d006', /* 10個 
 ```js
 progress = {
   shards,
-  records: { clears, bestStage, bestStreak, bestScore: { normal, dopa } },   // bestScore は T-505 で消す（下の「スコア」）
+  records: { clears, bestStage, bestStreak },   // 記録。通常だけ（8節）
   stars: { normal: [[2, 3, 0, …10個], …島の順], dopa: [[…], …] },   // 0 まだ ／ 1〜3 ★の数 ／ 4 ★3つとかんむり
   scores: { normal: [[…]], dopa: [[…]] },   // 【T-510】面ごとの、いちばんよかったスコア。形は stars と同じ。0 まだ
   shown: { normal: [[…]], dopa: [[…]] },    // 【T-510】前にその島をクリアしたときの scores の写し（「上がった面」をくらべる相手）。0 まだ
@@ -787,7 +832,7 @@ progress = {
 
 Dopa.progress.addStars(progress, state) -> { progress, stars, crown, better,    // state は phase が clear のもの
                                              score, scoreBetter, islandScore }   // 【T-510】
-Dopa.progress.addRun(progress, state) -> { progress, gained, steps, beats, island }   // island は【T-510】。島の回の結果でなければ null
+Dopa.progress.addRun(progress, state) -> { progress, gained, steps, beats, island }   // island は【T-510】。結果に着いた回でなければ null
 //   island = { island, label, cleared, stages: [{ stage, stars, crown, score, up }], score, before, record, gold }
 Dopa.progress.view(progress) -> { …, scores: { normal, dopa } }                 // 【T-510】モードごとの、全部の島のスコアの合計（図鑑）
 Dopa.progress.cleanStars(stars) -> { normal: [[…], …], dopa: [[…], …] }         // いまの島と面の数にそろえた写し（save.js も使う）
@@ -800,14 +845,14 @@ Dopa.progress.map(progress, mode) -> {
 ```
 
 - 保存するのは、面ごとの最高の★と最高のスコアだけ（と、くらべる相手の `shown`）。**開いた島・着いた面・金の★（`gold`）・★の合計は `stars` から、島のスコアは `scores` から、毎回計算する**（二重の正を作らない）
-- `addStars` は、面を消し切ったその場（`clear` になった `apply` のすぐあと）に1回。前より低ければ変えない。同じ `state` で何度呼んでも同じ結果。`better` は、前より上がったか。返る `stars`（1〜3）・`crown` は、残っている最高ではなく、**その面でいま取った分**。`clear` でない `state` と、前の形の回では何も変えず、`stars` は0、`crown` と `better` は `false`
+- `addStars` は、面を消し切ったその場（`clear` になった `apply` のすぐあと）に1回。前より低ければ変えない。同じ `state` で何度呼んでも同じ結果。`better` は、前より上がったか。返る `stars`（1〜3）・`crown` は、残っている最高ではなく、**その面でいま取った分**。`clear` でない `state` では何も変えず、`stars` は0、`crown` と `better` は `false`
 - 島 k が `open` なのは、k が1か、同じモードの島 k−1 の10面めが済み（1以上）のとき。★の数では止めない
 - 面の `open`：ドパモードは、開いた島の1面めと、前の面が済んだ面。通常は「そこから始められる」の意味で、開いた島の1面めと、セーブポイント（前の5面めが済んだとき）だけ【T-510】（T-502 では1面めだけ）
 - 【T-510】`save` は、その面がセーブポイントか（通常の6面めなら、着く前から `true`。ほかの面とドパモードは `false`）。旗が立っているかは `save && open`。**そのための保存は増やさない**（5面めの★から分かる）
-- 【T-510】**スコア**（D-069）：面のスコアは `view.clear.score`。`addStars` は、★とスコアを**別々に**くらべて、高いほうを残す（★が同じでもスコアだけ上がることがある）。返る `score` はその面でいま取った分、`scoreBetter` は前より上がったか、`islandScore` は足したあとの島のスコア（同じ `state` で何度呼んでも同じ）。`clear` でない `state` と前の形の回では `0`・`false`・`0`
+- 【T-510】**スコア**（D-069）：面のスコアは `view.clear.score`。`addStars` は、★とスコアを**別々に**くらべて、高いほうを残す（★が同じでもスコアだけ上がることがある）。返る `score` はその面でいま取った分、`scoreBetter` は前より上がったか、`islandScore` は足したあとの島のスコア（同じ `state` で何度呼んでも同じ）。`clear` でない `state` では `0`・`false`・`0`
 - 【T-510】**島のスコア** ＝ その島の面の `scores` の合計。やり直しても、後半だけ遊んでも減らない
 - 【T-510】`addRun` の `island`：`stages` は島の全部の面の、いま残っている最高（この回で遊んでいない面も）。`up` は `scores` が `shown` より上で、`shown` が0でない。`before` は `shown` の合計。`record` は `score > before` で、`before` が0でない（はじめてのクリアでは、`up` も `record` も付けない）。`gold` は10面とも★3つ。**島をクリアした回だけ**、くらべたあとに `shown` をいまの `scores` に置きかえる。失敗した回では `up`・`record` はみな `false` で、`shown` は変えない（途中で上がった分は、次にクリアしたときに印が付く）
-- 回のスコア（`view.score.run`・`view.result.score`）は、エンジンと自動プレイには残すが、T-511 からは画面に出さない。`records.bestScore` と `beats` の `'bestScore'` は、T-511 で画面が読むのをやめ、T-505 で消す。図鑑の記録は `view(progress).scores`
+- 回のスコア（`view.score.run`・`view.result.score`）は、エンジンと自動プレイだけが使い、画面には出さない。図鑑の記録は `view(progress).scores`
 - `cleared` は、面なら済み、島なら10面めが済み。`gold` は、10面とも3以上
 - `now`：通常は、開いた島でまだ `cleared` でないものの、`open` でいちばん先の面（5面めが済んでいれば6、まだなら1）【T-510】。ドパモードは、`open` でまだ済んでいない、いちばん先の面。全部済んでいれば、最後の島の1面め
 - `stars` の長さが島の数や面の数と合わない・中身が0〜4の整数でないときは、そこだけ0にする（島が増えても前の★が残る）。これをするのは `cleanStars` の1か所で、`addStars`・`map`・`save.js` がみな使う
@@ -815,28 +860,13 @@ Dopa.progress.map(progress, mode) -> {
 
 ### 11.6 保存
 
-```js
-data = {
-  format: 2,
-  progress,                                  // 11.5
-  sound, startItems,                         // 前と同じ
-  runs: { normal: state | null, dopa: state | null },   // 途中の回。モードごとに1つ
-  mode: 'normal' | 'dopa' | null,            // 最後に遊んだモード（タイトルの「つづきから」が使う）
-}
-```
+形と、画面とのつなぎは8節。ここは、読むときの確かめ方と、前の形からの引き継ぎ。
 
 - キーは `dopablock.v1` のまま。`format` が1の保存からは、**`shards`・`sound`・`startItems` だけ**を引き継ぎ、記録・★・途中の回は始めの値にする（`broken` は `false`）
-- `format` 1 に途中の回（`run`）があれば、**そこで消した分のかけらを、読んだときに1度だけ `shards` に足す**（D-071(3)）。足す数は、前の版が「おわる」で足していた数と同じ：`run.shards.run` に、`phase` が `clear` でなければ `run.shards.stage` を足したもの。`result` に着いた回、前の版（`state.v` が4）でない回、こわれた回は0。足した数が整数の範囲をこえるときも足さない。回は残さず、次に書くと `format` 2 になるので、2度は足されない。記録（`records`）には入れず、これで模型ができても「できたよ！」は出さない（D-072(2)）
-- 途中の回は、モードごとに別々に確かめ、だめなほうだけを `null` にする。確かめることは前と同じ（盤が島の面の盤と同じこと。`walls` も比べる）に、`island` が範囲の中にあること、を足す。盤を入れ替えた版で前の回が合わなくなったら、その回だけを捨てる
+- `format` 1 に途中の回（`run`）があれば、**そこで消した分のかけらを、読んだときに1度だけ `shards` に足す**（D-071(3)）。足す数は、前の版が「おわる」で足していた数と同じ：`run.shards.run` に、`phase` が `clear` でなければ `run.shards.stage` を足したもの。`result` に着いた回、前の版（`state.v` が4）でない回、こわれた回は0（確かめ方は11.8節）。足した数が整数の範囲をこえるときも足さない。回は残さず、次に書くと `format` 2 になるので、2度は足されない。記録（`records`）には入れず、これで模型ができても「できたよ！」は出さない（D-072(2)）
+- 途中の回（`runs`）は、モードごとに別々に確かめ、だめなほうだけを `null` にする。確かめること：`state` の版（`STATE_VERSION`。いま5）、入っているモードが合う、`island` が範囲の中、**面ごとの盤の割り当て（`state.boards`）が、いまの `boards.islands` と同じ**（盤を入れ替えた版で合わなくなった回は捨てる。色の入れ替えの入った回も捨てる）、いまの盤と控えの盤が、その面の始めの盤から動いたか減っただけの形（出口が同じ、重ならない、はみ出さない。かべも比べる【T-506】。11.3節）、局面と手数・評価・終わり方が合う、控え（8節）
 - `mode` が読めなければ `null`
 - 【T-510】`progress.scores`・`shown` のない `format` 2 の保存（T-502 の形）も読め、そこだけ0から始まる。`format` は2のまま（まだ外に出していない）
-
-| こと | 決まり（8節「画面とのつなぎ」に足す・変える所） |
-| --- | --- |
-| 書く | 前と同じ。`clear` になったときは、`addStars` した `progress`（★とスコア）と途中の回を**1回で**書く。結果に着いたら、`addRun` した `progress` と、そのモードの `runs` を `null` にしたものを1回で書く |
-| 一覧へもどる | 途中の回を閉じない（`giveUp` も `addRun` もしない）。次に、その続きから始まる |
-| 続きから | タイトル：`mode` の回。なければ、もう1つのモードの回。一覧：そのモードの回 |
-| 新しく始める | **同じモードの**回が残っていれば、前と同じに閉じて（`giveUp` → `addRun`）から始める。もう1つのモードの回には触らない |
 
 ### 11.7 画面
 
@@ -880,25 +910,20 @@ data = {
 | `[data-score]` | 結果とお祝いの大きな数は、回のスコアから島のスコアに替わる。`[data-beat="island"]` は島の新記録の印（T-511） |
 | `[data-saved-now]` | 6面めに入ったとき（`stageStarted` の `save`）だけ出る「セーブ！」。上の帯の、面の数（6/10）の場所に、短いあいだだけ代わりに出る。押せない・止めない |
 | `[data-wall]` | 盤のかべのマス。`data-x`・`data-y`（T-508） |
-| `[data-replay]` | なくなる（T-504） |
 
-見本：`map`（始めたばかりの通常）・`map:normal`（途中の回あり）・`map:dopa`（途中まで）・`map:save`（5面めまで済んで、途中の回なし）・`map:full`（全部★3つ）を T-503 で、`map:pick`（8面めの途中で、上の段の面を押したところ）を T-512 で、`play:save`（「セーブ！」が出ているところ）・`result:miss-front`（前半で失敗）を T-504 で、`play:wall`・`play:wall-dopa`・`map:two`（ステージが2つ開いた形）を T-508 で足す。`result:dopa-stop` は T-504 で消す。`result:up`（2回めのクリア。上がった面と新記録）・`result:gold`（10面とも★3つ）を T-511 で足す。
+見本：`map`（始めたばかりの通常）・`map:normal`（途中の回あり）・`map:dopa`（途中まで）・`map:save`（5面めまで済んで、途中の回なし）・`map:full`（全部★3つ）を T-503 で、`map:pick`（8面めの途中で、上の段の面を押したところ）を T-512 で、`play:save`（「セーブ！」が出ているところ）・`result:miss-front`（前半で失敗）を T-504 で、`play:wall`・`play:wall-dopa`・`map:two`（ステージが2つ開いた形）を T-508 で足す。`result:up`（2回めのクリア。上がった面と新記録）・`result:gold`（10面とも★3つ）を T-511 で足す。
 
 URL の引数は変えない（島を直接開く引数は作らない。見本で開く）。
 
-### 11.8 消す順（T-505 まで残すもの）
+### 11.8 前の形から残したもの
 
-| 残すもの | なぜ | いつ消す |
-| --- | --- | --- |
-| `config.runs[].stages`、`config.boardGen.count`、`island` を省いた `create`（前の8面・5面の回）、`Dopa.engine.replay` | 画面とテストが切りかわるまで使う | T-505 |
-| `data.run`（途中の回が1つの形） | T-503 まで画面が読む。`format` 2 の中に、`runs` とならべて残す。T-505 のあとの `parse` は、`run` があっても見ない | T-505 |
-| `records.bestScore` と、`beats` の `'bestScore'`（回のスコアの最高） | T-511 まで画面が読む。T-505 のあとの `parse` は、あっても見ない | T-505 |
-| `Dopa.boards` の、島で使わない盤 | T-505 まで前の回とテストが使う | T-505（`tests/helpers/` へ） |
+T-505 で、前の8面・5面の回、`Dopa.engine.replay`、`data.run`、`records.bestScore`、`config.runs[].stages`、`config.boardGen.count`、`dist` の中の使わない盤を消した。`parse` は、保存の中にこれらがあっても読み飛ばす。
 
-**消さないもの**（D-072(1)）：`format` 1 の途中の回のかけらを足すこと（11.6節）。盤300がなくなると、前の回が本物かを盤で確かめられないので、T-505 からは**盤を見ずに**確かめる：版（`v` が4）、`mode`・`phase` が知っている値、かけらの数（`shards.run`・`shards.stage`）が0以上の整数で、前の形の1回（通常8面・ドパモード5面）で取れる数をこえないこと。通れば前と同じ数を足し、通らなければ0（もとの `shards` は残る）。盤が見つからないという理由だけで0にしない。範囲の数は `src/engine/config.js` か `save.js` の1か所に置く
+**消さないもの**（D-072(1)）：`format` 1 の途中の回のかけらを足すこと（11.6節）。前の盤はもう入っていないので、**盤を見ずに**確かめる：版（`v` が4）、`mode`・`phase` が知っている値、かけらの数（`shards.run`・`shards.stage`）が0以上の整数で、前の形の1回で取れる数をこえないこと（通常は `run` 1224・`stage` 48、ドパモードは 600・30。`save.js` の `OLD_RUN`）。通れば前と同じ数を足し、通らなければ0（もとの `shards` は残る）。盤が見つからないという理由だけで0にしない。島の番号が付いた版4の回（作りかけの版だけが書いた形）も、同じに足す（D-080(3)）。
 
 ### 11.9 道具と自動プレイ
 
-- `Dopa.sim.playOne`・`many` に `island` を足す（省くと1。T-505 まで、省くと前の形）。【T-510】始める面 `stage` も足す（`create` にそのまま渡す。省くと1）。`tools/sim.mjs` は、できている島ごとに I2・I3・I4・I7 を測る。I3 は通しの割合（目標はこれ）に、半分ごとの割合をそえる：前半は、通しの回のうち6面めに着いた割合。後半は、6面めから始めの数のアイテムで始めて（`stage` に6）、10面めまで消し切った割合。自動プレイはやり直さない
+道具・自動プレイ・`tools/sim.mjs` の測り方は9.5節。ここは、これから足す分。
+
 - `playBoard` と、`tools/boards.mjs` の `openBlocks`・`findSetups` などは、かべのある盤でも同じに動く（盤を写すときに `walls` を落とさない）
-- `tools/boards.mjs` の `--make` は、T-507 で「材料の盤（`tests/helpers/`）から、ブロックを0〜2個はずし、空いたマスにかべを置き、条件に合うものを残す」形にする。`--check` は、`boards.islands` の面ごとの条件で確かめる
+- `tools/boards.mjs` の `--make` は、T-507 で「材料の盤（`tests/helpers/`）から、ブロックを0〜2個はずし、空いたマスにかべを置き、条件に合うものを残す」形を足す（書き出す所と、新しい盤の id は、T-507 を始める前に PM が決める）
