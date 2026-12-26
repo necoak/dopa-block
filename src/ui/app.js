@@ -31,7 +31,7 @@
 
   // 画面の一覧（tools/shot.mjs と e2e が読む）
   // clear（面の終わり）は、プレイ画面に札を重ねたもの。遊んでいる途中は play のままで、見本として開いたときだけ clear になる
-  var SCREENS = ['title', 'play', 'clear', 'result'];
+  var SCREENS = ['title', 'play', 'clear', 'finale', 'result'];
   // 見本と自己テストに出す盤の id（面の順）。ふだんの回は、シードで盤が変わる
   var BOARDS = {
     normal: ['n004', 'n005', 'n006', 'n079', 'n129', 'n154', 'n080', 'n196'],
@@ -106,6 +106,7 @@
     { screen: 'clear', preset: 'good', run: { mode: 'normal', from: THIRD, detours: { 3: [11, 2] }, moves: 19 } }, // 半分で途切れた
     { screen: 'clear', preset: 'plain', run: { mode: 'normal', from: THIRD, detours: { 3: [11, 8] }, moves: 19 } },
     { screen: 'clear', preset: 'dopa', run: { mode: 'dopa', until: 'clear' } },
+    { screen: 'finale', preset: 'dopa', run: { mode: 'dopa', until: 'result' } },
     // れんぞくが3桁（出せないものはハンマーで壊して、途切れさせない）
     // had：この回の前までの、かけら（と記録）。模型の伸びは、ふつうに結果に着いたときと同じ道（saved.arrive）で作る
     { screen: 'result', preset: 'clear', run: { mode: 'normal', until: 'result' }, had: [3500, { bestStage: 8, bestStreak: 48, bestScore: { normal: 9000, dopa: 0 } }] },
@@ -423,6 +424,13 @@
     renderPlay(root);
   }
 
+  // ---- 全部クリアのお祝い ----
+  // before：いままで出ていた画面（盤が片付くところを見せる）
+  function renderFinale(root, before) {
+    if (!app.state) app.state = playOut(MIXED);
+    ui.finale.enter(root, Dopa.engine.view(app.state), { still: app.still, before: before, done: function () { show('result'); } });
+  }
+
   // ---- 結果 ----
   // ドパモードは、ひらがな・カタカナだけで、手数を出さない（D-018）
   // 前の記録を超えた印。どれを超えたかは addRun の beats が決める
@@ -468,7 +476,7 @@
     play(r.state);
   }
 
-  function renderResult(root) {
+  function renderResult(root, before) {
     if (!app.state) {
       app.state = playOut(MIXED);
       ui.saved.arrive(app.state, 1950);
@@ -488,9 +496,10 @@
     var growth = ui.growth.make(last, { mode: v.mode, still: app.still, from: shards, app: root });
     root.setAttribute('data-phase', v.phase);
     root.appendChild(
-      el('div', { class: 'screen result', 'data-mode': v.mode }, [
+      el('div', { class: 'screen result', 'data-mode': v.mode, 'data-cleared': v.result.cleared }, [
+        v.result.cleared ? ui.finale.dress() : null,
         el('div', { class: 'result-head' }, [
-          el('h1', { 'data-nowrap': true, class: v.result.cleared ? null : 'until', text: v.result.cleared ? v.result.stages + w.done : v.result.stage + w.until }),
+          el('h1', { 'data-nowrap': true, class: v.result.cleared ? null : 'until', text: v.result.cleared ? v.result.stages + w.done : v.result.stage + w.until }, v.result.cleared ? [ui.finale.crown()] : null),
           el('p', { class: v.result.cleared ? 'result-word result-praise' : 'result-word', 'data-nowrap': true }, v.result.cleared ? [w.praise] : [v.result.stage + w.rest[0] + ' ', el('b', { text: String(v.result.blocksLeft) }), ' ' + w.rest[1]]),
           beat('bestStage'),
         ]),
@@ -509,21 +518,24 @@
         ]),
       ]),
     );
+    if (v.result.cleared) ui.finale.fade(root, before);
     growth.start();
   }
 
-  var RENDER = { title: renderTitle, play: renderPlay, clear: renderClear, result: renderResult };
+  var RENDER = { title: renderTitle, play: renderPlay, clear: renderClear, finale: renderFinale, result: renderResult };
 
   function show(screen) {
     app.screen = screen;
     ui.play.leave();
     ui.growth.stop();
+    ui.finale.leave();
     var root = doc.getElementById('app');
+    var before = root.firstElementChild;
     root.textContent = '';
     root.setAttribute('data-screen', screen);
     root.removeAttribute('data-screen-unknown');
     root.removeAttribute('data-phase');
-    RENDER[screen](root);
+    RENDER[screen](root, before);
   }
 
   // ---- 起動 ----

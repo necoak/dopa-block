@@ -80,6 +80,7 @@
     star: 'M12 3l2.7 5.9 6.4.7-4.8 4.3 1.4 6.3L12 17l-5.7 3.2 1.4-6.3-4.8-4.3 6.4-.7z',
     puff: 'M7 18.500a4.200 4.200 0 0 1-.6-8.300 5.600 5.600 0 0 1 10.700-1.200 4.800 4.800 0 0 1 .4 9.500z',
     dot: 'M12 5a7 7 0 1 0 0 14 7 7 0 1 0 0-14z',
+    paper: 'M4.5 7.5h15v9h-15z', // 紙ふぶき
   };
   var molds = {};
   function mold(kind) {
@@ -102,7 +103,7 @@
       node.style.cssText = 'left:' + (p.x - p.size / 2).toFixed(1) + 'px;top:' + (p.y - p.size / 2).toFixed(1) + 'px;width:' + p.size.toFixed(1) + 'px;height:' + p.size.toFixed(1) + 'px';
       bunch.appendChild(node);
       end = Math.max(end, run(node, p.frames.map(function (f) {
-        var o = { transform: form(f[0], f[1], 'scale(' + f[2].toFixed(2) + ') rotate(' + Math.round(f[3]) + 'deg)'), opacity: f[4] };
+        var o = { transform: form(f[0], f[1], 'scale(' + f[2].toFixed(2) + ') rotate(' + Math.round(f[3]) + 'deg)' + (p.kind === 'paper' ? ' rotateX(' + Math.round(f[3] * 1.7) + 'deg)' : '')), opacity: f[4] };
         if (f[5]) o.offset = f[5];
         if (f[6]) o.easing = f[6];
         return o;
@@ -145,9 +146,10 @@
   }
 
   // 花火ひとつ。spot から玉が飛んで、着いた所で輪になって開き、少し落ちて消える
-  function firework(spot, p, order, colors, kinds) {
+  // grow：大きさの倍率
+  function firework(spot, p, order, colors, kinds, grow) {
     var wait = order * S.rocket;
-    var r = S.bloom * u();
+    var r = S.bloom * u() * (grow || 1);
     if (!still) {
       scatter([{
         kind: 'dot', color: colors[0], size: 20 * u(), x: spot.x, y: spot.y, ms: S.rise, delay: wait,
@@ -163,7 +165,7 @@
         var dx = Math.cos(turn) * reach;
         var dy = Math.sin(turn) * reach;
         list.push({
-          kind: kinds[i % 2 % kinds.length], color: colors[i % 2 % colors.length], size: (i % 2 ? 32 : 24) * u(), x: p.x, y: p.y, ms: S.spark,
+          kind: kinds[i % 2 % kinds.length], color: colors[i % 2 % colors.length], size: (i % 2 ? 32 : 24) * u() * (grow || 1), x: p.x, y: p.y, ms: S.spark,
           frames: [[0, 0, 0.3, 0, 1, 0, 'cubic-bezier(.1,.8,.4,1)'], [dx, dy, 1.2, 80, 1, 0.5, 'ease-in'], [dx * 1.12, dy * 1.12 + 46 * u(), 0.25, 170, 0]],
         });
       }
@@ -175,9 +177,9 @@
   }
   // 画面の上下左右に開く花火の場所（盤と札のまん中は空ける）
   var SKY = [[0.17, 0.12], [0.85, 0.16], [0.12, 0.86], [0.88, 0.84], [0.5, 0.07], [0.06, 0.48], [0.94, 0.52]];
-  function fireworks(spot, count, looks, kinds) {
-    SKY.slice(0, count).forEach(function (p, i) {
-      firework(spot, { x: p[0] * size.w, y: p[1] * size.h }, i, looks[i % looks.length], kinds);
+  function fireworks(spot, count, looks, kinds, sky, grow) {
+    (sky || SKY).slice(0, count).forEach(function (p, i) {
+      firework(spot, { x: p[0] * size.w, y: p[1] * size.h }, i, looks[i % looks.length], kinds, grow);
     });
   }
   var LOOKS = [['yellow', 'red'], ['blue', 'yellow'], ['red', 'yellow'], ['green', 'yellow'], ['yellow', 'blue']];
@@ -240,16 +242,16 @@
       { transform: full + ' rotate(24deg)', opacity: 0 },
     ], { duration: S.flash, easing: 'ease-out' }, 1);
   }
-  // 札の後ろにかかる虹
-  function bow(p) {
-    var k = (size.w * 1.16) / BASE;
+  // 札の後ろにかかる虹。wide：直径（画面の幅の何倍か）、ms：長さ
+  function bow(p, wide, ms) {
+    var k = (size.w * (wide || 1.16)) / BASE;
     glow('bow', null, p, [
       { transform: 'scale(' + (k * 0.3).toFixed(2) + ')', opacity: 0 },
       { transform: 'scale(' + (k * 1.05).toFixed(2) + ')', opacity: 1, offset: 0.14 },
       { transform: 'scale(' + k.toFixed(2) + ')', opacity: 1, offset: 0.2 },
       { transform: 'scale(' + k.toFixed(2) + ')', opacity: 1, offset: 0.8 },
       { transform: 'scale(' + (k * 1.1).toFixed(2) + ')', opacity: 0 },
-    ], { duration: S.bow, easing: 'ease-out' }, 2);
+    ], { duration: ms || S.bow, easing: 'ease-out' }, 2);
   }
 
   // ---- 大きな字 ----
@@ -410,6 +412,14 @@
     },
   };
 
+  // 全部クリアのお祝い（src/ui/finale.js）が、同じ花火・虹・粒・光の上限で描く口。層を開いて、道具を渡す
+  function show(kind, draw) {
+    S = still ? ui.timing(true).show : ui.timing().show;
+    if (!S) return;
+    open(kind);
+    draw({ size: size, u: u(), colors: COLORS, looks: LOOKS, rnd: rnd, swing: swing, scatter: scatter, spray: spray, fireworks: fireworks, wave: wave, flash: flash, bow: bow, reach: reach });
+  }
+
   ui.party = {
     // プレイ画面に入ったとき
     enter: function (o) {
@@ -424,6 +434,7 @@
     wake: function () { still = false; clear(); },
     call: call,
     grade: grade,
+    show: show,
     hush: hush, // 大きな字だけ消す（粒はそのまま飛び切る）
     clear: clear, // 全部消し、まだ開いていない花火なども取りやめる
   };

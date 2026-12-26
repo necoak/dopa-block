@@ -28,6 +28,7 @@
   // ブロックを動かす音の段（ド・レ・ミ・ソ・ラ。れんぞくの音と混ざっても濁らない）
   var STEPS = [523.25, 587.33, 659.26, 783.99, 880, 1046.5, 1174.66, 1318.51];
 
+  var stage = null; // 全部クリアのお祝いの音だけが通る口 { dry, wet }。途中で飛ばしたら、これから鳴る分ごと消す
   var echo = null; // 響き（やまびこ）へ送る口
 
   // 0.15秒おきに小さくなって返る、軽い響き
@@ -126,6 +127,18 @@
     tone({ from: hz, len: len, vol: vol, at: at, echo: true });
     tone({ from: hz * 4, len: len * 0.35, vol: vol * 0.28, at: at });
     tone({ from: hz * 2, len: len * 0.6, vol: vol * 0.22, at: at, type: 'triangle' });
+  }
+
+  // 金管のような、明るくて太い音
+  function brass(hz, len, vol, at) {
+    [1, 1.005].forEach(function (k) { tone({ from: hz * k, len: len, vol: vol, at: at, type: 'sawtooth', soft: 2600, attack: 0.025, echo: true }); });
+    tone({ from: hz, len: len, vol: vol, at: at, type: 'triangle', attack: 0.015 });
+  }
+  // 花火：「ドン」と「パラパラ」
+  function boom(at, vol) {
+    tone({ from: 165, to: 44, len: 0.34, vol: vol, at: at });
+    hiss({ from: 3800, to: 260, len: 0.32, vol: vol * 0.7, at: at });
+    for (var i = 0; i < 5; i++) hiss({ type: 'highpass', from: 5200, to: 8000, len: 0.03, vol: vol * 0.3, at: at + 0.16 + i * 0.05 });
   }
 
   var VOICES = {
@@ -251,6 +264,40 @@
       [523.25, 783.99, 1046.5, 1318.51].forEach(function (hz) { tone({ from: hz, len: 1.3, vol: 0.13, at: 0.48, type: 'triangle', echo: true }); });
       hiss({ type: 'highpass', from: 6000, to: 9500, len: 1, vol: 0.1, at: 0.48, attack: 0.05 });
     },
+    // 全部クリアのお祝い。メダルが灯る：ドレミファソラシドを1つずつ登る（れんぞくの1〜8個めと同じ高さ）
+    medal: function (o) {
+      var hz = streakHz(o.n);
+      bell(hz, 0.42, 0.4);
+      tone({ from: hz / 2, len: 0.3, vol: 0.14, type: 'triangle', echo: true });
+      tone({ from: hz * 0.7, to: hz * 2, bend: 0.05, len: 0.06, vol: 0.12 });
+      hiss({ type: 'highpass', from: 6500, to: 9000, len: 0.12, vol: 0.05 });
+    },
+    // 「ぜんぶ クリア！」：ド・ファ・ソ と上がり、2つめの山で「ドーン」、駆け上がって、3つめの山で長い和音。short：動きを減らす設定
+    fanfare: function (o) {
+      if (o.short) {
+        [523.25, 659.26, 783.99, 1046.5].forEach(function (hz, i) { brass(hz, 0.9 - i * 0.09, 0.07, i * 0.09); bell(hz * 2, 0.4, 0.1, i * 0.09); });
+        return;
+      }
+      var hit = function (at, len, vol, notes, low) {
+        notes.forEach(function (hz) { brass(hz, len, vol, at); });
+        tone({ from: low, len: len, vol: vol * 3.4, at: at, type: 'triangle' });
+      };
+      hit(0, 0.42, 0.075, [523.25, 659.26, 783.99, 1046.5], 130.81);
+      hit(0.4, 0.2, 0.065, [440, 698.46, 880, 1046.5], 174.61);
+      hit(0.6, 0.2, 0.065, [493.88, 783.99, 987.77, 1174.66], 196);
+      hit(0.8, 0.62, 0.075, [523.25, 783.99, 1046.5, 1318.51], 130.81);
+      [0, 0.8, 1.6].forEach(function (at) {
+        boom(at, 0.45);
+        boom(at + 0.17, 0.28);
+        hiss({ type: 'highpass', from: 7000, to: 4500, len: 0.9, vol: 0.13, at: at }); // シンバル
+      });
+      // 駆け上がる
+      [523.25, 659.26, 783.99, 1046.5, 1318.51, 1567.98, 2093].forEach(function (hz, i) { bell(hz, 0.22, 0.13, 1.18 + i * 0.058); });
+      hiss({ type: 'bandpass', from: 900, to: 6000, len: 0.42, vol: 0.12, at: 1.18, attack: 0.38 });
+      hit(1.6, 1.45, 0.08, [523.25, 659.26, 783.99, 1046.5, 1567.98], 130.81);
+      tone({ from: 65.41, len: 1.3, vol: 0.2, at: 1.6 });
+      [2093, 2637.02, 3135.96, 2637.02, 3135.96, 4186.01].forEach(function (hz, i) { bell(hz, 0.4, 0.07, 1.68 + i * 0.13); });
+    },
     // 面を消し切った：駆け上がって、和音で決める。「ギリギリ！」は、「ドキッ、ドキッ」のあと、「ほっ」と下りて、やわらかく決まる
     clear: function (o) {
       if (o.grade === 'close') {
@@ -286,8 +333,33 @@
       if (!sound.on) return;
       if (sound.spy) sound.spy(name, o || {});
       if (!ctx || ctx.state !== 'running') return;
+      var keep = [out, echo];
       try {
+        if (name === 'medal' || name === 'fanfare') { // お祝いの口を通す
+          if (!stage) {
+            stage = { dry: ctx.createGain(), wet: ctx.createGain() };
+            stage.dry.connect(out);
+            stage.wet.connect(echo);
+          }
+          out = stage.dry;
+          echo = stage.wet;
+        }
         VOICES[name](o || {});
+      } catch (e) { /* 音が出なくても遊べる */ }
+      out = keep[0];
+      echo = keep[1];
+    },
+    // お祝いの音をやめる（これから鳴る分も）。ぷつっと切れないように、すっと消す。ほかの音はそのまま
+    hush: function () {
+      if (!stage) return;
+      var old = stage;
+      stage = null;
+      try {
+        [old.dry, old.wet].forEach(function (g) {
+          g.gain.setValueAtTime(1, ctx.currentTime);
+          g.gain.linearRampToValueAtTime(0, ctx.currentTime + 0.25);
+        });
+        setTimeout(function () { old.dry.disconnect(); old.wet.disconnect(); }, 400);
       } catch (e) { /* 音が出なくても遊べる */ }
     },
   };

@@ -1054,7 +1054,7 @@
     dom.streak.querySelectorAll('.bit, .streak:not([data-streak])').forEach(function (n) { dom.streak.removeChild(n); });
     setState(Dopa.engine.apply(state, { type: 'next' }).state);
     if (view.phase === 'result') {
-      ui.show('result');
+      ui.show(view.result.cleared ? 'finale' : 'result'); // 全部消し切ったら、お祝いから（かけらと記録は、もう入っている）
       return;
     }
     ui.app.screen = 'play'; // 見本の clear から進んだときも、ここからはプレイ画面

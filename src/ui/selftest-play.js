@@ -120,7 +120,14 @@
     need(!bad, bad);
     var seen = ui.timing().cardSeen[view().clear.grade];
     tapCell(1, 1);
-    need(await until(function () { return ui.app.screen === 'result' || view().stage === stage + 1; }, seen + 200), '2回押しても進まない');
+    need(await until(function () { return ui.app.screen === 'finale' || view().stage === stage + 1; }, seen + 200), '2回押しても進まない');
+    if (ui.app.screen === 'finale') await skipFinale();
+  }
+  // 全部クリアのお祝いを、押して飛ばす
+  async function skipFinale() {
+    await sleep(ui.timing().guard + 30);
+    $('.finale').click();
+    need(ui.app.screen === 'result', 'お祝いを押しても、結果へ進まない');
   }
   function crosses(a, b) { return Math.min(a.right, b.right) - Math.max(a.left, b.left) > 0.5 && Math.min(a.bottom, b.bottom) - Math.max(a.top, b.top) > 0.5; }
   function pressed(key) { return $('[data-item="' + key + '"]').getAttribute('aria-pressed') === 'true'; }
@@ -702,7 +709,8 @@
     var best = view().streak.best;
     need(view().phase === 'clear' && best > 9, '消し切れない');
     var score = view().score.run;
-    need(await until(function () { return ui.app.screen === 'result'; }, 4000), '結果に着かない');
+    need(await until(function () { return ui.app.screen === 'finale'; }, 4000), 'お祝いに着かない');
+    await skipFinale();
     var r = Dopa.engine.view(ui.app.state).result;
     need(r.movesUsed === way.length && r.score === score && r.bestStreak === best, '結果の数が違う');
     need(!wrongResult(), wrongResult());
@@ -1919,6 +1927,6 @@
   ui.testKit = {
     $: $, sleep: sleep, until: until, need: need, view: view, point: point, fire: fire, middle: middle, blockOf: blockOf, tapBlock: tapBlock, solve: solve, tapOut: tapOut,
     press: press, click: click, tapCell: tapCell, skipCard: skipCard, wrongCard: wrongCard, wrongNumbers: wrongNumbers, wrongResult: wrongResult, noKanji: noKanji, begin: begin, mismatch: mismatch, moving: moving,
-    $all: $all, look: look, crosses: crosses, dragTo: dragTo, putAside: putAside,
+    $all: $all, look: look, crosses: crosses, skipFinale: skipFinale, lastOne: lastOne, dragTo: dragTo, putAside: putAside,
   };
 })();
