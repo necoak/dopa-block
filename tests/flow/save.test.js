@@ -1,0 +1,162 @@
+'use strict';
+// 保存（持ち主：qa）。企画書7節「保存」「かけらと模型」、docs/api.md 8節。
+//
+// - 保存の文字列がどう壊れていても、parse は例外を投げない
+// - parse が「続けて遊べる」として残した回は、そのまま遊んで、結果に着いて、かけらを足して、また保存できる
+// - 途中で閉じて読み直しながら遊んでも、かけらの合計は、結果に着いた回の runEnded の合計と同じ
+// 画面がいつ足して、いつ消すか（2度足さない）は、ブラウザの自己テスト（src/ui/selftest-save.js）が見る。
+
+const test = require('node:test');
+const assert = require('node:assert/strict');
+const { loadEngine } = require('../helpers/engine.js');
+
+const Dopa = loadEngine();
+const B = Dopa.board;
+const E = Dopa.engine;
+const P = Dopa.progress;
+const S = Dopa.save;
+const plain = (v) => structuredClone(v);
+
+// でたらめの1手（受け付けない操作も混ぜる）
+function anyAction(rng, state) {
+  const v = E.view(state);
+  if (v.phase === 'clear') return { type: 'next' };
+  if (v.phase === 'result') return null;
+  if (rng.int(40) === 0) return { type: 'giveUp' };
+  if (rng.int(10) === 0) return { type: 'undo' };
+  if (!v.board.blocks.length) return { type: 'giveUp' };
+  const open = v.board.blocks.filter((b) => Array.from(B.reach(v.board, b.id)).some((p) => p.exit));
+  const k = rng.pick(open.length && rng.int(5) ? open : v.board.blocks);
+  if (v.phase === 'stuck' || rng.int(6) === 0) return { type: 'item', item: rng.pick(['hammer', 'bomb', 'rocket']), x: k.x, y: k.y, dir: rng.pick(['row', 'col']) };
+  const spots = Array.from(B.reach(v.board, k.id));
+  const out = spots.find((p) => p.exit);
+  const to = out || (spots.length ? rng.pick(spots) : { x: k.x, y: k.y });
+  return { type: 'move', id: k.id, to: { x: to.x, y: to.y } };
+}
+
+// いろいろな局面の、本物の回
+function samples() {
+  const rng = Dopa.rng.create('save-samples');
+  const out = [];
+  for (let seed = 0; seed < 40; seed += 1) {
+    const mode = seed % 3 ? 'normal' : 'dopa';
+    const from = mode === 'normal' && seed % 2 ? { movesLeft: 3 + (seed % 9), items: { hammer: 3, bomb: 1 } } : undefined;
+    let state = E.create({ seed, mode, from });
+    const stop = rng.int(60);
+    const seen = new Set(); // 面の終わりと、止まったところは、通ったときに1つずつ取っておく
+    for (let i = 0; i < 200 && state.phase !== 'result'; i += 1) {
+      state = E.apply(state, anyAction(rng, state)).state;
+      if (i === stop || (state.phase !== 'result' && state.phase !== 'play' && !seen.has(state.phase))) {
+        seen.add(state.phase);
+        out.push(plain(state));
+      }
+    }
+  }
+  return out;
+}
+
+// 値の木の、どこか1か所を壊す
+const BAD = [null, -1, 0, 1, 2, 7, 99, 1.5, 1e300, '', 'x', 'clear', 'stuck', 'play', 'result', 'dopa', 'normal', 'red', 'best', true, false, [], {}, [null], [{}]];
+function mutate(rng, value) {
+  const spots = [];
+  (function walk(node) {
+    if (node === null || typeof node !== 'object') return;
+    for (const key of Object.keys(node)) {
+      spots.push([node, key]);
+      walk(node[key]);
+    }
+  })(value);
+  if (!spots.length) return value;
+  const [node, key] = rng.pick(spots);
+  const how = rng.int(4);
+  if (how === 0) delete node[key];
+  else if (how === 1 && Array.isArray(node) && node.length) node.push(plain(node[rng.int(node.length)]));
+  else if (how === 2) node[key] = plain(rng.pick(spots.map(([n, k]) => n[k]).filter((x) => x !== undefined)));
+  else node[key] = plain(rng.pick(BAD));
+  return value;
+}
+
+test('7節「保存」：どう壊れた文字列でも parse は例外を投げない。残した回は、そのまま遊んでかけらを足せる', () => {
+  const rng = Dopa.rng.create('save-fuzz');
+  const runs = samples();
+  assert.ok(runs.length >= 15, `途中の回の見本が少ない: ${runs.length}`);
+  assert.deepEqual([...new Set(runs.map((r) => r.phase))].sort(), ['clear', 'play', 'stuck'], '3つの局面がそろっていない');
+  for (const run of runs) assert.ok(S.parse(S.serialize({ ...S.empty(), run })).data.run, `壊していない回が捨てられた（${run.mode}・${run.phase}）`);
+  let kept = 0;
+  let dropped = 0;
+  for (let n = 0; n < 6000; n += 1) {
+    const data = plain({ ...S.empty(), startItems: ['bomb'], run: rng.pick(runs) });
+    data.progress.shards = 500;
+    for (let i = 0; i <= rng.int(2); i += 1) mutate(rng, rng.int(4) && data.run && typeof data.run === 'object' ? data.run : data);
+    let text = JSON.stringify(data);
+    if (rng.int(20) === 0) text = text.slice(0, rng.int(text.length));
+    const read = S.parse(text);
+    const got = read.data;
+    assert.ok(Number.isSafeInteger(got.progress.shards) && got.progress.shards >= 0, `#${n}: かけら`);
+    P.view(got.progress);
+    P.startItems(got.progress);
+    if (!got.run) {
+      dropped += 1;
+      continue;
+    }
+    kept += 1;
+    let state = got.run;
+    try {
+      E.view(state);
+      for (let i = 0; i < 400 && state.phase !== 'result'; i += 1) {
+        state = E.apply(state, anyAction(rng, state)).state;
+        E.view(state);
+      }
+      if (state.phase !== 'result') state = E.apply(state.phase === 'clear' ? E.apply(state, { type: 'next' }).state : state, { type: 'giveUp' }).state;
+      const added = P.addRun(got.progress, state);
+      assert.ok(Number.isSafeInteger(added.progress.shards) && added.progress.shards >= got.progress.shards, 'かけらの足し算');
+      S.parse(S.serialize({ ...got, progress: added.progress, run: null }));
+    } catch (error) {
+      assert.fail(`#${n}: 残した回で失敗: ${error.message}\n${text.slice(0, 600)}`);
+    }
+  }
+  assert.ok(kept > 100 && dropped > 1000, `残した ${kept}・捨てた ${dropped}`);
+});
+
+test('7節「かけら」：何度も閉じて読み直しながら模型を全部作っても、合計は runEnded の合計と同じ（両方のモード）', () => {
+  const all = Dopa.config.models.reduce((sum, m) => sum + m.need, 0);
+  for (const mode of ['normal', 'dopa']) {
+    const rng = Dopa.rng.create(`save-pile-${mode}`);
+    let data = S.empty();
+    let owed = 0;
+    let reloads = 0;
+    let runsDone = 0;
+    const reload = () => {
+      data = S.parse(S.serialize(data)).data;
+      reloads += 1;
+    };
+    for (let n = 0; data.progress.shards <= all; n += 1) {
+      assert.ok(n < 600, `${mode}: 模型がそろわない`);
+      const count = P.startItems(data.progress).count;
+      const choices = Array.from(P.startItems(data.progress).choices);
+      const startItems = Array.from({ length: count }, () => rng.pick(choices));
+      data.run = E.create({ seed: n, mode, startItems, progress: data.progress });
+      if (mode === 'normal') assert.equal(E.view(data.run).items.reduce((a, i) => a + i.left, 0), count, '始めのアイテムの数');
+      let ended = null;
+      while (!ended) {
+        if (rng.int(12) === 0) {
+          reload();
+          assert.ok(data.run, `${mode}#${n}: 読み直したら途中の回が消えた`);
+        }
+        const action = data.run.phase === 'clear' || rng.int(80) ? anyAction(rng, data.run) : { type: 'giveUp' };
+        const { state, events } = E.apply(data.run, action);
+        data.run = state;
+        ended = events.find((e) => e.type === 'runEnded') || null;
+      }
+      owed += ended.shards;
+      data.progress = P.addRun(data.progress, data.run).progress;
+      data.run = null;
+      runsDone += 1;
+      reload();
+      assert.equal(data.progress.shards, owed, `${mode}#${n}: かけらの合計`);
+      assert.equal(data.run, null);
+    }
+    assert.ok(Array.from(P.view(data.progress).models).every((m) => m.done), `${mode}: 6つ`);
+    assert.ok(reloads > runsDone, '読み直していない');
+  }
+});
