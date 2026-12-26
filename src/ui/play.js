@@ -417,6 +417,7 @@
     fitNote();
     if (still) return;
     popStuck(note);
+    ui.buzz('over');
     if (!view.canUndo) at(T.over.auto, quit);
   }
   // わけは、上の帯と盤のあいだに出す。見出しと行（1〜2）が入り、いちばん長い行が幅に収まる、いちばん大きな字にする
@@ -585,6 +586,7 @@
       var call = ui.callOf(e.n);
       ui.sound.play('pop', { n: e.n, last: e.last, size: e.w * e.h });
       if (call) ui.sound.play('call', { look: call.look, n: e.n });
+      ui.buzz(e.last ? 'last' : e.big ? 'big' : 'out');
       bump(e);
       if (e.big) cheer(!call);
       if (call) shoutOut(call);
@@ -777,6 +779,7 @@
     });
     then(ms, function () {
       ui.sound.play(used.item);
+      ui.buzz(used.item);
       if (used.item === 'bomb') blastRing(used);
       if (used.item === 'rocket') blastOff(used);
       broken.forEach(function (e, i) {

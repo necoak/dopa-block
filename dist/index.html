@@ -2688,6 +2688,8 @@ tick: 40,
 end: 4500,
 leave: 280,
 },
+
+buzz: { out: [15], big: [20, 30, 40], last: [35], hammer: [30], bomb: [60], rocket: [40], over: [40], finale: [50, 750, 50, 750, 90] },
 guard: 350,
 };
 
@@ -2729,6 +2731,7 @@ cardPop: 0,
 banner: 0,
 enter: 0,
 finale: { end: 2000 },
+buzz: null,
 grow: null,
 });
 
@@ -3432,6 +3435,7 @@ streakHz: streakHz,
 toggle: function (e) {
 sound.on = !sound.on;
 if (sound.on) unlock(e);
+else ui.buzz.stop();
 if (!sound.on && ctx && ctx.state === 'running') {
 try { ctx.suspend().catch(function () {}); } catch (e) {   }
 }
@@ -3480,6 +3484,47 @@ doc.addEventListener(type, unlock, { capture: true, passive: true });
 }
 })();
 //# sourceURL=src/ui/sound.js
+</script>
+<script>
+/* ---- src/ui/buzz.js ---- */
+
+
+(function () {
+'use strict';
+var Dopa = (globalThis.Dopa = globalThis.Dopa || {});
+var ui = (Dopa.ui = Dopa.ui || {});
+var doc = globalThis.document;
+var until = 0;
+
+
+function buzz(key) {
+var all = ui.timing().buzz;
+if (!all || !buzz.ready || !ui.sound.on || ui.app.still) return;
+until = performance.now() + all[key].reduce(function (sum, ms) { return sum + ms; }, 0);
+buzz.send(all[key]);
+}
+
+buzz.stop = function () {
+if (performance.now() < until) buzz.send(0);
+until = 0;
+};
+
+buzz.send = function (pattern) {
+try {
+if (navigator.vibrate) navigator.vibrate(pattern);
+} catch (e) {   }
+};
+
+buzz.ready = false;
+ui.buzz = buzz;
+
+if (doc) {
+['pointerup', 'touchend', 'click', 'keydown'].forEach(function (type) {
+doc.addEventListener(type, function (e) { if (e.isTrusted) buzz.ready = true; }, { capture: true, passive: true });
+});
+}
+})();
+//# sourceURL=src/ui/buzz.js
 </script>
 <script>
 /* ---- src/ui/party.js ---- */
@@ -4057,6 +4102,7 @@ at(T.hush + (T.medals * i) / dom.medals.length, function () { light(dom, n, i, T
 at(T.bang - rise, function () { draw(shoot, 0); });
 at(T.bang, function () {
 ui.sound.play('fanfare');
+ui.buzz('finale');
 draw(peak, 0);
 dom.row.style.transform = '';
 dom.row.animate([{ transform: middle }, { transform: 'translateY(0) scale(.97)', offset: 0.6 }, { transform: 'none' }], { duration: T.pop, easing: 'ease-out' });
@@ -4638,6 +4684,7 @@ dom.root.appendChild(dom.over);
 fitNote();
 if (still) return;
 popStuck(note);
+ui.buzz('over');
 if (!view.canUndo) at(T.over.auto, quit);
 }
 
@@ -4806,6 +4853,7 @@ beat = null;
 var call = ui.callOf(e.n);
 ui.sound.play('pop', { n: e.n, last: e.last, size: e.w * e.h });
 if (call) ui.sound.play('call', { look: call.look, n: e.n });
+ui.buzz(e.last ? 'last' : e.big ? 'big' : 'out');
 bump(e);
 if (e.big) cheer(!call);
 if (call) shoutOut(call);
@@ -4998,6 +5046,7 @@ return (used.dir === 'col' ? gap(used.y, e.y, e.h) : gap(used.x, e.x, e.w)) * T.
 });
 then(ms, function () {
 ui.sound.play(used.item);
+ui.buzz(used.item);
 if (used.item === 'bomb') blastRing(used);
 if (used.item === 'rocket') blastOff(used);
 broken.forEach(function (e, i) {
@@ -6846,6 +6895,7 @@ app.screen = screen;
 ui.play.leave();
 ui.growth.stop();
 ui.finale.leave();
+ui.buzz.stop();
 var root = doc.getElementById('app');
 var before = root.firstElementChild;
 root.textContent = '';

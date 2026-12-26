@@ -552,6 +552,7 @@
     ui.play.leave();
     ui.growth.stop();
     ui.finale.leave();
+    ui.buzz.stop();
     var root = doc.getElementById('app');
     var before = root.firstElementChild;
     root.textContent = '';

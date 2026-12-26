@@ -127,6 +127,7 @@
     at(T.bang - rise, function () { draw(shoot, 0); });
     at(T.bang, function () {
       ui.sound.play('fanfare');
+      ui.buzz('finale'); // 3つの山の分を、まとめて渡す（音といっしょに進む）
       draw(peak, 0);
       dom.row.style.transform = '';
       dom.row.animate([{ transform: middle }, { transform: 'translateY(0) scale(.97)', offset: 0.6 }, { transform: 'none' }], { duration: T.pop, easing: 'ease-out' });

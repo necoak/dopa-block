@@ -324,6 +324,7 @@
     toggle: function (e) {
       sound.on = !sound.on;
       if (sound.on) unlock(e);
+      else ui.buzz.stop();
       if (!sound.on && ctx && ctx.state === 'running') {
         try { ctx.suspend().catch(function () {}); } catch (e) { /* 止められなくても、次の音は鳴らない */ }
       }
