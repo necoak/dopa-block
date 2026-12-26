@@ -96,7 +96,8 @@
         need(hopping() === (level > 0 && k === 0), '余裕' + spare + '：手数のはね方');
         if (!level) continue;
         need(node.getAttribute('data-warn') === String(level) && seen(node), '余裕' + spare + '：強さが違う');
-        if (level > 1 && spare > 0) need(node.textContent.indexOf(spare + '回') > 0, '余裕' + spare + '：' + node.textContent);
+        // 回数は言わない（その数より早く「ここまで！」になることがある。D-051）
+        if (level > 1 && spare > 0) need(node.textContent.indexOf('もう むだにできない！') >= 0 && !/[0-9]/.test(node.textContent), '余裕' + spare + '：' + node.textContent);
         need(!rested(node), '余裕' + spare + '：重なる: ' + rested(node));
         if (words.indexOf(node.textContent) < 0) words.push(node.textContent);
       }
