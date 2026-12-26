@@ -17,7 +17,7 @@ const parsed = (text) => plain(S.parse(text));
 // 保存して読む
 const reload = (state) => S.parse(S.serialize(dataOf(state))).data.run;
 
-// でたらめに count 手まで進めた state の並び（止まったとき（stuck）のほかは、おわるを選ばない。結果に着いたら止まる）
+// でたらめに count 手まで進めた state の並び（止まったとき（stuck・over）のほかは、おわるを選ばない。結果に着いたら止まる）
 function journey(seed, mode, count, from) {
   const rng = Dopa.rng.create('save ' + seed);
   const states = [E.create({ seed, mode, from })];
@@ -25,7 +25,7 @@ function journey(seed, mode, count, from) {
   while (actions.length < count && states[states.length - 1].phase !== 'result') {
     const now = states[states.length - 1];
     const action = randomAction(Dopa, rng, now);
-    if (action.type === 'giveUp' && now.phase !== 'stuck') continue;
+    if (action.type === 'giveUp' && now.phase === 'play') continue;
     actions.push(action);
     states.push(E.apply(now, action).state);
   }
@@ -51,12 +51,12 @@ test('empty：形は docs/api.md 8節。呼ぶたびに別のもの', () => {
   assert.deepEqual(plain(S.empty()), EMPTY);
 });
 
-test('行って戻って同じ：どの局面（play・stuck・clear・result）の途中の回でも。引数は書き換えない', () => {
+test('行って戻って同じ：どの局面（play・stuck・over・clear・result）の途中の回でも。引数は書き換えない', () => {
   assert.deepEqual(parsed(S.serialize(S.empty())), { data: EMPTY, broken: false });
   const seen = new Set();
   for (const mode of ['normal', 'dopa']) {
     for (let seed = 1; seed <= 6; seed += 1) {
-      for (const state of journey(seed, mode, 400, mode === 'normal' ? { movesLeft: 6 + seed } : {}).states) {
+      for (const state of journey(seed, mode, 400, mode === 'normal' ? seed % 2 ? { movesLeft: 6 + seed, items: {} } : { movesLeft: 2, items: { hammer: 1, bomb: 1, rocket: 1 } } : {}).states) {
         seen.add(mode + ' ' + state.phase);
         assert.deepEqual(parsed(S.serialize(freeze(dataOf(state)))), { data: plain(dataOf(state)), broken: false });
       }
@@ -64,7 +64,51 @@ test('行って戻って同じ：どの局面（play・stuck・clear・result）
   }
   // 色も反転も変えない、名前を書いた盤（colors: null）
   assert.ok(reload(E.create({ from: { boards: ['n004'] } })));
-  for (const at of ['normal play', 'normal stuck', 'normal result', 'dopa play', 'dopa clear', 'dopa result']) assert.ok(seen.has(at), at + ' を1度も見ていない');
+  for (const at of ['normal play', 'normal stuck', 'normal over', 'normal result', 'dopa play', 'dopa clear', 'dopa result']) assert.ok(seen.has(at), at + ' を1度も見ていない');
+});
+
+// 出口から出せるもの（exit）か、置き直せるものを1つ動かす
+function go(state, exit) {
+  for (const { id } of state.board.blocks) {
+    const p = Dopa.board.reach(state.board, id).find((v) => v.exit === exit && (exit || v.steps > 0));
+    if (p) return E.apply(state, { type: 'move', id, to: { x: p.x, y: p.y } }).state;
+  }
+  return null;
+}
+
+test('over の回：書いて読んでも、同じ局面・同じ操作（もどせるなら、もどせる）。ドパモード・消し切った盤の over は捨てる', () => {
+  const over = go(E.create({ seed: 4, from: { stage: 3, movesLeft: 3, items: {} } }), true);
+  const v = plain(E.view(over));
+  assert.deepEqual([over.v, v.phase, v.canUndo, v.moves.left], [4, 'over', true, 2]);
+  assert.ok(v.moves.need > 2);
+  for (const state of [over, { ...plain(over), history: [] }]) {
+    const back = reload(state);
+    assert.deepEqual(plain(E.view(back)), plain(E.view(state)));
+    assert.deepEqual(plain(E.actions(back)), plain(E.actions(state)));
+    for (const type of ['undo', 'giveUp']) assert.deepEqual(plain(E.apply(back, { type })), plain(E.apply(state, { type })));
+  }
+  const run = plain(over);
+  const bad = {
+    'ドパモード': { ...plain(go(E.create({ seed: 4, mode: 'dopa' }), true)), phase: 'over' },
+    '消し切った盤': { ...run, board: { ...run.board, blocks: [] } },
+    '消し切った面': { ...run, rated: [{ stage: 3, grade: 'good', score: 1 }] },
+  };
+  for (const [name, value] of Object.entries(bad)) assert.deepEqual(parsed(JSON.stringify(dataOf(value))), { data: dataOf(null), broken: false }, name);
+});
+
+test('判定が入る前の版（057d67d）で書いた途中の回も、そのまま読める。もう不能でも stuck のまま開き、次の1手から判定する', () => {
+  for (const [name, text] of Object.entries(require('./saved-before-judge.json'))) {
+    const { data, broken } = parsed(text);
+    assert.deepEqual([broken, data], [false, JSON.parse(text)], name);
+    assert.equal(data.run.phase, name === 'stuck' ? 'stuck' : 'play');
+    const v = plain(E.view(data.run));
+    assert.ok(v.items.every((i) => !i.helps));
+    if (name !== 'stuck') continue;
+    const back = E.apply(data.run, { type: 'undo' }).state;
+    assert.deepEqual([back.phase, back.movesLeft], ['play', 1]);
+    assert.equal(go(back, true).phase, 'over');
+    assert.equal(E.view(E.apply(data.run, { type: 'giveUp' }).state).result.reason, 'noMoves');
+  }
 });
 
 test('途中の回から続けた結果が、続けて遊んだ結果と同じ（1手ごとに保存して読み直す。評価・スコア・もらったアイテムも同じ）', () => {

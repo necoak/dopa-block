@@ -85,6 +85,14 @@ function smash(state, n) {
   }
   return now;
 }
+// view.moves のあるべき形。余裕（残りの手数 − 残りのブロック）と警告の色は、企画書6節「手数の警告」から
+// （余裕5以下で1、2以下で2。消し切ったあとと、手数を数えないモードは0）。need は「ここまで！」のときだけ入る
+function movesOf({ phase, blocksLeft, moves }, used, left, start) {
+  const spare = left === null ? null : left - blocksLeft;
+  const quiet = left === null || phase === 'clear' || phase === 'result';
+  const level = quiet ? 0 : (spare <= 5) + (spare <= 2);
+  return { used, left, start, spare, level, need: phase === 'over' ? moves.need : null };
+}
 const cellsOf = (list) => list.reduce((sum, b) => sum + b.w * b.h, 0);
 const parOf = (id) => Dopa.boards.normal.find((d) => d.id === id).par;
 
@@ -152,7 +160,7 @@ test(`create：面の順に、表の条件に合う盤を選ぶ。同じ盤は2�
         assert.equal(new Set(Object.values(map)).size, colors, '色が混ざらない');
         ids.add(data.id);
         const moves = mode === 'normal' ? startMovesOf(data.blocks.length + data.setups) : null;
-        assert.deepEqual(plain(v.moves), { used: 0, left: moves, start: moves });
+        assert.deepEqual(plain(v.moves), movesOf(v, 0, moves, moves));
         seen.ids.add(data.id);
         seen.total += 1;
         if (flip) seen.flip += 1;
@@ -193,7 +201,8 @@ test('create の from：面・その面の残りの手数・アイテムの数�
   assert.deepEqual(plain(E.view(start({ from: { stage: 2 } })).items).map((i) => i.left), [1, 0, 0], 'items を省けば決まりの始めの数');
   const usual = E.view(start({})).moves.left;
   for (const movesLeft of [undefined, 0, -1, 2.5, '9']) assert.equal(E.view(start({ from: { movesLeft } })).moves.left, usual, String(movesLeft));
-  assert.deepEqual(plain(E.view(start({ from: { movesLeft: 2 } })).moves), { used: 0, left: 2, start: usual }, 'start は決まりの数のまま');
+  const short = E.view(start({ from: { movesLeft: 2 } }));
+  assert.deepEqual(plain(short.moves), movesOf(short, 0, 2, usual), 'start は決まりの数のまま');
   assert.equal(E.view(start({ mode: 'dopa', from: { movesLeft: 7 } })).moves.left, null);
 });
 
@@ -252,10 +261,11 @@ test('通常：解き方どおりに指すと、8面を消し切って result（
     const before = E.view(s);
     const par = identify('normal', before.board).data.par;
     const first = startMovesOf(par);
-    assert.deepEqual(plain(before.moves), { used: want.used, left: first, start: first }, '前の面の残りは続かない');
+    assert.deepEqual(plain(before.moves), movesOf(before, want.used, first, first), '前の面の残りは続かない');
     const solved = await solveStage(s);
     s = solved.state;
     const v = plain(E.view(s));
+    assert.ok(!types(solved.events).includes('movesLow'), '上手な手順では、手数の警告は1度も出ない');
     const out = solved.events.filter((e) => e.type === 'blockOut');
     const outs = out.map((e) => e.n);
     const combos = out.map((e) => e.combo);
@@ -272,7 +282,7 @@ test('通常：解き方どおりに指すと、8面を消し切って result（
     want.shards += cells * timesOf(grade);
     want.score += points.combo + points.moves;
     want.grades.push(grade);
-    assert.deepEqual([v.phase, v.stage, v.blocksLeft, v.moves], ['clear', stage, 0, { used: want.used, left, start: first }]);
+    assert.deepEqual([v.phase, v.stage, v.blocksLeft, v.moves], ['clear', stage, 0, movesOf(v, want.used, left, first)]);
     assert.deepEqual(v.streak, { now: outs.at(-1), best: want.best });
     assert.deepEqual(v.combo, { now: combos.at(-1), best, outs: out.length });
     assert.deepEqual(solved.events.at(-2), { type: 'stageCleared', stage, bestStreak: want.best, shards: cells });
@@ -362,10 +372,11 @@ test('でたらめに遊んでも、変わるのは1個だけで、れんぞく�
     seen[key] = (seen[key] || 0) + 1;
   };
   for (const mode of ['normal', 'dopa']) {
-    for (let seed = 1; seed <= 60; seed += 1) {
+    for (let seed = 1; seed <= (mode === 'normal' ? 100 : 60); seed += 1) {
       const rng = Dopa.rng.create('engine-count:' + mode + seed);
-      // 半分は、残り少ない手数で始める（止まるところを見る）
-      let s = start({ seed, mode, from: seed % 2 ? { movesLeft: 9, items: { hammer: 1, bomb: 1, rocket: 1 } } : undefined });
+      // 半分は、残り少ない手数で始める（止まるところを見る）。61からは、アイテムなし（もう届かないところを見る）
+      const from = seed > 60 ? { movesLeft: 16, items: {} } : seed % 2 ? { movesLeft: 9, items: { hammer: 1, bomb: 1, rocket: 1 } } : undefined;
+      let s = start({ seed, mode, from });
       const first = plain(E.view(s));
       const fresh = { combo: { now: 0, best: 0, outs: 0 }, points: 0, cells: 0, usedItem: false, saved: false };
       let want = { ...fresh, left: first.moves.left, used: 0, now: 0, best: 0, run: 0, score: 0, grades: [], items: first.items.map((i) => i.left) };
@@ -377,7 +388,7 @@ test('でたらめに遊んでも、変わるのは1個だけで、れんぞく�
         // でたらめだけでは続けて出ないので、6割は出せるものを出す。やめるのは、たまに
         if (E.view(s).phase === 'play' && rng.chance(0.6)) go = findMove(s, true) || go;
         if (mode === 'dopa' && go.type === 'move' && rng.chance(0.5)) go = { type: 'tap', id: go.id };
-        if (go.type === 'giveUp' && rng.chance(0.9)) continue;
+        if (go.type === 'giveUp' && (seed % 3 || E.view(s).phase === 'play') && rng.chance(0.9)) continue;
         const before = plain(E.view(s));
         const r = step(s, go);
         const events = plain(r.events);
@@ -441,7 +452,7 @@ test('でたらめに遊んでも、変わるのは1個だけで、れんぞく�
           want.run += want.cells;
           want.score += want.points;
         }
-        if (mode === 'dopa') assert.ok(!list.includes('movesChanged') && !list.includes('stuck'));
+        if (mode === 'dopa') assert.ok(!list.some((type) => ['movesChanged', 'stuck', 'hopeless', 'movesLow'].includes(type)));
         else {
           if (go.type !== 'undo') want.left += changes.reduce((sum, [delta]) => sum + delta, 0);
           const got = events.filter((e) => e.type === 'movesChanged');
@@ -470,14 +481,26 @@ test('でたらめに遊んでも、変わるのは1個だけで、れんぞく�
           if (rated.item) want.items[first.items.findIndex((k) => k.key === rated.item)] += 1;
           count('rated');
         }
-        assert.equal(v.phase === 'stuck', mode === 'normal' && v.blocksLeft > 0 && want.left === 0 && v.phase !== 'result');
-        if (v.phase === 'stuck') count('stuck');
+        // 手数が0なら、stuck（まだ届くかもしれない）か over（もう消し切れない）。over は手数が残っていてもある
+        if (mode === 'normal' && v.blocksLeft > 0 && want.left === 0 && v.phase !== 'result') assert.ok(['stuck', 'over'].includes(v.phase));
+        else assert.notEqual(v.phase, 'stuck');
+        for (const [phase, type] of [['stuck', 'stuck'], ['over', 'hopeless']]) {
+          assert.equal(v.phase === phase, list.at(-1) === type, phase);
+          if (v.phase === phase) count(phase);
+        }
+        if (v.phase === 'over') assert.ok(v.moves.need > want.left && v.moves.need >= v.blocksLeft && events.at(-1).need === v.moves.need);
+        assert.ok(v.items.every((k) => !k.helps || (v.phase === 'stuck' && k.usable)));
+        // 手数の警告は、出さずに置いて、まだ play で、余裕が5以下のときだけ（D-050）
+        const low = go.type === 'move' && !outs.length && v.phase === 'play' && v.moves.level > 0;
+        const { spare, level } = v.moves;
+        assert.deepEqual(events.filter((e) => e.type === 'movesLow'), low ? [{ type: 'movesLow', left: want.left, blocksLeft: v.blocksLeft, spare, level }] : []);
+        if (low) count('low' + level);
         if (v.phase === 'result') {
           assert.deepEqual([v.result.shards, events.at(-1).shards, v.result.reason], [want.run, want.run, events.at(-1).reason]);
           assert.deepEqual([v.result.score, events.at(-1).score, v.result.grades], [want.score, want.score, want.grades]);
           count(v.result.reason);
         }
-        assert.deepEqual(v.moves, { used: want.used, left: want.left, start: mode === 'normal' ? startMovesOf(par) : null });
+        assert.deepEqual(v.moves, movesOf(v, want.used, want.left, mode === 'normal' ? startMovesOf(par) : null));
         assert.deepEqual([v.streak, v.combo], [{ now: want.now, best: want.best }, want.combo]);
         assert.equal(v.score.run, want.score);
         if (v.phase !== 'result') assert.equal(v.score.stage, stageScore);
@@ -487,7 +510,7 @@ test('でたらめに遊んでも、変わるのは1個だけで、れんぞく�
       }
     }
   }
-  for (const [key, least] of Object.entries({ move: 2000, tap: 300, item: 100, undo: 100, next: 100, broken: 100, rated: 100, stuck: 20, noMoves: 3, giveUp: 5 })) {
+  for (const [key, least] of Object.entries({ move: 2000, tap: 300, item: 100, undo: 100, next: 100, broken: 100, rated: 100, stuck: 20, over: 20, low1: 20, low2: 20, noMoves: 3, hopeless: 5, giveUp: 5 })) {
     assert.ok(seen[key] >= least, `${key}：${JSON.stringify(seen)}`);
   }
 });
@@ -623,7 +646,7 @@ test('ドパモード：引くこともできる（1手と数える）', () => {
   const s = start({ mode: 'dopa' });
   const r = step(s, findMove(s, true));
   assert.equal(r.events[0].by, 'drag');
-  assert.deepEqual(plain(E.view(r.state).moves), { used: 1, left: null, start: null });
+  assert.deepEqual(plain(E.view(r.state).moves), { used: 1, left: null, start: null, spare: null, level: 0, need: null });
   assert.deepEqual([types(r.events), E.view(r.state).canUndo], [['blockMoved', 'blockOut'], false]);
 });
 
@@ -638,8 +661,8 @@ test('通常のアイテム：始めはハンマー1つ。使うと減り、0な
   assert.deepEqual(plain(r.events[0]), { type: 'itemUsed', item: 'hammer', x: b.x, y: b.y, dir: null, left: 0 });
   assert.deepEqual([types(r.events), r.events[1].id], [['itemUsed', 'blockBroken'], b.id]);
   s = r.state;
-  assert.deepEqual(plain(E.view(s).moves), { used: 0, left, start: left });
-  assert.deepEqual(plain(E.view(s).items[0]), { key: 'hammer', label: 'ハンマー', left: 0, infinite: false, usable: false, addMoves: 0 });
+  assert.deepEqual(plain(E.view(s).moves), movesOf(E.view(s), 0, left, left));
+  assert.deepEqual(plain(E.view(s).items[0]), { key: 'hammer', label: 'ハンマー', left: 0, infinite: false, usable: false, addMoves: 0, helps: false });
   assert.deepEqual(plain(E.actions(s)), [{ type: 'move' }, { type: 'giveUp' }]);
   const c = E.view(s).board.blocks[0];
   rejected(s, { type: 'item', item: 'hammer', x: c.x, y: c.y }, 'noItem');
@@ -729,10 +752,10 @@ test('手数：1手で1減るだけ。れんぞくが5の倍数でも戻らな�
     s = r.state;
   }
   assert.ok(big > 0);
-  // 残り1手で5個めを出しても、止まる
+  // 残り1手で5個めを出しても、止まる（アイテムはハンマー1つ。もう届かないので over）
   const last = patch(outTimes(fixed('normal', { stage: 2, boards: [null, 'n007'] }), 4).state, { movesLeft: 1 });
   const r = step(last, findMove(last, true));
-  assert.deepEqual([r.events[1].n, E.view(r.state).phase, E.view(r.state).moves.left], [5, 'stuck', 0]);
+  assert.deepEqual([r.events[1].n, E.view(r.state).phase, E.view(r.state).moves.left], [5, 'over', 0]);
 });
 
 test('手数は面ごと：何手残しても、次の面は決まりの手数から。最後の1手で消し切ったら clear。from.movesLeft は始めの面だけ', async () => {
@@ -744,33 +767,130 @@ test('手数は面ごと：何手残しても、次の面は決まりの手数�
     const r = step(state, { type: 'next' });
     const moves = startMovesOf(parOf(second));
     assert.deepEqual(plain(r.events), [{ type: 'stageStarted', stage: 2, stages: 8, moves }]);
-    assert.deepEqual(plain(E.view(r.state).moves), { used: parOf(first), left: moves, start: moves });
+    assert.deepEqual(plain(E.view(r.state).moves), movesOf(E.view(r.state), parOf(first), moves, moves));
   }
 });
 
-test('stuck：手数が0で残りがあれば必ず止まる（アイテムがなくても）。できるのはアイテム・もどす・おわるだけ', () => {
-  for (const [items, keys] of [[{}, []], [{ hammer: 2, rocket: 1 }, ['hammer', 'rocket']]]) {
-    const s = fixed('normal', { movesLeft: 1, items });
-    const r = step(s, findMove(s, false));
-    assert.deepEqual(plain(r.events).slice(1), [{ type: 'movesChanged', left: 0, delta: -1, reason: 'move' }, { type: 'stuck', items: keys }]);
-    const v = E.view(r.state);
-    assert.deepEqual([v.phase, v.moves.left, v.canUndo, v.result], ['stuck', 0, true, null]);
-    assert.deepEqual(plain(v.items).map((i) => [i.usable, i.addMoves]), ['hammer', 'bomb', 'rocket'].map((key) => [keys.includes(key), 3]));
-    assert.deepEqual(plain(E.actions(r.state)), [...keys.map((item) => ({ type: 'item', item })), { type: 'undo' }, { type: 'giveUp' }]);
-    rejected(r.state, findMove(r.state, true), 'phase');
+// 残り n 個の、解き方どおりに出していける場面（n006 を下ごしらえまで済ませて、出していく）。手数と持っているものを直に決める
+async function lastBlocks(n, movesLeft, items) {
+  const { findFrontSetups } = await tool;
+  const s = fixed('normal', { stage: 3 });
+  const { moves } = findFrontSetups(Dopa, E.view(s).board, 3);
+  const { state } = play(s, moves.slice(0, moves.length - n).map((m) => ({ type: 'move', id: m.id, to: m.to })));
+  return { state: patch(state, { movesLeft, items: { hammer: 0, bomb: 0, rocket: 0, ...items } }), rest: moves.slice(-n).map((m) => ({ type: 'move', id: m.id, to: m.to })) };
+}
+
+test('手数が0で残りがあれば必ず止まる：届くかもしれなければ stuck で、helps は届くものだけ。どれを使っても届かなければ over', async () => {
+  const look = (r) => {
+    const v = plain(E.view(r.state));
+    assert.deepEqual([v.moves.left, v.canUndo, v.result, v.items.map((i) => i.addMoves)], [0, true, null, v.phase === 'stuck' ? [3, 3, 3] : [0, 0, 0]]);
     rejected(r.state, { type: 'next' }, 'phase');
+    rejected(r.state, { type: 'move', id: v.board.blocks[0].id, to: { x: 0, y: 0 } }, 'phase');
+    return [v.phase, v.items.filter((i) => i.usable).map((i) => i.key), v.items.filter((i) => i.helps).map((i) => i.key)];
+  };
+  // 5個のうち1個を出して、残り4個で手数が0
+  for (const [items, keys, helps] of [[{ hammer: 1 }, ['hammer'], ['hammer']], [{ hammer: 2, rocket: 1 }, ['hammer', 'rocket'], ['hammer', 'rocket']]]) {
+    const { state, rest } = await lastBlocks(5, 1, items);
+    const r = step(state, rest[0]);
+    assert.deepEqual(plain(r.events).slice(2), [{ type: 'movesChanged', left: 0, delta: -1, reason: 'move' }, { type: 'stuck', items: keys, helps }]);
+    assert.deepEqual(look(r), ['stuck', keys, helps]);
+    assert.deepEqual(plain(E.actions(r.state)), [...keys.map((item) => ({ type: 'item', item })), { type: 'undo' }, { type: 'giveUp' }]);
   }
-  // 出して0になったときも同じ
-  const s = fixed('normal', { movesLeft: 1 });
-  assert.deepEqual(types(step(s, findMove(s, true)).events), ['blockMoved', 'blockOut', 'movesChanged', 'stuck']);
+  // アイテムがなければ、いつも over。あっても、残り5個以上ならハンマー1つでは届かない（1個壊して、3手で3個まで）
+  for (const [n, items, keys] of [[5, {}, []], [2, {}, []], [6, { hammer: 1 }, ['hammer']]]) {
+    const { state, rest } = await lastBlocks(n, 1, items);
+    const r = step(state, rest[0]);
+    const event = { type: 'hopeless', left: 0, blocksLeft: n - 1, items: keys, canUndo: true, need: n - 1 };
+    assert.deepEqual(plain(r.events).slice(2), [{ type: 'movesChanged', left: 0, delta: -1, reason: 'move' }, event]);
+    assert.deepEqual(look(r), ['over', [], []]);
+    assert.equal(E.view(r.state).moves.need, n - 1);
+    assert.deepEqual(plain(E.actions(r.state)), [{ type: 'undo' }, { type: 'giveUp' }]);
+    if (keys.length) rejected(r.state, { type: 'item', item: 'hammer', x: 0, y: 0 }, 'phase');
+  }
+  // 消し切った手は、いつも clear（アイテムがなくても、手数が0でも）
+  const { state, rest } = await lastBlocks(1, 1, {});
+  assert.equal(E.view(step(state, rest[0]).state).phase, 'clear');
 });
 
-test('stuck のアイテム：3手増えて play に戻る。noTarget では何も変わらない。play で使ったときは増えない', () => {
-  const s0 = fixed('normal', { movesLeft: 1, items: { hammer: 1, bomb: 1, rocket: 1 } });
-  const s = step(s0, findMove(s0, false)).state;
+test('over：move でなったら、何度でも1手もどして遊べる（盤も数も1手前と同じ）。手数が残っていても終わる', async () => {
+  // n006（16個・下ごしらえ3）の始めで、残り20手・アイテムなし。置き直しを1つむだにすると、19手では……まだ届く。2つめで18手になり、もう届かない
+  let before = fixed('normal', { stage: 3, movesLeft: 20, items: {} });
+  const id = 6;
+  const { x, y } = E.view(before).board.blocks.find((b) => b.id === id);
+  const go = { type: 'move', id, to: plain(Dopa.board.reach(E.view(before).board, id)).filter((p) => p.steps && !p.exit).map((p) => ({ x: p.x, y: p.y }))[0] };
+  before = step(before, go).state;
+  assert.deepEqual([E.view(before).phase, E.view(before).moves.left], ['play', 19]);
+  const home = { type: 'move', id, to: { x, y } };
+  const look = (state) => {
+    const { canUndo, ...rest } = plain(E.view(state));
+    return rest;
+  };
+  let now = before;
+  for (let i = 0; i < 4; i += 1) {
+    const r = step(now, home);
+    assert.deepEqual(plain(r.events).slice(1), [
+      { type: 'movesChanged', left: 18, delta: -1, reason: 'move' },
+      { type: 'hopeless', left: 18, blocksLeft: 16, items: [], canUndo: true, need: 19 },
+    ]);
+    const v = plain(E.view(r.state));
+    assert.deepEqual([v.phase, v.canUndo, v.moves.need], ['over', true, 19]);
+    const back = step(r.state, { type: 'undo' });
+    assert.deepEqual(plain(back.events), [{ type: 'undone' }, { type: 'movesChanged', left: 19, delta: 1, reason: 'undo' }]);
+    assert.deepEqual(look(back.state), look(before));
+    now = back.state;
+  }
+  assert.ok(step(now, findMove(now, true)).state.phase === 'play', '続けて遊べる');
+  // おわる：途中で終わった回と同じに、かけら（等倍）とスコア（連発の点だけ）が入る
+  const over = step(step(fixed('normal', { stage: 3, movesLeft: 2, items: { rocket: 1 } }), findMove(fixed('normal', { stage: 3 }), true)).state, { type: 'giveUp' });
+  const v = plain(E.view(over.state));
+  assert.deepEqual(plain(over.events), [{ type: 'runEnded', cleared: false, stage: 3, shards: v.shards.stage, score: 10, reason: 'hopeless' }]);
+  assert.deepEqual([v.result.reason, v.result.cleared, v.moves.need, v.moves.level], ['hopeless', false, null, 0]);
+  assert.ok(v.shards.stage > 0);
+});
+
+test('over：アイテムを使って届かなくなったら、もどせない（おわるだけ）。使ったアイテムの event は、いつもどおり出る', async () => {
+  // 残り9個・手数2・バクダン1つ。いちばん少ししか当たらないところに使う
+  const { state } = await lastBlocks(9, 2, { bomb: 1 });
+  const { board } = E.view(state);
+  const aims = [];
+  for (let y = 0; y < board.h; y += 1) for (let x = 0; x < board.w; x += 1) aims.push({ x, y, n: Dopa.board.targets(board, 'bomb', { x, y }).length });
+  const { x, y } = aims.filter((a) => a.n).sort((a, b) => a.n - b.n)[0];
+  const r = step(state, { type: 'item', item: 'bomb', x, y });
+  const v = plain(E.view(r.state));
+  assert.match(types(r.events).join(' '), /^itemUsed( blockBroken)+ hopeless$/);
+  assert.deepEqual([v.phase, v.canUndo, v.moves.left, r.events.at(-1).canUndo, r.events.at(-1).items.length], ['over', false, 2, false, 0]);
+  assert.ok(v.moves.need >= v.blocksLeft && v.moves.need > 2);
+  rejected(r.state, { type: 'undo' }, 'noUndo');
+  assert.deepEqual(plain(E.actions(r.state)), [{ type: 'giveUp' }]);
+});
+
+test('手数の警告：出さずに置いて余裕が5以下になるたびに出る（6→5 で出て、7→6 では出ない。3→2 から強い）。出した手・アイテム・もどすでは出ない', () => {
+  const s0 = fixed('normal', { stage: 3 });
+  const n = E.view(s0).blocksLeft;
+  for (let spare = 8; spare >= 1; spare -= 1) {
+    const s = patch(s0, { movesLeft: n + spare });
+    const v = plain(E.view(s));
+    assert.deepEqual([v.moves.spare, v.moves.level], [spare, spare <= 2 ? 2 : spare <= 5 ? 1 : 0]);
+    const put = step(s, findMove(s, false));
+    const after = spare - 1;
+    const want = after <= 5 ? [{ type: 'movesLow', left: n + after, blocksLeft: n, spare: after, level: after <= 2 ? 2 : 1 }] : [];
+    assert.deepEqual(plain(put.events).slice(2), want, `余裕 ${spare} → ${after}`);
+    const back = step(put.state, { type: 'undo' });
+    assert.ok(!types(back.events).includes('movesLow'));
+    // 出した手では、余裕は変わらず、残りがいくつでも出ない
+    const out = step(s, findMove(s, true));
+    assert.deepEqual([types(out.events), E.view(out.state).moves.spare, E.view(out.state).moves.level], [['blockMoved', 'blockOut', 'movesChanged'], spare, v.moves.level]);
+    const [b] = v.board.blocks;
+    assert.ok(!types(step(s, { type: 'item', item: 'hammer', x: b.x, y: b.y }).events).includes('movesLow'));
+  }
+});
+
+test('stuck のアイテム：3手増えて play に戻る。noTarget では何も変わらない。play で使ったときは増えない', async () => {
+  const { state: s0, rest } = await lastBlocks(5, 1, { hammer: 1, bomb: 1, rocket: 1 });
+  const s = step(s0, rest[0]).state;
   rejected(s, { type: 'item', item: 'bomb', x: 99, y: 0 }, 'noTarget');
   rejected(s, { type: 'item', item: 'rocket', x: 0, y: 0 }, 'noTarget');
-  const { x, y } = E.view(s).board.blocks[0];
+  const { x, y } = E.view(s).board.blocks[0]; // どれを使っても、4個のうち1個以上が壊れて、3手で届くかもしれない
   for (const item of ['hammer', 'bomb', 'rocket']) {
     const r = step(s, { type: 'item', item, x, y, dir: 'row' });
     assert.match(types(r.events).join(' '), /^itemUsed( blockBroken)+ movesChanged$/);
@@ -793,7 +913,7 @@ test('stuck のアイテムで消し切ったときも3手増え、そのあと�
   assert.deepEqual(types(step(r.state, { type: 'next' }).events), ['stageStarted']);
 });
 
-test('おわる：play からは giveUp、stuck からは noMoves。両方のモードで result に着く', () => {
+test('おわる：play からは giveUp、stuck からは noMoves、over からは hopeless。両方のモードで result に着く', async () => {
   for (const mode of ['normal', 'dopa']) {
     const s = outTimes(fixed(mode, { stage: 2 }), 2).state;
     const v = plain(E.view(s));
@@ -806,8 +926,8 @@ test('おわる：play からは giveUp、stuck からは noMoves。両方のモ
     });
     assert.deepEqual([E.view(r.state).canUndo, plain(E.actions(r.state))], [false, []]);
   }
-  const s = fixed('normal', { movesLeft: 1 });
-  const r = step(step(s, findMove(s, true)).state, { type: 'giveUp' });
+  const { state, rest } = await lastBlocks(5, 1, { hammer: 1 });
+  const r = step(step(state, rest[0]).state, { type: 'giveUp' });
   assert.deepEqual([r.events[0].reason, r.events[0].cleared, E.view(r.state).result.reason], ['noMoves', false, 'noMoves']);
 });
 
@@ -1026,7 +1146,7 @@ test('replay：選んだ面の始めに戻る。盤は同じ、前の面の評�
     const kept = old.slice(0, stage - 1);
     assert.deepEqual(v.board, plain(E.view(start({ seed: 7, mode: 'dopa', from: { stage } })).board), '同じ id・反転・色');
     assert.deepEqual([v.phase, v.stage, v.streak, v.combo], ['play', stage, { now: 0, best: 0 }, { now: 0, best: 0, outs: 0 }]);
-    assert.deepEqual([v.score, v.shards, v.moves], [{ stage: 0, run: sum(kept, 'score') }, { stage: 0, run: 0 }, { used: 0, left: null, start: null }]);
+    assert.deepEqual([v.score, v.shards, v.moves], [{ stage: 0, run: sum(kept, 'score') }, { stage: 0, run: 0 }, movesOf(v, 0, null, null)]);
     // JSON にして戻しても続きが同じ。結果は、残した面＋新しい面。かけらは新しい分だけ
     const again = dopaRun(freeze(r.state), 5);
     assert.deepEqual(dopaRun(freeze(JSON.parse(JSON.stringify(r.state))), 5), again);
@@ -1101,12 +1221,12 @@ test('view：7節の形。色の印が付き、Dopa.board にそのまま渡せ�
   assert.equal(v.modeLabel, '通常');
   assert.equal(v.blocksLeft, v.board.blocks.length);
   assert.deepEqual([v.moves, v.canUndo, v.streak, v.combo, v.score, v.shards, v.clear, v.result], [
-    { used: 0, left: v.moves.start, start: v.moves.start }, false, { now: 0, best: 0 }, { now: 0, best: 0, outs: 0 }, { stage: 0, run: 0 }, { stage: 0, run: 0 }, null, null,
+    movesOf(v, 0, v.moves.start, v.moves.start), false, { now: 0, best: 0 }, { now: 0, best: 0, outs: 0 }, { stage: 0, run: 0 }, { stage: 0, run: 0 }, null, null,
   ]);
   assert.deepEqual(v.items, [
-    { key: 'hammer', label: 'ハンマー', left: 1, infinite: false, usable: true, addMoves: 0 },
-    { key: 'bomb', label: 'バクダン', left: 0, infinite: false, usable: false, addMoves: 0 },
-    { key: 'rocket', label: 'ロケット', left: 0, infinite: false, usable: false, addMoves: 0 },
+    { key: 'hammer', label: 'ハンマー', left: 1, infinite: false, usable: true, addMoves: 0, helps: false },
+    { key: 'bomb', label: 'バクダン', left: 0, infinite: false, usable: false, addMoves: 0, helps: false },
+    { key: 'rocket', label: 'ロケット', left: 0, infinite: false, usable: false, addMoves: 0, helps: false },
   ]);
   const marks = { red: '●', blue: '▲', yellow: '★', green: '◆' };
   for (const piece of [...v.board.exits, ...v.board.blocks]) assert.equal(piece.mark, marks[piece.color]);

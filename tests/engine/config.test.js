@@ -57,6 +57,11 @@ test('企画書3・6・7節：れんぞくは5の倍数で祝う。取り消し�
   assert.deepEqual(config.rules, { bigEvery: 5, undoDepth: 1, maxItems: 3, lowMoves: 3 });
 });
 
+test('企画書6節「クリア不能」「手数の警告」：余裕3までで下ごしらえを数え、300盤で打ち切る。色と知らせは余裕5以下・2以下', () => {
+  assert.deepEqual(config.judge, { deep: 3, boards: 300 });
+  assert.deepEqual(config.warn, { spare: [5, 2] });
+});
+
 test('企画書6節「通常の8面」：盤の大きさ・色の数・下ごしらえの最少の数', () => {
   const table = [
     // 横, 縦, 色, 下ごしらえ
@@ -119,7 +124,7 @@ test('企画書7節「保存」：キーは dopablock.v1', () => {
 
 test('見本のゲームと試作（trial）の値が残っていない', () => {
   assert.deepEqual(Object.keys(config).sort(), [
-    'boardGen', 'colors', 'hint', 'items', 'models', 'rating', 'rules', 'runs', 'score', 'shapes', 'storage', 'version',
+    'boardGen', 'colors', 'hint', 'items', 'judge', 'models', 'rating', 'rules', 'runs', 'score', 'shapes', 'storage', 'version', 'warn',
   ]);
   assert.deepEqual(Object.keys(config.storage), ['key']);
 });

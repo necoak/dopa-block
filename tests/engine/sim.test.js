@@ -122,8 +122,19 @@ test('playOne：結果はエンジンの数のまま。アイテムは止まっ�
       }
       if (action.type === 'giveUp') {
         ends += 1;
-        assert.ok(row.ended === 'unfinished' || (before.phase === 'stuck' && Object.values(plain(before.items)).every((n) => n === 0)));
+        // もう消し切れなくなったら、もどさずに終わる（止まったときは、届くかもしれないアイテムが必ずある）
+        assert.ok(row.ended === 'unfinished' || (before.phase === 'over' && row.ended === 'hopeless'));
       }
+    }
+    // 手数の警告は、出した手では1度も出ない。「ここまで！」の前には、その面で必ず1度は出ている（アイテムで壊した面を除く）
+    let [warned, broke] = [false, false];
+    for (const { action, events } of list) {
+      const has = (type) => events.some((e) => e.type === type);
+      if (has('stageStarted')) [warned, broke] = [false, false];
+      if (has('movesLow')) warned = true;
+      if (action.type === 'item') broke = true;
+      assert.ok(!has('movesLow') || (action.type === 'move' && !has('blockOut')));
+      if (has('hopeless')) assert.ok(warned || broke, `シード ${seed}`);
     }
     assert.equal(row.log.length, row.stage);
     assert.equal(row.log.reduce((sum, s) => sum + s.setups, 0), list.filter((a) => a.action.type === 'move' && !a.events.some((e) => e.type === 'blockOut')).length);

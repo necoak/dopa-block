@@ -120,6 +120,17 @@ lowMoves: 3,
 };
 
 
+const judge = {
+deep: 3,
+boards: 300,
+};
+
+
+const warn = {
+spare: [5, 2],
+};
+
+
 
 
 
@@ -203,6 +214,8 @@ shapes,
 boardGen,
 items,
 rules,
+judge,
+warn,
 runs,
 hint,
 rating,
@@ -1094,6 +1107,279 @@ dopa: DOPA.map((line) => unpack(line, false)),
 //# sourceURL=src/engine/boards.js
 </script>
 <script>
+/* ---- src/engine/judge.js ---- */
+'use strict';
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+(function (global) {
+const Dopa = (global.Dopa = global.Dopa || {});
+
+const ROW = 8;
+const HALF = 32;
+
+const sorted = (codes) => codes.sort((a, b) => a - b);
+
+
+function cellsOf({ x, y, w, h }) {
+const set = [0, 0];
+for (let at = y * ROW + x; h > 0; h -= 1, at += ROW) set[at < HALF ? 0 : 1] |= ((1 << w) - 1) << at;
+return set;
+}
+
+
+function firstHope(list, ask) {
+for (const one of list) {
+const answer = ask(one);
+if (answer !== false) return answer;
+}
+return false;
+}
+
+
+const heldOf = (items) => Dopa.config.items.filter(({ key }) => items[key] > 0);
+
+
+
+
+
+
+let board;
+let left;
+let kinds;
+let cellLo;
+let cellHi;
+const CODES = 1 << 14;
+
+
+function load(given) {
+if (given.w >= ROW || given.h > ROW) return null;
+board = given;
+left = Dopa.config.judge.boards;
+kinds = [];
+cellLo = new Int32Array(CODES);
+cellHi = new Int32Array(CODES);
+return sorted(
+board.blocks.map((block) => {
+const { id, color, x, y, w, h } = block;
+const k = (Dopa.config.colors.findIndex(({ key }) => key === color) * ROW + w) * ROW + h;
+if (!kinds[k]) {
+kinds[k] = { w, h, lo: 0, hi: 0 };
+
+for (const spot of Dopa.board.reach(Object.assign({}, board, { blocks: [block] }), id)) {
+const at = spot.y * ROW + spot.x;
+[cellLo[k * 64 + at], cellHi[k * 64 + at]] = cellsOf({ x: spot.x, y: spot.y, w, h });
+if (spot.exit) kinds[k][at < HALF ? 'lo' : 'hi'] |= 1 << at;
+}
+}
+return k * 64 + y * ROW + x;
+}),
+);
+}
+
+
+
+
+
+let areaLo;
+let areaHi;
+
+
+
+function flood(code, freeLo, freeHi, lo = code & HALF ? 0 : 1 << code, hi = code & HALF ? 1 << code : 0) {
+const kind = kinds[code >> 6];
+freeLo |= cellLo[code];
+freeHi |= cellHi[code];
+
+for (let i = 1; i < kind.w; i += 1) {
+freeLo &= freeLo >>> 1;
+freeHi &= freeHi >>> 1;
+}
+for (let i = 1; i < kind.h; i += 1) {
+freeLo &= (freeLo >>> ROW) | (freeHi << (HALF - ROW));
+freeHi &= freeHi >>> ROW;
+}
+for (;;) {
+areaLo = (lo | (lo << 1) | (lo >>> 1) | (lo << ROW) | (lo >>> ROW) | (hi << (HALF - ROW))) & freeLo;
+areaHi = (hi | (hi << 1) | (hi >>> 1) | (hi << ROW) | (hi >>> ROW) | (lo >>> (HALF - ROW))) & freeHi;
+if (areaLo === lo && areaHi === hi) return ((lo & kind.lo) | (hi & kind.hi)) !== 0;
+lo = areaLo;
+hi = areaHi;
+}
+}
+
+
+function freeOf(codes) {
+let [lo, hi] = cellsOf({ x: 0, y: 0, w: board.w, h: board.h });
+for (const code of codes) {
+lo &= ~cellLo[code];
+hi &= ~cellHi[code];
+}
+return [lo, hi];
+}
+
+
+function outAll(codes) {
+let [freeLo, freeHi] = freeOf(codes);
+let now = codes;
+for (let before = null; before !== now; ) {
+before = now;
+for (const code of before) {
+if (!flood(code, freeLo, freeHi)) continue;
+freeLo |= cellLo[code];
+freeHi |= cellHi[code];
+now = now.filter((c) => c !== code);
+}
+}
+return now;
+}
+
+
+
+
+
+function solves(codes, max) {
+if (max < 0) return false;
+const first = outAll(codes);
+if (!first.length) return true;
+const seen = new Set();
+let next = [];
+
+const add = (after) => {
+const name = String.fromCharCode(...after);
+if (seen.has(name)) return true;
+left -= 1;
+if (left < 0) return false;
+seen.add(name);
+return next.push(after) > 0;
+};
+if (max && !add(first)) return null;
+for (let depth = 1; depth <= max; depth += 1) {
+const layer = next;
+next = [];
+const answer = firstHope(layer, (from) => tryPuts(from, depth < max && add));
+if (answer !== false) return answer;
+}
+return false;
+}
+
+
+
+function tryPuts(codes, add) {
+const [freeLo, freeHi] = freeOf(codes);
+const areas = codes.map((code) => {
+flood(code, freeLo, freeHi);
+return [areaLo, areaHi];
+});
+for (let i = 0; i < codes.length; i += 1) {
+const code = codes[i];
+
+const goneLo = freeLo | cellLo[code];
+const goneHi = freeHi | cellHi[code];
+
+const wakes = codes.filter((c, k) => k !== i && flood(c, goneLo, goneHi, areas[k][0], areas[k][1]));
+if (!add && !wakes.length) continue;
+for (let at = 0; at < 64; at += 1) {
+const to = (code & ~63) + at;
+if (to === code || !(areas[i][at < HALF ? 0 : 1] & (1 << at))) continue;
+const opens = wakes.some((c) => flood(c, goneLo & ~cellLo[to], goneHi & ~cellHi[to]));
+if (!opens && !add) continue;
+let after = sorted(codes.map((c) => (c === code ? to : c)));
+if (opens) after = outAll(after);
+if (!after.length) return true;
+if (add && !add(after)) return null;
+}
+}
+return false;
+}
+
+
+
+
+
+function usesOf(codes, { key, dirs = [null] }) {
+const out = {};
+for (const dir of dirs) {
+for (let at = 0; at < 64; at += 1) {
+const hit = Dopa.board.area(board, key, { x: at % ROW, y: Math.floor(at / ROW), dir });
+if (!hit) continue;
+const [lo, hi] = cellsOf(hit);
+const after = codes.filter((c) => !(cellLo[c] & lo || cellHi[c] & hi));
+if (after.length < codes.length) out[after.join()] = after;
+}
+}
+return Object.values(out);
+}
+
+
+function verdict(codes, moves, items) {
+const count = codes.length;
+if (!count) return true;
+const held = heldOf(items);
+if (!held.length) return solves(codes, moves - count);
+if (!moves) return firstHope(held, (item) => tryItem(codes, items, item));
+const sum = (valueOf) => held.reduce((total, item) => total + valueOf(item) * items[item.key], 0);
+const most = moves + sum((item) => item.stuckMoves);
+
+
+if (items.hammer && sum(() => 1) === 1) return firstHope(codes, (code) => solves(codes.filter((c) => c !== code), most - count + 1)) !== false && null;
+
+return (count <= most || count + sum((item) => Math.min(...usesOf(codes, item).map((after) => after.length)) - count) <= most) && null;
+}
+
+
+function tryItem(codes, items, item) {
+const rest = Object.assign({}, items, { [item.key]: items[item.key] - 1 });
+return firstHope(usesOf(codes, item), (after) => verdict(after, item.stuckMoves, rest));
+}
+
+
+
+
+
+function canClear(given, movesLeft, items) {
+if (movesLeft - given.blocks.length > Dopa.config.judge.deep) return null;
+const codes = load(given);
+return codes && verdict(codes, movesLeft, items);
+}
+
+
+
+function helps(given, items) {
+const codes = load(given);
+return heldOf(items)
+.filter((item) => !codes || tryItem(codes, items, item) !== false)
+.map(({ key }) => key);
+}
+
+
+
+function need(given) {
+let setups = 0;
+
+while (setups < given.w * given.h && solves(load(given) || [], setups) === false) setups += 1;
+return given.blocks.length + setups;
+}
+
+Dopa.judge = { canClear, helps, need };
+})(typeof globalThis !== 'undefined' ? globalThis : this);
+//# sourceURL=src/engine/judge.js
+</script>
+<script>
 /* ---- src/engine/engine.js ---- */
 'use strict';
 
@@ -1336,12 +1622,28 @@ return next;
 
 
 function settle(next, events) {
-if (!next.board.blocks.length) clearStage(next, events);
-else if (next.movesLeft === 0) {
+const { board, movesLeft, items } = next;
+if (!board.blocks.length) clearStage(next, events);
+else if (countsMoves(next)) {
+
+if (Dopa.judge.canClear(board, movesLeft, items) === false) {
+next.phase = 'over';
+events.push({ type: 'hopeless', left: movesLeft, blocksLeft: board.blocks.length, items: heldItems(next), canUndo: canUndo(next), need: Dopa.judge.need(board) });
+} else if (movesLeft === 0) {
 next.phase = 'stuck';
-events.push({ type: 'stuck', items: usableItems(next) });
+events.push({ type: 'stuck', items: heldItems(next), helps: Dopa.judge.helps(board, items) });
+}
 }
 return { state: next, events };
+}
+
+
+const spareOf = (state) => (countsMoves(state) ? state.movesLeft - state.board.blocks.length : null);
+
+
+function warnLevel(state) {
+if (!countsMoves(state) || state.phase === 'clear' || state.phase === 'result') return 0;
+return Dopa.config.warn.spare.filter((most) => spareOf(state) <= most).length;
 }
 
 
@@ -1359,7 +1661,11 @@ points: state.points + points,
 };
 const next = advance(state, result, Object.assign(counts, changes));
 if (countsMoves(state)) changeMoves(next, events, -1, 'move');
-return settle(next, events);
+settle(next, events);
+
+const level = result.out || next.phase !== 'play' ? 0 : warnLevel(next);
+if (level) events.push({ type: 'movesLow', left: next.movesLeft, blocksLeft: next.board.blocks.length, spare: spareOf(next), level });
+return { state: next, events };
 }
 
 function doMove(state, action) {
@@ -1417,7 +1723,8 @@ const isCleared = (state) => state.reason === 'allClear';
 
 function doGiveUp(state) {
 const { stage, run } = state.shards;
-return endRun(state, state.phase === 'stuck' ? 'noMoves' : 'giveUp', { stage, run: run + stage });
+const reason = { stuck: 'noMoves', over: 'hopeless' }[state.phase] || 'giveUp';
+return endRun(state, reason, { stage, run: run + stage });
 }
 
 
@@ -1453,15 +1760,14 @@ const HANDLERS = { move: doMove, tap: doTap, item: doItem, undo: doUndo, giveUp:
 function accepts(state) {
 if (state.phase === 'play') return state.mode === 'dopa' ? ['move', 'tap', 'item', 'giveUp'] : ['move', 'item', 'undo', 'giveUp'];
 if (state.phase === 'stuck') return ['item', 'undo', 'giveUp'];
+if (state.phase === 'over') return ['undo', 'giveUp'];
 if (state.phase === 'clear') return ['next'];
 return [];
 }
 
 
-function usableItems(state) {
-if (!accepts(state).includes('item')) return [];
-return Dopa.config.items.filter(({ key }) => canUse(state, key)).map(({ key }) => key);
-}
+const heldItems = (state) => Dopa.config.items.filter(({ key }) => canUse(state, key)).map(({ key }) => key);
+const usableItems = (state) => (accepts(state).includes('item') ? heldItems(state) : []);
 
 const canUndo = (state) => accepts(state).includes('undo') && state.history.length > 0;
 
@@ -1490,6 +1796,7 @@ const { mode, phase, stage, stages, board, streak, shards, rated } = state;
 const markOf = (color) => Dopa.util.find(colors, color).mark;
 const blocksLeft = board.blocks.length;
 const usable = usableItems(state);
+const helps = phase === 'stuck' ? Dopa.judge.helps(board, state.items) : [];
 const done = rated.find((r) => r.stage === stage);
 return {
 phase,
@@ -1505,7 +1812,14 @@ exits: board.exits.map((e) => ({ color: e.color, mark: markOf(e.color), side: e.
 blocks: board.blocks.map((b) => ({ id: b.id, color: b.color, mark: markOf(b.color), x: b.x, y: b.y, w: b.w, h: b.h })),
 },
 blocksLeft,
-moves: { used: state.movesUsed, left: state.movesLeft, start: stageMoves(mode, state.boards[stage - 1]) },
+moves: {
+used: state.movesUsed,
+left: state.movesLeft,
+start: stageMoves(mode, state.boards[stage - 1]),
+spare: spareOf(state),
+level: warnLevel(state),
+need: phase === 'over' ? Dopa.judge.need(board) : null,
+},
 canUndo: canUndo(state),
 items: items.map((item) => ({
 key: item.key,
@@ -1514,6 +1828,7 @@ left: leftOf(state, item.key),
 infinite: isInfinite(state),
 usable: usable.includes(item.key),
 addMoves: phase === 'stuck' ? item.stuckMoves : 0,
+helps: helps.includes(item.key),
 })),
 streak: { now: streak.now, best: streak.best },
 combo: Object.assign({}, state.combo),
@@ -1712,6 +2027,7 @@ const done = rated.some((r) => r.stage === stage);
 if (phase === 'clear') return left === 0 && done && (gift === null || Dopa.config.items.some((item) => item.key === gift));
 if (phase === 'result') return typeof reason === 'string' && done === (reason === 'allClear');
 if (left === 0 || done) return false;
+if (phase === 'over') return movesLeft !== null;
 return phase === 'play' ? movesLeft !== 0 : phase === 'stuck' && movesLeft === 0;
 }
 
@@ -1985,6 +2301,8 @@ if (state.phase === 'play') enter();
 } else if (state.phase === 'stuck') {
 const keys = engine.actions(state).filter((a) => a.type === 'item').map((a) => a.item);
 act(keys.length ? chooseItem(rng, board, keys) : { type: 'giveUp' });
+} else if (state.phase === 'over') {
+act({ type: 'giveUp' });
 } else if (mode === 'dopa' && player === 'random') {
 const [event] = act({ type: 'tap', id: rng.pick(board.blocks).id });
 if (event.type === 'tapBlocked' && !openCount(board)) quit();

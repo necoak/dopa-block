@@ -1,9 +1,10 @@
 'use strict';
 // 時間のかかるエンジンのテスト。ふだんの `node --test tests/` には入らない（tests/index.js は *.test.js だけを拾う）。
 //
-//   node --test tests/engine/long.js    これだけを回す（約7秒）
+//   node --test tests/engine/long.js    これだけを回す（約1分半）
 //
-// 盤の道具（tools/boards.mjs）の「盤探し」（docs/api.md 9.5節）。盤・道具・規則を変えたときに回す。
+// 盤の道具（tools/boards.mjs）の「盤探し」（docs/api.md 9.5節）と、クリア不能の判定（Dopa.judge。3.3節）の答え合わせ。
+// 盤・道具・規則・判定を変えたときに回す。
 
 const test = require('node:test');
 const assert = require('node:assert/strict');
@@ -13,6 +14,7 @@ const path = require('node:path');
 const vm = require('node:vm');
 const { loadEngine } = require('../helpers/engine.js');
 const { plain } = require('../helpers/boards.js');
+const { clearable, scene } = require('../helpers/brute.js');
 
 const Dopa = loadEngine();
 const tool = import('../../tools/boards.mjs');
@@ -50,4 +52,75 @@ test('盤探し：分け方・並べる数・回す順がちがっても、途�
   } finally {
     fs.rmSync(root, { recursive: true, force: true });
   }
+});
+
+// ---- クリア不能の判定（docs/backlog.md T-306 の条件1・2・6） ----
+
+test('判定：200盤を、ちょうど足りる手数で解き方どおりに指すと、1度も over にならずに消し切れる。決まりの手数なら、警告も1度も出ない', async () => {
+  const { findSetups, findFrontSetups } = await tool;
+  const E = Dopa.engine;
+  for (const d of Dopa.boards.normal) {
+    const board = Dopa.board.fromData(d);
+    const best = findSetups(Dopa, board, { max: d.setups });
+    const front = findFrontSetups(Dopa, board, d.setups) || best;
+    for (const [moves, from] of [[best.moves, { movesLeft: d.par, items: {} }], [front.moves, { items: {} }], [best.moves, {}]]) {
+      let state = E.create({ from: { boards: [d.id], ...from } });
+      const seen = [];
+      for (const { id, to } of moves) {
+        const r = E.apply(state, { type: 'move', id, to });
+        state = r.state;
+        for (const { type } of r.events) seen.push(type);
+        assert.notEqual(state.phase, 'over', d.id);
+      }
+      assert.equal(state.phase, 'clear', d.id);
+      if (!from.movesLeft) assert.ok(!seen.includes('movesLow'), d.id);
+    }
+  }
+});
+
+test('判定：下ごしらえの数は、上限を外せば findSetups といつも同じ（200盤と、途中の場面1,000以上）', async () => {
+  const { findSetups } = await tool;
+  const other = loadEngine();
+  other.config.judge.boards = Infinity;
+  const setupsOf = (board) => other.judge.need(board) - board.blocks.length;
+  const rng = Dopa.rng.create('judge-setups');
+  const seen = {};
+  let scenes = 0;
+  for (const d of Dopa.boards.normal) {
+    let board = Dopa.board.fromData(d);
+    assert.equal(setupsOf(board), d.setups, d.id);
+    for (let k = 0; k < 5; k += 1) {
+      // でたらめに2手動かす（出ることも、置くこともある）
+      for (let i = 0; i < 2 && board.blocks.length > 1; i += 1) {
+        const { id } = rng.pick(board.blocks);
+        board = Dopa.board.move(board, id, rng.pick(Dopa.board.reach(board, id))).board || board;
+      }
+      const setups = setupsOf(board);
+      // findSetups は「その数でちょうど解け、少なくては解けない」ことを、自分で数える
+      const found = findSetups(Dopa, board, { max: setups });
+      assert.equal(found && found.setups, setups, d.id + JSON.stringify(plain(board.blocks)));
+      seen[setups] = (seen[setups] || 0) + 1;
+      scenes += 1;
+    }
+  }
+  assert.ok(scenes >= 1000 && [0, 1, 2, 3, 4].every((k) => seen[k] >= 20), JSON.stringify(seen));
+});
+
+test('判定：規則だけの総当たりと3,000場面でくらべる。アイテム0〜2個で本当に届く場面を、1つも false と言わない', () => {
+  const rng = Dopa.rng.create('judge-long');
+  const seen = { yes: 0, no: 0, said: 0, skipped: 0 };
+  while (seen.yes + seen.no < 3000) {
+    const { board, moves, items } = scene(Dopa, rng);
+    const truth = clearable(Dopa, board, moves, items, 300);
+    if (truth === null) {
+      seen.skipped += 1;
+      continue;
+    }
+    const said = Dopa.judge.canClear(board, moves, items);
+    assert.notEqual(said, !truth, JSON.stringify([truth, moves, items, plain(board)]));
+    if (moves === 0) assert.equal(Dopa.judge.helps(board, items).length === 0, said === false);
+    seen[truth ? 'yes' : 'no'] += 1;
+    if (said === false) seen.said += 1;
+  }
+  assert.ok(seen.yes >= 1000 && seen.no >= 300 && seen.said >= seen.no * 0.9, JSON.stringify(seen));
 });

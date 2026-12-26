@@ -89,6 +89,7 @@
     if (phase === 'clear') return left === 0 && done && (gift === null || Dopa.config.items.some((item) => item.key === gift));
     if (phase === 'result') return typeof reason === 'string' && done === (reason === 'allClear');
     if (left === 0 || done) return false;
+    if (phase === 'over') return movesLeft !== null; // もう消し切れない。通常だけ（本当にそうかは、計算し直さない）
     return phase === 'play' ? movesLeft !== 0 : phase === 'stuck' && movesLeft === 0;
   }
 

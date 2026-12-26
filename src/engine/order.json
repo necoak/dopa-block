@@ -4,6 +4,7 @@
   "rng.js",
   "board.js",
   "boards.js",
+  "judge.js",
   "engine.js",
   "progress.js",
   "save.js",

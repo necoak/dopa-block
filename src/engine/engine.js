@@ -237,14 +237,30 @@
     return next;
   }
 
-  // 手数を決めたあと：消し切ったか → 手数が0か（docs/api.md 4節の順）
+  // 手数を決めたあと：消し切ったか → もう消し切れないか → 手数が0か（docs/api.md 4節の順）
   function settle(next, events) {
-    if (!next.board.blocks.length) clearStage(next, events);
-    else if (next.movesLeft === 0) {
-      next.phase = 'stuck';
-      events.push({ type: 'stuck', items: usableItems(next) });
+    const { board, movesLeft, items } = next;
+    if (!board.blocks.length) clearStage(next, events);
+    else if (countsMoves(next)) {
+      // 終わりにするのは、確かに false のときだけ（true も null も、まだできる。D-048）
+      if (Dopa.judge.canClear(board, movesLeft, items) === false) {
+        next.phase = 'over';
+        events.push({ type: 'hopeless', left: movesLeft, blocksLeft: board.blocks.length, items: heldItems(next), canUndo: canUndo(next), need: Dopa.judge.need(board) });
+      } else if (movesLeft === 0) {
+        next.phase = 'stuck';
+        events.push({ type: 'stuck', items: heldItems(next), helps: Dopa.judge.helps(board, items) });
+      }
     }
     return { state: next, events };
+  }
+
+  // 余裕 ＝ 残りの手数 − 残りのブロック。出した手では変わらず、置き直すと1減る。数えないモードは null
+  const spareOf = (state) => (countsMoves(state) ? state.movesLeft - state.board.blocks.length : null);
+
+  // 手数の警告の強さ（0〜2。config.warn）。間に合ったあとと、回が終わったあとは0
+  function warnLevel(state) {
+    if (!countsMoves(state) || state.phase === 'clear' || state.phase === 'result') return 0;
+    return Dopa.config.warn.spare.filter((most) => spareOf(state) <= most).length;
   }
 
   // 引く・タップの結果を state に入れる。出たられんぞくと連発が1増え、出さずに置いたら0に戻る
@@ -262,7 +278,11 @@
     };
     const next = advance(state, result, Object.assign(counts, changes));
     if (countsMoves(state)) changeMoves(next, events, -1, 'move');
-    return settle(next, events);
+    settle(next, events);
+    // 手数の警告は、出さずに置いて、まだ続けられるときだけ（続けて消しているあいだは、何も言わない。D-050）
+    const level = result.out || next.phase !== 'play' ? 0 : warnLevel(next);
+    if (level) events.push({ type: 'movesLow', left: next.movesLeft, blocksLeft: next.board.blocks.length, spare: spareOf(next), level });
+    return { state: next, events };
   }
 
   function doMove(state, action) {
@@ -320,7 +340,8 @@
   // 途中で終わる。その面で消した分のかけらは、等倍で入る（企画書7節）
   function doGiveUp(state) {
     const { stage, run } = state.shards;
-    return endRun(state, state.phase === 'stuck' ? 'noMoves' : 'giveUp', { stage, run: run + stage });
+    const reason = { stuck: 'noMoves', over: 'hopeless' }[state.phase] || 'giveUp';
+    return endRun(state, reason, { stage, run: run + stage });
   }
 
   // stage の面に入る。changes は、面をまたいで変わるもの
@@ -356,15 +377,14 @@
   function accepts(state) {
     if (state.phase === 'play') return state.mode === 'dopa' ? ['move', 'tap', 'item', 'giveUp'] : ['move', 'item', 'undo', 'giveUp'];
     if (state.phase === 'stuck') return ['item', 'undo', 'giveUp'];
+    if (state.phase === 'over') return ['undo', 'giveUp'];
     if (state.phase === 'clear') return ['next'];
     return [];
   }
 
-  // いま使えるアイテムの key
-  function usableItems(state) {
-    if (!accepts(state).includes('item')) return [];
-    return Dopa.config.items.filter(({ key }) => canUse(state, key)).map(({ key }) => key);
-  }
+  // 残っているアイテムの key と、そのうち、いまの局面で使えるもの
+  const heldItems = (state) => Dopa.config.items.filter(({ key }) => canUse(state, key)).map(({ key }) => key);
+  const usableItems = (state) => (accepts(state).includes('item') ? heldItems(state) : []);
 
   const canUndo = (state) => accepts(state).includes('undo') && state.history.length > 0;
 
@@ -393,6 +413,7 @@
     const markOf = (color) => Dopa.util.find(colors, color).mark;
     const blocksLeft = board.blocks.length;
     const usable = usableItems(state);
+    const helps = phase === 'stuck' ? Dopa.judge.helps(board, state.items) : [];
     const done = rated.find((r) => r.stage === stage); // いまの面を消し切ったあとだけ
     return {
       phase,
@@ -408,7 +429,14 @@
         blocks: board.blocks.map((b) => ({ id: b.id, color: b.color, mark: markOf(b.color), x: b.x, y: b.y, w: b.w, h: b.h })),
       },
       blocksLeft,
-      moves: { used: state.movesUsed, left: state.movesLeft, start: stageMoves(mode, state.boards[stage - 1]) },
+      moves: {
+        used: state.movesUsed,
+        left: state.movesLeft,
+        start: stageMoves(mode, state.boards[stage - 1]),
+        spare: spareOf(state),
+        level: warnLevel(state),
+        need: phase === 'over' ? Dopa.judge.need(board) : null, // 「ここまで！」のわけ：確かに要る手数
+      },
       canUndo: canUndo(state),
       items: items.map((item) => ({
         key: item.key,
@@ -417,6 +445,7 @@
         infinite: isInfinite(state),
         usable: usable.includes(item.key),
         addMoves: phase === 'stuck' ? item.stuckMoves : 0,
+        helps: helps.includes(item.key),
       })),
       streak: { now: streak.now, best: streak.best },
       combo: Object.assign({}, state.combo),

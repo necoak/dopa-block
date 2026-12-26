@@ -202,6 +202,8 @@
       } else if (state.phase === 'stuck') {
         const keys = engine.actions(state).filter((a) => a.type === 'item').map((a) => a.item);
         act(keys.length ? chooseItem(rng, board, keys) : { type: 'giveUp' });
+      } else if (state.phase === 'over') {
+        act({ type: 'giveUp' }); // もう消し切れない。取り消しは使わない
       } else if (mode === 'dopa' && player === 'random') {
         const [event] = act({ type: 'tap', id: rng.pick(board.blocks).id });
         if (event.type === 'tapBlocked' && !openCount(board)) quit(); // どこを押しても出ない（正しい盤では起きない）
