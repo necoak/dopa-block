@@ -50,7 +50,9 @@
   var hintTimer = 0;
   var blockedOff = null;
   var beat = null; // タップで走っている途中の「出た」合図（音と祝い）
-  var clearing = null; // 評価の札を出す予約
+  var clearing = null; // 評価の札を出す予約（最後のブロックが消えてから入れる）
+  var clearAt = 0; // 評価の札を出す時刻（画面が遅れて、ブロックがまだ消えていなければ、もっとあと）
+  var blow = null; // いちばん新しい手で使ったアイテムの演出 { tool, targets, jobs }（もどしたら、まだの分をやめる）
   var lastSpot = null; // いちばん新しく出た・壊れた所（盤のマス。評価の演出が、ここから広がる）
   var card = null; // 面の終わりの札 { open: 全部出そろったか, at: そろった時刻, hurry: 押されて次へ進むところか }
 
@@ -69,6 +71,11 @@
     clearTimeout(job.timer);
     jobs.splice(i, 1);
     job.run();
+  }
+  // 予約を取りやめる
+  function cancel(job) {
+    clearTimeout(job.timer);
+    jobs = jobs.filter(function (j) { return j !== job; });
   }
   function clearJobs() {
     jobs.forEach(function (j) { clearTimeout(j.timer); });
@@ -339,7 +346,7 @@
     showPlus(r.events);
     syncOver();
     syncItems();
-    syncStuck();
+    syncStuck(action.type === 'undo');
     r.events.forEach(function (e) { if (e.type === 'movesLow') warn(e); });
     if (view.phase === 'over') at(time + ui.timing().over.wait, showOver); // 最後の1手が見えてから
     regrab();
@@ -348,7 +355,8 @@
 
   // ---- 持ち手数がなくなって止まったとき ----
   // れんぞくの数字の場所に知らせを出し、選べるもの（アイテム・もどす・おわる）を縁どる
-  function syncStuck() {
+  // quiet：もどして止まった所に帰ったとき。音は「もどす」だけにする
+  function syncStuck(quiet) {
     var on = view.phase === 'stuck';
     var box = dom.streak.querySelector('[data-stuck]');
     dom.root.classList.toggle('choosing', on);
@@ -369,11 +377,11 @@
     // 低い画面で、ほめ言葉と場所がぶつかるときは、ほめ言葉が消えてから出す（hush が呼ぶ）
     var later = Boolean(dom.shout) && dom.shout.getBoundingClientRect().bottom + LAYOUT.shoutEdge > box.getBoundingClientRect().top;
     dom.root.classList.toggle('note-later', later);
-    if (!later) popStuck(box);
+    if (!later) popStuck(box, quiet);
   }
-  function popStuck(box) {
+  function popStuck(box, quiet) {
     animate(box, [{ transform: 'scale(.7)', opacity: 0 }, { transform: 'scale(1.05)', opacity: 1, offset: 0.6 }, { transform: 'scale(1)', opacity: 1 }], { duration: ui.timing().banner });
-    ui.sound.play('stuck');
+    if (!quiet) ui.sound.play('stuck');
   }
 
   // ---- もう消し切れないとき（over）：「ここまで！」 ----
@@ -455,6 +463,8 @@
   function gone(node) {
     if (node.parentNode) node.parentNode.removeChild(node);
     ghosts--;
+    // 面の最後のブロックが消えた。評価の札は、必ずこのあと
+    if (view.phase === 'clear' && !ghosts) clearing = at(Math.max(ui.timing().clearWait, clearAt - performance.now()), showClear);
   }
 
   // イベントを見せる。最後の1手が見え終わる（置く・抜ける・壊れる）までの時間を返す
@@ -467,11 +477,12 @@
     if (view.phase === 'clear') hush(); // 評価の言葉と紛れないように、前のほめ言葉を片付ける
     if (out) time = launch(out, moved, hand);
     else if (moved) time = land(moved, hand);
-    if (used) time = strike(used, of('blockBroken'));
     if (of('undone').length) rewind();
+    blow = null;
+    if (used) time = strike(used, of('blockBroken'));
     if (out || used) armHint();
     syncStreak(out);
-    if (view.phase === 'clear') clearing = at(time + ui.timing().clearWait, showClear);
+    clearAt = performance.now() + time + ui.timing().clearWait;
     return time;
   }
 
@@ -487,9 +498,18 @@
     return ui.timing().settle;
   }
 
+  // もどした手がアイテムだった：まだ見せていない爆発（音・輪・破片）を取りやめる
+  function callOff() {
+    if (!blow) return;
+    blow.jobs.forEach(cancel);
+    if (blow.tool.parentNode) blow.tool.parentNode.removeChild(blow.tool);
+    blow.targets.forEach(function (t) { if (t.parentNode) gone(t); });
+  }
+
   // 1手もどす：盤を view に合わせる。出たブロックは元のマスにふくらんで帰り、置いたブロックは前のマスへ滑る
   function rewind() {
     var ms = ui.timing().back;
+    callOff();
     var box = dom.streak.querySelector('[data-streak]');
     hush();
     ui.party.clear();
@@ -743,6 +763,8 @@
     }
     dropLater(node, ms);
     var targets = broken.map(function (e) { return sendOff(e.id); });
+    var mine = (blow = { tool: node, targets: targets, jobs: [] });
+    var then = function (wait, run) { mine.jobs.push(at(wait, run)); };
     targets.forEach(function (t) {
       t.classList.add('leaving');
       animate(t, [{ transform: 'scale(1)' }, { transform: 'scale(.86)' }], { duration: ms, easing: 'ease-out', fill: 'forwards' });
@@ -753,7 +775,7 @@
       if (used.item !== 'rocket') return 0;
       return (used.dir === 'col' ? gap(used.y, e.y, e.h) : gap(used.x, e.x, e.w)) * T.sweep;
     });
-    at(ms, function () {
+    then(ms, function () {
       ui.sound.play(used.item);
       if (used.item === 'bomb') blastRing(used);
       if (used.item === 'rocket') blastOff(used);
@@ -766,7 +788,7 @@
           animate(targets[i], [{ transform: 'scale(.86)' }, { transform: 'scale(1.25)' }], { duration: T.lastBreak, easing: 'cubic-bezier(.2,.7,.5,1)', fill: 'forwards' });
           at(T.lastBreak, function () { crack(e, targets[i], 1.7); });
         };
-        if (waits[i]) at(waits[i], hit);
+        if (waits[i]) then(waits[i], hit);
         else hit();
       });
     });
@@ -1025,7 +1047,7 @@
   // 面の終わりに押した：数え上げの途中なら全部出し、出そろっていれば次の面へ。最後の1個が飛んでいるあいだは、切らずに待つ
   function onClear() {
     if (!dom.card) {
-      if (clearing && !ghosts) fire(clearing);
+      if (clearing) fire(clearing);
       return;
     }
     if (!card.open) {
@@ -1046,6 +1068,7 @@
     ui.party.clear();
     beat = null;
     clearing = null;
+    blow = null;
     card = null;
     ghosts = 0;
     dropPointers();
@@ -1639,6 +1662,7 @@
     pointers = {};
     beat = null;
     clearing = null;
+    blow = null;
     card = null;
     ghosts = 0;
     nodes = {};

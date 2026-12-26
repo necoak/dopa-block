@@ -4272,6 +4272,8 @@ var hintTimer = 0;
 var blockedOff = null;
 var beat = null;
 var clearing = null;
+var clearAt = 0;
+var blow = null;
 var lastSpot = null;
 var card = null;
 
@@ -4290,6 +4292,11 @@ if (i < 0) return;
 clearTimeout(job.timer);
 jobs.splice(i, 1);
 job.run();
+}
+
+function cancel(job) {
+clearTimeout(job.timer);
+jobs = jobs.filter(function (j) { return j !== job; });
 }
 function clearJobs() {
 jobs.forEach(function (j) { clearTimeout(j.timer); });
@@ -4560,7 +4567,7 @@ syncNumbers();
 showPlus(r.events);
 syncOver();
 syncItems();
-syncStuck();
+syncStuck(action.type === 'undo');
 r.events.forEach(function (e) { if (e.type === 'movesLow') warn(e); });
 if (view.phase === 'over') at(time + ui.timing().over.wait, showOver);
 regrab();
@@ -4569,7 +4576,8 @@ return true;
 
 
 
-function syncStuck() {
+
+function syncStuck(quiet) {
 var on = view.phase === 'stuck';
 var box = dom.streak.querySelector('[data-stuck]');
 dom.root.classList.toggle('choosing', on);
@@ -4590,11 +4598,11 @@ if (still) return;
 
 var later = Boolean(dom.shout) && dom.shout.getBoundingClientRect().bottom + LAYOUT.shoutEdge > box.getBoundingClientRect().top;
 dom.root.classList.toggle('note-later', later);
-if (!later) popStuck(box);
+if (!later) popStuck(box, quiet);
 }
-function popStuck(box) {
+function popStuck(box, quiet) {
 animate(box, [{ transform: 'scale(.7)', opacity: 0 }, { transform: 'scale(1.05)', opacity: 1, offset: 0.6 }, { transform: 'scale(1)', opacity: 1 }], { duration: ui.timing().banner });
-ui.sound.play('stuck');
+if (!quiet) ui.sound.play('stuck');
 }
 
 
@@ -4676,6 +4684,8 @@ return node;
 function gone(node) {
 if (node.parentNode) node.parentNode.removeChild(node);
 ghosts--;
+
+if (view.phase === 'clear' && !ghosts) clearing = at(Math.max(ui.timing().clearWait, clearAt - performance.now()), showClear);
 }
 
 
@@ -4688,11 +4698,12 @@ var time = 0;
 if (view.phase === 'clear') hush();
 if (out) time = launch(out, moved, hand);
 else if (moved) time = land(moved, hand);
-if (used) time = strike(used, of('blockBroken'));
 if (of('undone').length) rewind();
+blow = null;
+if (used) time = strike(used, of('blockBroken'));
 if (out || used) armHint();
 syncStreak(out);
-if (view.phase === 'clear') clearing = at(time + ui.timing().clearWait, showClear);
+clearAt = performance.now() + time + ui.timing().clearWait;
 return time;
 }
 
@@ -4709,8 +4720,17 @@ return ui.timing().settle;
 }
 
 
+function callOff() {
+if (!blow) return;
+blow.jobs.forEach(cancel);
+if (blow.tool.parentNode) blow.tool.parentNode.removeChild(blow.tool);
+blow.targets.forEach(function (t) { if (t.parentNode) gone(t); });
+}
+
+
 function rewind() {
 var ms = ui.timing().back;
+callOff();
 var box = dom.streak.querySelector('[data-streak]');
 hush();
 ui.party.clear();
@@ -4964,6 +4984,8 @@ animate(node, [{ transform: 'scale(.6)' }, { transform: 'scale(1.5)', offset: 0.
 }
 dropLater(node, ms);
 var targets = broken.map(function (e) { return sendOff(e.id); });
+var mine = (blow = { tool: node, targets: targets, jobs: [] });
+var then = function (wait, run) { mine.jobs.push(at(wait, run)); };
 targets.forEach(function (t) {
 t.classList.add('leaving');
 animate(t, [{ transform: 'scale(1)' }, { transform: 'scale(.86)' }], { duration: ms, easing: 'ease-out', fill: 'forwards' });
@@ -4974,7 +4996,7 @@ var waits = broken.map(function (e) {
 if (used.item !== 'rocket') return 0;
 return (used.dir === 'col' ? gap(used.y, e.y, e.h) : gap(used.x, e.x, e.w)) * T.sweep;
 });
-at(ms, function () {
+then(ms, function () {
 ui.sound.play(used.item);
 if (used.item === 'bomb') blastRing(used);
 if (used.item === 'rocket') blastOff(used);
@@ -4987,7 +5009,7 @@ return;
 animate(targets[i], [{ transform: 'scale(.86)' }, { transform: 'scale(1.25)' }], { duration: T.lastBreak, easing: 'cubic-bezier(.2,.7,.5,1)', fill: 'forwards' });
 at(T.lastBreak, function () { crack(e, targets[i], 1.7); });
 };
-if (waits[i]) at(waits[i], hit);
+if (waits[i]) then(waits[i], hit);
 else hit();
 });
 });
@@ -5246,7 +5268,7 @@ at(T.cardShow[c.grade], goNext);
 
 function onClear() {
 if (!dom.card) {
-if (clearing && !ghosts) fire(clearing);
+if (clearing) fire(clearing);
 return;
 }
 if (!card.open) {
@@ -5267,6 +5289,7 @@ clearJobs();
 ui.party.clear();
 beat = null;
 clearing = null;
+blow = null;
 card = null;
 ghosts = 0;
 dropPointers();
@@ -5860,6 +5883,7 @@ drag = null;
 pointers = {};
 beat = null;
 clearing = null;
+blow = null;
 card = null;
 ghosts = 0;
 nodes = {};

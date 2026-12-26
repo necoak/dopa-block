@@ -281,7 +281,9 @@
       need(!seen($('.streak')) && !$('.play').hasAttribute('data-call'), name + '：れんぞくの数字か光が残っている');
       await kit.sleep(waits.length === 1 ? 2300 : ui.timing().over.guard + 20);
       need(ui.app.screen === 'play' && $('[data-over]'), name + '：選ぶ前に進んだ');
+      var log = listen();
       click('[data-undo]');
+      need(log.join() === 'undo', name + '：もどすの音だけでない: ' + log.join('・'));
       need(!$('[data-over]') && !$('.is-over') && !$('.plus') && !$('[data-warn]'), name + '：札が片付かない');
       need(JSON.stringify(ui.app.state) === state && face() === before && !kit.mismatch() && !kit.wrongNumbers(), name + '：もどした形が違う: ' + face() + ' / ' + before);
     };
@@ -311,6 +313,62 @@
       need(view().moves.left === left - 1, '続きが指せない');
     }
     return { ok: true, detail: '札まで ' + waits.join('ms、') + 'ms' };
+  });
+
+  kit.moving('アイテムのすぐあとにもどすと、まだの爆発（音・輪・破片）は出ない。ほかの手をもどしたときは、そのまま爆発する', 'play', 'over', async function () {
+    var keys = Object.keys(ui.timing().fuse);
+    // [アイテム, 使う前の手数, ねらうブロック]。ハンマーは、この面ではどう使っても「ここまで！」にならない（演出の道は同じ）
+    var cases = [['bomb', 12, 7], ['rocket', 13, 7]];
+    var log;
+    var blasts = function () { return keys.reduce(function (sum, key) { return sum + log.count(key); }, 0); };
+    // 止まったところで使って、「ここまで！」になる（アイテムをもどせるのは、このときだけ）
+    var use = async function (c) {
+      var key = c[0];
+      kit.begin('normal', { stage: 3, movesLeft: c[1], items: { [key]: 1 } });
+      kit.solve('n006', c[1]);
+      need(view().phase === 'stuck' && await kit.until(function () { return !ui.play.ghosts(); }, 1000), key + '：止まらない');
+      $all('.fx .bit').forEach(function (n) { n.remove(); }); // 前の手の破片
+      var before = JSON.stringify(view().board);
+      log = listen();
+      kit.press(key);
+      kit.tapBlock(c[2]);
+      need(view().phase === 'over' && view().canUndo && ui.play.ghosts() > 0 && !blasts(), key + '：「ここまで！」にならない（' + view().phase + '）');
+      return before;
+    };
+    var motions = ['normal', 'reduce'];
+    for (var k = 0; k < 2; k++) {
+      ui.motionOverride = motions[k];
+      for (var i = 0; i < cases.length; i++) {
+        var key = cases[i][0];
+        var before = await use(cases[i]);
+        click('[data-undo]');
+        var end = performance.now() + ui.timing().fuse[key] + 250;
+        while (performance.now() < end) {
+          need(!blasts() && !$('.ring') && !$('.beam') && !$('.fx .tool') && !$('.fx .bit'), key + '：もどしたあとに爆発した（' + log.join('・') + '）');
+          need(!ui.play.ghosts() && !$('[data-ghost]'), key + '：もどしたのに、壊れるブロックが残っている');
+          await kit.sleep(15);
+        }
+        need(JSON.stringify(view().board) === before && !kit.mismatch() && !kit.wrongNumbers(), key + '：もどした盤が違う: ' + kit.mismatch());
+      }
+    }
+    // ロケットが飛んでいる途中でもどしても、見送り中の数が合う
+    ui.motionOverride = 'normal';
+    before = await use(cases[1]);
+    need(await kit.until(function () { return blasts(); }, 1000), 'ロケットが飛ばない');
+    click('[data-undo]');
+    need(!ui.play.ghosts() && !$('[data-ghost]'), '飛んでいる途中でもどすと、壊れるブロックが残る');
+    await kit.sleep(400);
+    need(!ui.play.ghosts() && blasts() === 1 && JSON.stringify(view().board) === before && !kit.mismatch(), '飛んでいる途中でもどした盤が違う: ' + kit.mismatch());
+    // アイテムのあとに1手置いて、その1手をもどした：アイテムの爆発は、取りやめない
+    kit.begin('normal', { items: { bomb: 1 } });
+    log = listen();
+    kit.press('bomb');
+    kit.tapCell(2.5, 3.5);
+    kit.putAside();
+    click('[data-undo]');
+    need(log.count('undo') === 1 && !blasts() && ui.play.ghosts() > 0, 'ためのあいだに、もどせない');
+    need(await kit.until(function () { return blasts() === 1 && $('.ring') && !ui.play.ghosts(); }, 1000), 'アイテムの爆発まで取りやめた');
+    need(!kit.mismatch(), kit.mismatch());
   });
 
   // どのアイテムが届くかは、エンジンの答え（helps）だけで決まる。答えを差し替えて見る

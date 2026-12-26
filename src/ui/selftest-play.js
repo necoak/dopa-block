@@ -925,6 +925,44 @@
     need(view().stage === 2 && !ui.play.held(), '次の面に進まない');
   });
 
+  moving('評価の札は、面の最後のブロックが消えてから出る。途中で画面が遅れても、順は変わらない', 'play', 'rocket', async function () {
+    ui.motionOverride = 'normal';
+    var T = ui.timing();
+    var took = [];
+    var ways = ['out', 'hammer', 'bomb', 'rocket'];
+    for (var i = 0; i < ways.length * 2; i++) {
+      var way = ways[i % ways.length];
+      var slow = i >= ways.length ? 60 : 0;
+      startWith('dopa', 5, 6, [{ color: 'red', side: 'top', at: 0, len: 5 }], [['red', 4, 0, 1, 1]]);
+      var at = {};
+      ui.sound.spy = function (name) {
+        if (name === way || name === 'pop') for (var end = performance.now() + slow; performance.now() < end;); // 重い処理で遅れた
+        if (name === 'clear') at.card = { left: ui.play.ghosts(), time: performance.now() };
+      };
+      var watch = new MutationObserver(function () { if (!$('[data-ghost]') && !at.gone) at.gone = performance.now(); });
+      var start = performance.now();
+      if (way === 'out') pushOut(0, { x: 4, y: 0 }, 2, 1);
+      else {
+        press(way);
+        tapCell(way === 'rocket' ? 0.5 : 4.5, 0.5);
+      }
+      need(view().phase === 'clear' && ui.play.ghosts() === 1, way + '：面が終わらない');
+      watch.observe($('[data-board]'), { childList: true, subtree: true });
+      try {
+        need(await until(function () { return at.card; }, 3000), way + '：札が出ない');
+      } finally {
+        watch.disconnect();
+      }
+      var name = way + (slow ? '（遅れた）' : '');
+      need(at.card.left === 0 && at.gone, name + '：最後のブロックが消える前に、札が出た');
+      if (slow) need(at.card.time - at.gone > T.clearWait * 0.8, name + '：消えてから札まで ' + Math.round(at.card.time - at.gone) + 'ms');
+      var plan = (way === 'out' ? T.lastOut : T.fuse[way] + T.lastBreak + (way === 'rocket' ? 4 * T.sweep : 0)) + T.clearWait;
+      need(at.card.time - start > plan - 2, name + '：札が早い');
+      if (!slow) took.push(way + ' ' + Math.round(at.card.time - start) + '/' + plan);
+    }
+    return { ok: true, detail: '札まで（ms、実際/予定） ' + took.join('、') };
+  });
+
   moving('古い指：離した知らせが届かなかった指が残っていても、次に触ればつかめる。2本めの指では捨てない', 'play', 'call', async function () {
     begin('normal', FULL);
     var touch = function (type, b, dx, dy, pid, primary) {
