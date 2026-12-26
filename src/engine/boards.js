@@ -1,5 +1,5 @@
 'use strict';
-// 盤のデータ（docs/api.md 2.5節）。Dopa.boards = { normal, dopa }。
+// 盤のデータ（docs/api.md 2.5節）。Dopa.boards = { normal, dopa, islands }。
 // 手で書き換えない。node tools/boards.mjs --make --seed 1 が書き出したもの（確かめるのは --check）。
 //
 // 1行が1つの盤。空白で分けた4つを並べる：
@@ -318,6 +318,15 @@
     'd105 560 rb23br42yt23 y0211r2112b3411r1531y0021r1112r4012y0312b2321r4212b1421y3211y2011y3011y3111',
   ];
 
+  // 島の面ごとの盤（docs/api.md 11.2節）。config.islands と同じ順・同じ数で、同じ盤は2度使わない。
+  // ここだけは人が選んで決める（道具は、あるものをそのまま写す）
+  const ISLANDS = [
+    {
+      normal: ['n004', 'n005', 'n006', 'n154', 'n129', 'n159', 'n066', 'n080', 'n130', 'n196'],
+      dopa: ['d006', 'd007', 'd008', 'd026', 'd037', 'd042', 'd035', 'd020', 'd040', 'd012'],
+    },
+  ];
+
   const SIDES = ['top', 'right', 'bottom', 'left'];
   const colorOf = (initial) => Dopa.config.colors.find((c) => c.key[0] === initial).key;
 
@@ -339,5 +348,6 @@
   Dopa.boards = {
     normal: NORMAL.map((line) => unpack(line, true)),
     dopa: DOPA.map((line) => unpack(line, false)),
+    islands: ISLANDS,
   };
 })(typeof globalThis !== 'undefined' ? globalThis : this);

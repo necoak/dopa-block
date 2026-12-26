@@ -68,6 +68,32 @@ test('盤の形：id は n004〜n203・d006〜d105 で重ならない。形が�
   }
 });
 
+test('島の面ごとの盤：config.islands と同じ順・同じ数で、その面の条件に合い、どの盤も1度しか使わない（docs/api.md 11.2節）', () => {
+  assert.equal(boards.islands.length, Dopa.config.islands.length);
+  assert.deepEqual(boards.islands[0].normal, ['n004', 'n005', 'n006', 'n154', 'n129', 'n159', 'n066', 'n080', 'n130', 'n196'], 'docs/backlog.md「島1の盤」の表');
+  assert.deepEqual(boards.islands[0].dopa.slice(0, 3), ['d006', 'd007', 'd008']);
+  const used = new Set();
+  boards.islands.forEach((island, k) => {
+    for (const kind of ['normal', 'dopa']) {
+      const stages = plain(Dopa.config.islands[k][kind]);
+      assert.equal(island[kind].length, stages.length);
+      island[kind].forEach((id, i) => {
+        const b = boards[kind].find((d) => d.id === id);
+        const { w, h, colors, setups: [min, max], walls } = stages[i];
+        assert.deepEqual([b.w, b.h, b.exits.length], [w, h, colors], id);
+        assert.ok(b.setups >= min && b.setups <= max, id);
+        assert.deepEqual([walls, b.walls], [[0, 0], undefined], id);
+        assert.ok(!used.has(id), id + ' を2つの面で使っている');
+        used.add(id);
+      });
+    }
+  });
+  // ドパモード：5・9面めの盤は、8・10面めの盤よりブロックが少なく、始めに出せる数が多い
+  const [five, nine, eight, ten] = [5, 9, 8, 10].map((n) => boards.dopa.find((d) => d.id === boards.islands[0].dopa[n - 1]));
+  const open = (b) => openIds(B.fromData(b)).length;
+  for (const easy of [five, nine]) for (const hard of [eight, ten]) assert.ok(easy.blocks.length < hard.blocks.length && open(easy) > open(hard));
+});
+
 test('試作の6面は、id も中身も変えない（docs/backlog.md T-201 の2。画面の見本と自己テストが名前で使う）', async () => {
   const { packBoard } = await tool;
   const kept = [

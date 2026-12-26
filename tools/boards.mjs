@@ -606,7 +606,7 @@ function choose(Dopa, set, list, count, taken) {
 
 // 作業フォルダの候補から選んで、boards.js の中身を作る。{ source, boards, rows, short }（short は足りない面の説明）
 export function mergeParts(Dopa, { sets, seed, work }) {
-  const boards = { normal: [], dopa: [] };
+  const boards = { normal: [], dopa: [], islands: Dopa.boards.islands }; // 島の割り当ては、いまのものを残す
   const next = { ...FIRST_ID };
   const rows = [];
   const short = [];
@@ -676,8 +676,10 @@ export const packBoard = (b) => [b.id, '' + b.w + b.h + b.setups, initials(b.exi
 
 function sourceOf(boards, seed) {
   const lines = (kind) => boards[kind].map((b) => "    '" + packBoard(b) + "',\n").join('');
+  const idsOf = (ids) => '[' + ids.map((id) => "'" + id + "'").join(', ') + ']';
+  const islands = boards.islands.map(({ normal, dopa }) => '    {\n      normal: ' + idsOf(normal) + ',\n      dopa: ' + idsOf(dopa) + ',\n    },\n').join('');
   return `'use strict';
-// 盤のデータ（docs/api.md 2.5節）。Dopa.boards = { normal, dopa }。
+// 盤のデータ（docs/api.md 2.5節）。Dopa.boards = { normal, dopa, islands }。
 // 手で書き換えない。node tools/boards.mjs --make --seed ${seed} が書き出したもの（確かめるのは --check）。
 //
 // 1行が1つの盤。空白で分けた4つを並べる：
@@ -695,6 +697,11 @@ ${lines('normal')}  ];
 
   const DOPA = [
 ${lines('dopa')}  ];
+
+  // 島の面ごとの盤（docs/api.md 11.2節）。config.islands と同じ順・同じ数で、同じ盤は2度使わない。
+  // ここだけは人が選んで決める（道具は、あるものをそのまま写す）
+  const ISLANDS = [
+${islands}  ];
 
   const SIDES = ['top', 'right', 'bottom', 'left'];
   const colorOf = (initial) => Dopa.config.colors.find((c) => c.key[0] === initial).key;
@@ -717,6 +724,7 @@ ${lines('dopa')}  ];
   Dopa.boards = {
     normal: NORMAL.map((line) => unpack(line, true)),
     dopa: DOPA.map((line) => unpack(line, false)),
+    islands: ISLANDS,
   };
 })(typeof globalThis !== 'undefined' ? globalThis : this);
 `;

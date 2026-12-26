@@ -102,6 +102,21 @@ test('企画書5節「評価」：言葉・順・区切り・かけらの倍率�
   for (const { label } of grades) assert.match(label, /^[ぁ-ゖァ-ヺー]+！$/, 'どちらのモードも同じ言葉なので、漢字は使えない');
 });
 
+test('ステージ制 5・6節と「島1の盤」の表：できている島は1つ。10面の盤の大きさ・色・下ごしらえが表と同じで、かべはない', () => {
+  assert.deepEqual(config.islands.map((i) => [i.key, i.label]), [['start', 'はじまりの しま']]);
+  for (const { label } of config.islands) assert.match(label, /^[ぁ-ゖァ-ヺー ]+$/, 'どちらのモードも同じ名前なので、漢字は使えない');
+  const [start] = config.islands;
+  const table = [[5, 6, 3, 1], [5, 6, 4, 2], [6, 7, 3, 3], [6, 7, 4, 3], [5, 6, 3, 0], [6, 7, 4, 3], [6, 7, 3, 3], [6, 7, 4, 4], [5, 6, 3, 0], [6, 8, 4, 4]];
+  assert.deepEqual(start.normal, table.map(([w, h, colors, n]) => ({ w, h, colors, setups: [n, n], walls: [0, 0] })));
+  assert.deepEqual(start.dopa, Array.from({ length: 10 }, () => ({ w: 5, h: 6, colors: 3, setups: [0, 0], walls: [0, 0] })));
+});
+
+test('ステージ制 4節：評価ごとの★の数。かんむりは「さいこー！」だけ', () => {
+  assert.deepEqual(config.rating.grades.map((g) => [g.label, g.stars, g.crown]), [
+    ['さいこー！', 3, true], ['すごーい！', 3, undefined], ['ギリギリ！', 2, undefined], ['いいね！', 2, undefined], ['クリア！', 1, undefined],
+  ]);
+});
+
 test('企画書5節「スコア」：1個は 10 × 続けて出した数、残った手数は1つ200点', () => {
   assert.deepEqual(config.score, { perOut: 10, perMove: 200 });
 });
@@ -124,7 +139,7 @@ test('企画書7節「保存」：キーは dopablock.v1', () => {
 
 test('見本のゲームと試作（trial）の値が残っていない', () => {
   assert.deepEqual(Object.keys(config).sort(), [
-    'boardGen', 'colors', 'hint', 'items', 'judge', 'models', 'rating', 'rules', 'runs', 'score', 'shapes', 'storage', 'version', 'warn',
+    'boardGen', 'colors', 'hint', 'islands', 'items', 'judge', 'models', 'rating', 'rules', 'runs', 'score', 'shapes', 'storage', 'version', 'warn',
   ]);
   assert.deepEqual(Object.keys(config.storage), ['key']);
 });

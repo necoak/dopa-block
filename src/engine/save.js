@@ -1,17 +1,19 @@
 'use strict';
-// 保存の形（docs/api.md 8節、企画書7節「保存」）。Dopa.save。
+// 保存の形（docs/api.md 8節・11.6節、企画書7節「保存」）。Dopa.save。
 //
 // ここは文字列を作る・読むところまで。localStorage には触らない（読み書きは画面の storage.js）。
-// data = { format, progress: { shards, records }, sound, startItems, run }。startItems は、タイトルで選んだ始めのアイテムの key
-// （まだ選んでいなければ []）。run は、途中の回（Dopa.engine の state）か null。
+// data = { format, progress: { shards, records, stars }, sound, startItems, runs: { normal, dopa }, mode, run }。
+// startItems は、タイトルで選んだ始めのアイテムの key（まだ選んでいなければ []）。runs は、途中の回（Dopa.engine の state）か null を
+// モードごとに1つ。mode は、最後に遊んだモードか null。run は、前の形（8面・5面）の途中の回（T-505 で消す）。
 //
-// parse は、どんな文字列でも例外を投げない。途中の回だけが読めないときは、回だけを捨てて、かけらと記録を残す。
+// parse は、どんな文字列でも例外を投げない。途中の回だけが読めないときは、その回だけを捨てて、かけらと記録と★を残す。
 // 遊べない形の回を渡すと画面が止まるので、回の中身は、始めの盤と照らして確かめる。
 
 (function (global) {
   const Dopa = (global.Dopa = global.Dopa || {});
 
-  const FORMAT = 1; // 保存の形の版。形を変えたら上げる
+  const FORMAT = 2; // 保存の形の版。形を変えたら上げる
+  const OLD_FORMAT = 1; // ステージ制の前の形。かけら・音・始めのアイテムだけを引き継ぐ（docs/stage-plan.md 8節）
 
   const isObject = (value) => value !== null && typeof value === 'object' && !Array.isArray(value);
   const isCount = (value) => Number.isSafeInteger(value) && value >= 0;
@@ -21,11 +23,12 @@
     const bestScore = {};
     for (const mode of Object.keys(Dopa.config.runs)) bestScore[mode] = 0;
     const records = { clears: 0, bestStage: 0, bestStreak: 0, bestScore };
-    return { format: FORMAT, progress: { shards: 0, records }, sound: true, startItems: [], run: null };
+    const stars = Dopa.progress.cleanStars(null);
+    return { format: FORMAT, progress: { shards: 0, records, stars }, sound: true, startItems: [], runs: { normal: null, dopa: null }, mode: null, run: null };
   }
 
-  function serialize({ progress, sound, startItems, run }) {
-    return JSON.stringify({ format: FORMAT, progress, sound, startItems, run });
+  function serialize({ progress, sound, startItems, runs, mode, run }) {
+    return JSON.stringify({ format: FORMAT, progress, sound, startItems, runs, mode, run });
   }
 
   // -------------------------------------------------------------------------
@@ -93,15 +96,23 @@
     return phase === 'play' ? movesLeft !== 0 : phase === 'stuck' && movesLeft === 0;
   }
 
+  const isMode = (value) => typeof value === 'string' && has(Dopa.config.runs, value);
+
+  // 島の面に割り当てた盤のままか（盤を入れ替えた版で、前の回が合わなくなったら捨てる）
+  const isSamePlan = (plan, want) => plan.id === want.id && plan.flip === want.flip && plan.colors === want.colors;
+
   // 続けて遊べる回か
   function isRun(run) {
-    if (!isObject(run) || typeof run.mode !== 'string' || !has(Dopa.config.runs, run.mode)) return false;
-    const like = Dopa.engine.create({ seed: 1, mode: run.mode });
+    if (!isObject(run) || !isMode(run.mode)) return false;
+    const onIsland = has(run, 'island'); // 前の形の回には、島の番号がない
+    if (onIsland && !(isCount(run.island) && run.island >= 1 && run.island <= Dopa.config.islands.length)) return false;
+    const like = Dopa.engine.create({ seed: 1, mode: run.mode, island: onIsland ? run.island : undefined });
     const kept = ['movesUsed', 'movesLeft', 'streak', 'combo', 'points', 'shards'];
     const same = ['seed', 'rng', 'phase', 'stage', 'stages', 'items', 'usedItem', 'saved', ...kept];
     if (run.v !== like.v || !same.every((key) => isLike(run[key], like[key]))) return false;
     if (run.stages !== like.stages || run.stage < 1 || run.stage > run.stages) return false;
     if (!Array.isArray(run.boards) || run.boards.length !== run.stages || !run.boards.every((plan) => isPlan(plan, run.mode))) return false;
+    if (onIsland && !run.boards.every((plan, i) => isSamePlan(plan, like.boards[i]))) return false;
     const plan = run.boards[run.stage - 1];
     const first = Dopa.board.fromData(Dopa.boards[run.mode].find((data) => data.id === plan.id), plan);
     if (!isBoardFrom(run.board, first) || !isRated(run.rated, run.stage) || !isPhaseRight(run)) return false;
@@ -149,13 +160,20 @@
     const data = empty();
     if (text === null || text === undefined) return { data, broken: false };
     const saved = read(text);
-    if (!isObject(saved) || saved.format !== FORMAT || !isObject(saved.progress) || !isCount(saved.progress.shards)) return { data, broken: true };
-    const { shards, records } = saved.progress;
+    if (!isObject(saved) || ![FORMAT, OLD_FORMAT].includes(saved.format) || !isObject(saved.progress) || !isCount(saved.progress.shards)) return { data, broken: true };
+    const { shards, records, stars } = saved.progress;
     data.progress.shards = shards;
-    readCounts(data.progress.records, records);
     if (typeof saved.sound === 'boolean') data.sound = saved.sound;
     if (isStartItems(saved.startItems)) data.startItems = saved.startItems;
+    if (saved.format === OLD_FORMAT) return { data, broken: false };
+    readCounts(data.progress.records, records);
+    data.progress.stars = Dopa.progress.cleanStars(stars);
     if (isRun(saved.run)) data.run = saved.run;
+    for (const mode of Object.keys(data.runs)) {
+      const run = isObject(saved.runs) ? saved.runs[mode] : null;
+      if (isRun(run) && run.mode === mode && has(run, 'island')) data.runs[mode] = run;
+    }
+    if (isMode(saved.mode)) data.mode = saved.mode;
     return { data, broken: false };
   }
 

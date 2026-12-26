@@ -7,13 +7,14 @@
 // apply は渡された state を書き換えず、新しい state とイベントを返す（変わらないところは共有する）。
 //
 // 乱数を引く順（変えると見本が全部変わる。docs/api.md 3.2節）：
-//   create で1面ずつ、盤 → 左右の反転 → 色の入れ替え。そのあとは、評価でアイテムがもらえるときに、
-//   その種類を1回だけ。ほかでは引かない（評価に運はない）
+//   島の回（create({ island })）は、面ごとに盤が決まっているので、create では引かない。
+//   island を省いた前の形の回（T-505 で消す）は、create で1面ずつ、盤 → 左右の反転 → 色の入れ替え。
+//   そのあとは、評価でアイテムがもらえるときに、その種類を1回だけ。ほかでは引かない（評価に運はない）
 
 (function (global) {
   const Dopa = (global.Dopa = global.Dopa || {});
 
-  const STATE_VERSION = 4; // state の形の版。形を変えたら上げる（docs/api.md 8節）
+  const STATE_VERSION = 5; // state の形の版。形を変えたら上げる（docs/api.md 8節）
 
   const has = (object, key) => Object.prototype.hasOwnProperty.call(object, key);
 
@@ -34,26 +35,46 @@
   // -------------------------------------------------------------------------
   const dataOf = (mode, id) => Dopa.boards[mode].find((data) => data.id === id);
 
+  // 回の面の並び。島の回なら、その島の10面。島の番号がなければ、前の形（8面・5面）
+  const stagesOf = (mode, island) => (island === undefined ? Dopa.config.runs[mode].stages : Dopa.config.islands[island - 1][mode]);
+
+  // 1〜max の番号。範囲の外は1
+  const numberIn = (value, max) => (Number.isInteger(value) && value >= 1 && value <= max ? value : 1);
+
   // その面に出せる盤か（企画書6節「通常の8面」の表の条件）
   function fits(data, stage) {
     const [min, max] = stage.setups;
     return data.w === stage.w && data.h === stage.h && data.exits.length === stage.colors && data.setups >= min && data.setups <= max;
   }
 
-  // 面の順に、出す盤 [{ id, flip, colors }]。同じ盤は2度出さない。
-  // given は、見本のために直に決めた id（null と足りない分は、ふつうに選ぶ。知らない id は例外。H-013）。
-  // 名前を書いた盤はデータのまま出すが、乱数を引く回数は変えない
+  // 見本のために直に決めた盤の id を、面の順に count 個（null と足りない分は null。知らない id は例外。H-013）
+  function namedBoards(mode, count, given) {
+    const named = Array.from({ length: count }, (_, i) => (given && given[i]) || null);
+    for (const id of named) if (id !== null && !dataOf(mode, id)) throw new Error('from.boards：' + mode + ' に ' + id + ' という盤はない');
+    return named;
+  }
+
+  // データのままの盤（反転も色の入れ替えもしない）
+  const asIs = (id) => ({ id, flip: false, colors: null });
+
+  // 島の回の盤。面ごとに決まっている（docs/api.md 11.2節）
+  function islandBoards(mode, island, given) {
+    const ids = Dopa.boards.islands[island - 1][mode];
+    return namedBoards(mode, ids.length, given).map((id, i) => asIs(id || ids[i]));
+  }
+
+  // 前の形の回で、面の順に出す盤 [{ id, flip, colors }]。同じ盤は2度出さない。
+  // 名前を書いた盤（given）はデータのまま出すが、乱数を引く回数は変えない
   function drawBoards(rng, mode, given) {
     const { runs, colors } = Dopa.config;
     const names = Array.from(colors, (c) => c.key);
-    const named = runs[mode].stages.map((stage, i) => (given && given[i]) || null);
-    for (const id of named) if (id !== null && !dataOf(mode, id)) throw new Error('from.boards：' + mode + ' に ' + id + ' という盤はない');
+    const named = namedBoards(mode, runs[mode].stages.length, given);
     const used = named.filter((id) => id !== null);
     return runs[mode].stages.map((stage, i) => {
       const { id } = rng.pick(Dopa.boards[mode].filter((data) => fits(data, stage) && !used.includes(data.id)));
       const flip = rng.int(2) === 1;
       const mixed = rng.shuffle(names);
-      if (named[i] !== null) return { id: named[i], flip: false, colors: null };
+      if (named[i] !== null) return asIs(named[i]);
       used.push(id);
       const swap = {};
       names.forEach((name, k) => {
@@ -110,16 +131,20 @@
     return out;
   }
 
-  // options: { seed, mode, startItems, progress, from: { stage, movesLeft, items, boards } }
+  // options: { seed, mode, island, stage, startItems, progress, from: { stage, movesLeft, items, boards } }。
+  // island は島の番号（省くと前の形の回）。stage は始める面で、島の回のドパモードだけ（通常はいつも1面めから）。
+  // 着いた島・面かどうかは見ない（docs/api.md 11.4節）
   function create(options) {
-    const { seed, mode: asked, from: given, startItems: chosen, progress } = options || {};
+    const { seed, mode: asked, from: given, island: islandAsked, stage: stageAsked, startItems: chosen, progress } = options || {};
     const from = given || {};
     const mode = typeof asked === 'string' && has(Dopa.config.runs, asked) ? asked : 'normal';
-    const stages = Dopa.config.runs[mode].stages.length;
-    const stage = Dopa.util.clamp(Number.isInteger(from.stage) ? from.stage : 1, 1, stages);
+    const island = islandAsked === undefined ? undefined : numberIn(islandAsked, Dopa.config.islands.length);
+    const stages = stagesOf(mode, island).length;
+    const first = island !== undefined && mode === 'dopa' ? numberIn(stageAsked, stages) : 1;
+    const stage = Dopa.util.clamp(Number.isInteger(from.stage) ? from.stage : first, 1, stages);
     const number = Dopa.rng.toSeed(seed === undefined ? 1 : seed);
     const rng = Dopa.rng.create(number);
-    const boards = drawBoards(rng, mode, from.boards);
+    const boards = island === undefined ? drawBoards(rng, mode, from.boards) : islandBoards(mode, island, from.boards);
     const state = Object.assign(
       {
         v: STATE_VERSION,
@@ -135,6 +160,7 @@
         rated: [], // 消し切った面の [{ stage, grade, score }]（面の順）
         reason: null, // result で終わり方（runEnded の reason）
       },
+      island === undefined ? {} : { island }, // 島の番号。前の形の回にはない
       enterStage(mode, boards, stage),
     );
     if (countsMoves(state) && Number.isInteger(from.movesLeft) && from.movesLeft >= 1) state.movesLeft = from.movesLeft;
@@ -176,10 +202,10 @@
       movesShare = spare > 0 ? Dopa.util.clamp(movesLeft / spare, 0, 1) : 1;
     }
     const share = Dopa.util.round((counts ? (comboShare + movesShare) / 2 : comboShare) * 100, 6); // 境目がずれないように、先に丸める
-    const { key, label, multiplier } = rating.grades.find((g) => meets(g[mode], share, state));
+    const { key, label, multiplier, stars, crown } = rating.grades.find((g) => meets(g[mode], share, state));
     const moves = counts ? movesLeft * score.perMove : 0;
     const shards = state.shards.stage;
-    return {
+    const out = {
       stage,
       bestStreak: state.streak.best,
       grade: key,
@@ -197,6 +223,7 @@
       multiplier,
       gained: shards * multiplier,
     };
+    return state.island === undefined ? out : Object.assign(out, { stars, crown: Boolean(crown) }); // ★は島の回だけ
   }
 
   // 面を消し切った（next は書き換えてよい新しい state）。評価でもらうアイテムも、ここで決まる
@@ -412,14 +439,14 @@
   // 画面が読む形（docs/api.md 7節）
   // -------------------------------------------------------------------------
   function view(state) {
-    const { version, runs, colors, items } = Dopa.config;
-    const { mode, phase, stage, stages, board, streak, shards, rated } = state;
+    const { version, runs, islands, colors, items } = Dopa.config;
+    const { mode, island, phase, stage, stages, board, streak, shards, rated } = state;
     const markOf = (color) => Dopa.util.find(colors, color).mark;
     const blocksLeft = board.blocks.length;
     const usable = usableItems(state);
     const helps = phase === 'stuck' ? Dopa.judge.helps(board, state.items) : [];
     const done = rated.find((r) => r.stage === stage); // いまの面を消し切ったあとだけ
-    return {
+    const out = {
       phase,
       version,
       mode,
@@ -472,6 +499,7 @@
             }
           : null,
     };
+    return island === undefined ? out : Object.assign(out, { island, islandLabel: islands[island - 1].label, islands: islands.length });
   }
 
   Dopa.engine = { create, apply, view, actions, replay };

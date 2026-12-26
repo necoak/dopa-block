@@ -130,6 +130,33 @@
     },
   };
 
+  // =========================================================================
+  // 島と面（docs/stage-plan.md 5・6節、docs/backlog.md「島1の盤」。docs/api.md 11.1節）
+  // =========================================================================
+  // 入れるのは、できている島だけ。1つが1面で、その面に置く盤の条件（盤そのものは Dopa.boards.islands）。
+  // w・h・colors・setups は runs の stages と同じ。walls は、かべの数の幅（両端を含む）。
+  // 名前は両方のモードで同じなので、ひらがなとカタカナだけ
+  const islands = [
+    {
+      key: 'start',
+      label: 'はじまりの しま',
+      normal: [
+        { w: 5, h: 6, colors: 3, setups: [1, 1], walls: [0, 0] }, // 1 やさしい
+        { w: 5, h: 6, colors: 4, setups: [2, 2], walls: [0, 0] }, // 2 やさしい
+        { w: 6, h: 7, colors: 3, setups: [3, 3], walls: [0, 0] }, // 3 ふつう
+        { w: 6, h: 7, colors: 4, setups: [3, 3], walls: [0, 0] }, // 4 ふつう
+        { w: 5, h: 6, colors: 3, setups: [0, 0], walls: [0, 0] }, // 5 息抜き（スイスイ）
+        { w: 6, h: 7, colors: 4, setups: [3, 3], walls: [0, 0] }, // 6 ふつう
+        { w: 6, h: 7, colors: 3, setups: [3, 3], walls: [0, 0] }, // 7 ふつう
+        { w: 6, h: 7, colors: 4, setups: [4, 4], walls: [0, 0] }, // 8 難しい
+        { w: 5, h: 6, colors: 3, setups: [0, 0], walls: [0, 0] }, // 9 息抜き（スイスイ）
+        { w: 6, h: 8, colors: 4, setups: [4, 4], walls: [0, 0] }, // 10 山場
+      ],
+      // 10面とも同じ条件。下ごしらえなしで、どの順でも消し切れる盤
+      dopa: Array.from({ length: 10 }, () => ({ w: 5, h: 6, colors: 3, setups: [0, 0], walls: [0, 0] })),
+    },
+  ];
+
   // ドパモードの誘い（企画書6節「ドパモードの盤とタップ」）
   const hint = {
     idleMs: 6000, // 何も消えないままこの時間がたったら、アイテムのボタンがはねる
@@ -142,13 +169,14 @@
   //   { min } 割合の下限（%。通常は連発の割合と手数の割合の平均、ドパモードは連発の割合だけ）
   //   { maxLeft, orStuck } 残りの手数がこれ以下か、手数が0で止まってからアイテムで助かった
   //   {} いつでも ／ null このモードでは出ない。noItem は「その面でアイテムを使っていない」
+  // stars は地図に残る★の数、crown は★といっしょに付くかんむり（docs/stage-plan.md 4節の表）
   const rating = {
     grades: [
-      { key: 'best', label: 'さいこー！', multiplier: 4, normal: { min: 100, noItem: true }, dopa: { min: 100 } },
-      { key: 'great', label: 'すごーい！', multiplier: 3, normal: { min: 80 }, dopa: { min: 60 } },
-      { key: 'close', label: 'ギリギリ！', multiplier: 2, normal: { maxLeft: 1, orStuck: true }, dopa: null },
-      { key: 'good', label: 'いいね！', multiplier: 2, normal: { min: 50 }, dopa: { min: 30 } },
-      { key: 'plain', label: 'クリア！', multiplier: 1, normal: {}, dopa: {} },
+      { key: 'best', label: 'さいこー！', multiplier: 4, stars: 3, crown: true, normal: { min: 100, noItem: true }, dopa: { min: 100 } },
+      { key: 'great', label: 'すごーい！', multiplier: 3, stars: 3, normal: { min: 80 }, dopa: { min: 60 } },
+      { key: 'close', label: 'ギリギリ！', multiplier: 2, stars: 2, normal: { maxLeft: 1, orStuck: true }, dopa: null },
+      { key: 'good', label: 'いいね！', multiplier: 2, stars: 2, normal: { min: 50 }, dopa: { min: 30 } },
+      { key: 'plain', label: 'クリア！', multiplier: 1, stars: 1, normal: {}, dopa: {} },
     ],
     itemFor: 'best', // 通常でこの評価なら、アイテムを1つもらえる（種類はどれも同じ確率）
   };
@@ -183,6 +211,7 @@
     judge,
     warn,
     runs,
+    islands,
     hint,
     rating,
     score,
