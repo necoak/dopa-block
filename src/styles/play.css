@@ -12,6 +12,8 @@
   user-select: none;
   -webkit-touch-callout: none;
   -webkit-tap-highlight-color: transparent;
+  position: relative;
+  isolation: isolate; /* 演出の層（.party）と、面の終わりの札（.card）の重なりを、ここで決める */
 }
 html:has(#app:is([data-screen="play"], [data-screen="clear"])) { overscroll-behavior: none; }
 
@@ -254,7 +256,6 @@ html:has(#app:is([data-screen="play"], [data-screen="clear"])) { overscroll-beha
 .splash,
 .orb,
 .label,
-.sprite,
 .wake {
   position: absolute;
   left: calc(var(--cell) * var(--x));
@@ -295,14 +296,74 @@ html:has(#app:is([data-screen="play"], [data-screen="clear"])) { overscroll-beha
   border-radius: calc(var(--cell) * 0.27);
   background: var(--c-hi);
 }
-.sprite svg { width: 100%; height: 100%; overflow: visible; }
-.sprite path {
+
+/* 画面全体の演出（src/ui/party.js）。#app いっぱい。指は通す。
+   .party には z-index を付けない：中の3枚が、札（.card の9）の後ろと手前に分かれて重なる */
+.party {
+  position: absolute;
+  inset: 0;
+  overflow: hidden;
+  overflow: clip;
+  pointer-events: none;
+}
+.party-back, .party-mid, .party-front { position: absolute; inset: 0; }
+.party-back { z-index: 7; }
+.party-mid { z-index: 8; }
+.party-front { z-index: 10; }
+.spark { position: absolute; }
+.spark svg { display: block; width: 100%; height: 100%; overflow: visible; }
+.spark path {
   fill: var(--c);
   stroke: #ffffff;
   stroke-width: 2.4;
   stroke-linejoin: round;
   paint-order: stroke;
 }
+.spark-puff path { fill: #fff6df; stroke: #ff9f1a; stroke-width: 1.6; }
+/* 240×240 に描いて、広げて使う */
+.wave, .flash, .bow {
+  position: absolute;
+  width: 240px;
+  height: 240px;
+  border-radius: 50%;
+}
+.wave { background: radial-gradient(closest-side, transparent 78%, var(--c-hi) 84%, #ffffff 90%, var(--c) 95%, transparent 100%); }
+.flash-heart { background: radial-gradient(closest-side, #ffd6e4, #ff7fab 60%, #ff9cc0); }
+.flash-warm { background: radial-gradient(closest-side, #fff3c4, #ffc54d 60%, #ffb45e); }
+.flash-rainbow { background: radial-gradient(closest-side, #ffffff 0 8%, #ff93a0 24%, #ffe98a 42%, #95ecb0 60%, #8fd0ff 80%, #d3a8ff); }
+.flash-rays { background: repeating-conic-gradient(#ffd23d 0 9deg, #fff7d6 9deg 18deg, #ff9ab8 18deg 27deg, #fff7d6 27deg 36deg); }
+.bow { background: radial-gradient(closest-side, transparent 76%, #a34df0 76.5% 79.5%, #2d9bff 80% 83.500%, #2fc76b 84% 87.500%, #ffd23d 88% 91.500%, #ff9f1a 92% 95%, #ff4560 95.500% 99%, transparent 100%); }
+.dusk { position: absolute; inset: 0; background: radial-gradient(ellipse at center, transparent 40%, #ff6a1a 78%, #7a2500 105%); }
+/* 大きな字。.shout と同じふち。大きさは party.js が、画面の幅と盤の高さに合わせる */
+.yell {
+  position: absolute;
+  left: 0;
+  right: 0;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  color: #ffffff;
+  font-weight: 900;
+  line-height: 1.02;
+  white-space: nowrap;
+  opacity: 0;
+  --edge: #3a0f6e;
+}
+.yell-line { display: flex; }
+.yell-line span {
+  width: 1em;
+  text-align: center;
+  text-shadow: 0.05em 0 0 var(--edge), -0.05em 0 0 var(--edge), 0 0.05em 0 var(--edge), 0 -0.05em 0 var(--edge), 0.035em 0.035em 0 var(--edge), -0.035em 0.035em 0 var(--edge), 0.035em -0.035em 0 var(--edge), -0.035em -0.035em 0 var(--edge), 0 0.1em 0 var(--edge);
+}
+.yell[data-yell="heart"] { --edge: #c2185b; color: #fff0f5; }
+.yell[data-yell="firework"] { color: #ffe14d; }
+.yell:is([data-yell="rainbow"], [data-yell="best"]) span:nth-child(4n + 1) { color: #ff8a99; }
+.yell:is([data-yell="rainbow"], [data-yell="best"]) span:nth-child(4n + 2) { color: #ffd84d; }
+.yell:is([data-yell="rainbow"], [data-yell="best"]) span:nth-child(4n + 3) { color: #7ee8a2; }
+.yell:is([data-yell="rainbow"], [data-yell="best"]) span:nth-child(4n) { color: #8fd0ff; }
+.yell[data-yell="great"] { --edge: #7d0a3c; color: #ffe14d; }
+.yell[data-yell="close"] { --edge: #7a2500; color: #ffd84d; }
 
 /* かけ声。れんぞくの数字のすぐ上。大きさ --shout-max は play.js の fitShout が決める。上の帯にも盤にも重ならない。どの色の上でも読めるように、濃いふちと白いふちを付ける */
 .shout {
@@ -352,7 +413,6 @@ html:has(#app:is([data-screen="play"], [data-screen="clear"])) { overscroll-beha
 }
 
 /* 盤のうしろの光（かけ声が続いているあいだ） */
-.screen.play { isolation: isolate; }
 .sky {
   position: absolute;
   z-index: -1;
@@ -387,7 +447,7 @@ html:has(#app:is([data-screen="play"], [data-screen="clear"])) { overscroll-beha
    はじけるときは下の端を軸に大きくなるので、上へふくらみ、盤には重ならない */
 .streak-row {
   position: relative;
-  z-index: 8; /* 飛び出したブロックやかけらより手前。いつも読める */
+  z-index: 9; /* 飛び出したブロックや、画面全体の演出の粒より手前。いつも読める */
   flex: none;
   width: 100%;
   height: var(--streak);
@@ -568,12 +628,6 @@ html:has(#app:is([data-screen="play"], [data-screen="clear"])) { overscroll-beha
 .card-total { font-size: 14px; font-weight: 700; }
 .card-total b { font-size: 17px; }
 .card-tap { color: var(--ink-weak); font-size: var(--fs-label); font-weight: 700; }
-.pop {
-  position: absolute;
-  inset: 0;
-  pointer-events: none;
-}
-
 /* 小さい画面：札を詰めて、れんぞくの数字とアイテムの並びに重ねない */
 @media (max-width: 340px), (max-height: 600px) {
   .card { gap: 1px; padding-bottom: 5px; }
@@ -582,8 +636,9 @@ html:has(#app:is([data-screen="play"], [data-screen="clear"])) { overscroll-beha
   .card-head p { font-size: 15px; }
 }
 
-/* 「さいこー！」は、盤のうしろも虹色に光る */
-.play[data-clear="best"] .sky { opacity: 1; transition: opacity 200ms; }
+/* 「さいこー！」は、盤のうしろも虹色に光る。「すごーい！」は桃色 */
+.play:is([data-clear="best"], [data-clear="great"]) .sky { opacity: 1; transition: opacity 200ms; }
+.play[data-clear="great"] .sky::before { background: repeating-conic-gradient(#ffd3e2 0 7.5deg, #fff3d0 7.5deg 15deg); }
 .play[data-clear="best"] .sky::before { background: repeating-conic-gradient(#ffd0d8 0 10deg, #fff0b8 10deg 20deg, #c9f5d6 20deg 30deg, #cfe8ff 30deg 40deg); }
 
 /* アイテムと「もどす」。上の段に絵と数、下の段に名前 */

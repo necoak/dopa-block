@@ -85,8 +85,9 @@
         ],
       },
     },
-    // れんぞく11個め。かけ声の字と、盤のうしろの光（下ごしらえ3手のあと、続けて11個）
-    { screen: 'play', preset: 'call', run: { mode: 'normal', from: THIRD, moves: 14 }, look: { shout: true } },
+    // れんぞく11個めと、15個めの節目。大きな字が盤に透けて重なり、粒が画面の端まで飛んだ瞬間（下ごしらえ3手のあと、続けて出した。shout は、最後に出した所）
+    { screen: 'play', preset: 'call', run: { mode: 'normal', from: THIRD, moves: 14 }, look: { shout: { x: 6, y: 4 } } },
+    { screen: 'play', preset: 'call-big', run: { mode: 'normal', from: THIRD, moves: 18 }, look: { shout: { x: 6, y: 5 } } },
     // 持ち手数がなくなったところ（続けて7個出したあと）
     { screen: 'play', preset: 'stuck', run: { mode: 'normal', from: { stage: 3, movesLeft: 10, items: { hammer: 1, bomb: 1 } }, moves: 10 } },
     // 面の終わり。どれも3面め（最短19手、始め30手）を消し切ったところ

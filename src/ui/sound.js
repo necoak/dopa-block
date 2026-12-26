@@ -236,8 +236,19 @@
       [523.25, 783.99, 1046.5, 1318.51].forEach(function (hz) { tone({ from: hz, len: 1.3, vol: 0.13, at: 0.48, type: 'triangle', echo: true }); });
       hiss({ type: 'highpass', from: 6000, to: 9500, len: 1, vol: 0.1, at: 0.48, attack: 0.05 });
     },
-    // 面を消し切った：駆け上がって、和音で決める
-    clear: function () {
+    // 面を消し切った：駆け上がって、和音で決める。「ギリギリ！」は、「ドキッ、ドキッ」のあと、「ほっ」と下りて、やわらかく決まる
+    clear: function (o) {
+      if (o.grade === 'close') {
+        [0, 0.17].forEach(function (at) {
+          tone({ from: 120, to: 52, len: 0.12, vol: 0.8, at: at });
+          tone({ from: 95, to: 46, len: 0.1, vol: 0.5, at: at + 0.08 });
+        });
+        hiss({ type: 'bandpass', from: 1500, to: 500, len: 0.36, vol: 0.22, at: 0.36, attack: 0.06 });
+        tone({ from: 783.99, to: 392, bend: 0.22, len: 0.34, vol: 0.2, at: 0.36 });
+        [523.25, 659.26, 783.99, 1046.5].forEach(function (hz, i) { bell(hz, 0.4, 0.22, 0.42 + i * 0.07); });
+        [261.63, 392, 523.25, 659.26].forEach(function (hz) { tone({ from: hz, len: 1, vol: 0.14, at: 0.62, type: 'triangle', echo: true }); });
+        return;
+      }
       [523.25, 659.26, 783.99, 1046.5, 1318.51].forEach(function (hz, i) { bell(hz, 0.3, 0.26, i * 0.075); });
       [523.25, 783.99, 1046.5, 1567.98].forEach(function (hz) { tone({ from: hz, len: 0.9, vol: 0.14, at: 0.4, type: 'triangle', echo: true }); });
       hiss({ type: 'highpass', from: 5000, to: 9000, len: 0.7, vol: 0.12, at: 0.4 });

@@ -212,7 +212,7 @@
     if (v.moves.left === null) {
       if (moves) bad.push('数えないのに手数がある');
     } else if (!moves || moves.getAttribute('data-moves') !== String(v.moves.left) || moves.querySelector('.stat-value').textContent !== String(v.moves.left)) bad.push('持ち手数');
-    else if (moves.classList.contains('low') !== (v.moves.left <= Dopa.config.rules.lowMoves)) bad.push('手数の少ない印');
+    else if (moves.classList.contains('low') !== (v.phase !== 'clear' && v.moves.left <= Dopa.config.rules.lowMoves)) bad.push('手数の少ない印');
     var undo = $('[data-undo]');
     if (v.mode === 'dopa' ? undo : !undo || undo.disabled === v.canUndo) bad.push('もどす');
     v.items.forEach(function (i) {
@@ -697,9 +697,12 @@
     need(view().moves.left === start && start > 0 && !$('.stat-moves.low'), '始めの手数でない');
     solve('n006', 8, function () { need(!$('.plus') && !wrongNumbers(), '手数が違う: ' + wrongNumbers()); });
     need(view().streak.now === 5 && view().moves.left === start - 8, '8手で8減らない');
+    // 遊んでいるあいだは、少なくなったら赤い。消し切ったあとは、同じ数でも赤くしない（D-044）
+    begin('normal', { stage: 3, movesLeft: 2 });
+    need($('.stat-moves.low') && !wrongNumbers(), '少ない印がない');
     // 1手だけ残して消し切ると、次の面は、その面の始めの手数（残りは続かない）
     lastOne('normal', 'plain');
-    need(view().moves.left === 2 && $('.stat-moves.low') && !wrongNumbers(), '少ない印がない');
+    need(view().moves.left === 2 && !$('.stat-moves.low') && !wrongNumbers(), '消し切ったのに、手数が赤い');
     need(await until(function () { return view().stage === 2; }, 4000), '次の面に進まない');
     need(view().moves.left === view().moves.start && view().moves.left > 3 && !$('.plus') && !$('.stat-moves.low') && !wrongNumbers(), '次の面の手数が違う');
   });
@@ -1123,7 +1126,8 @@
     if (preset === 'great' && view().score.run <= c.score) return '合計が、この面だけの点';
     if (preset === 'best' && (c.item || held !== Dopa.config.rules.maxItems || $('.card').textContent.indexOf('まんたん') < 0)) return 'アイテムが3つで、もらえない形でない';
     if (preset === 'item' && !c.item) return 'アイテムをもらっていない';
-    if (preset === 'close' && c.movesLeft !== 0) return '残り0手でない';
+    if (preset === 'close' && (c.movesLeft !== 0 || $('.stat-moves.low'))) return '残り0手でないか、手数が赤い';
+    if (!$('[data-show="' + c.grade + '"] .spark')) return '評価の演出がない';
     if (preset !== 'best' && $('.card').textContent.indexOf('まんたん') >= 0) return 'まんたんでないのに、そう出ている';
     return true;
   }, { screen: 'clear' });
@@ -1140,10 +1144,12 @@
       var start = performance.now();
       tapCell(2, 2); // 最後の1個が飛んでいるあいだに押しても、切らない
       need(ui.play.ghosts() === 1 && !$('.card'), '最後の1個が切れた');
-      need(!$('.shout') && log.indexOf('call') >= 0 && log.indexOf('pop') >= 0, '最後の1個で、ほめ言葉の字が出たか、音がない');
+      need(!$('.shout') && !$('.yell') && log.indexOf('call') >= 0 && log.indexOf('pop') >= 0, '最後の1個で、ほめ言葉の字が出たか、音がない');
       need(await until(function () { return $('.card'); }, 2000), '札が出ない');
       var shown = performance.now();
       need(!ui.play.ghosts() && shown - start > T.lastOut * 0.9 && shown - start < T.lastOut + 200, '札が出るまで ' + Math.round(shown - start) + 'ms');
+      var loud = T.cardLead[grade] > 0; // 評価の言葉が、先に画面いっぱいに出る
+      need($('[data-show="' + grade + '"]') && (loud ? $('.yell').textContent === view().clear.label : !$('.yell')), grade + ' の演出が違う');
       need($('.card-head strong').textContent === view().clear.label && getComputedStyle($('.card-head')).visibility === 'visible', '評価の言葉が、始めに出ない');
       var seen = {};
       var up = [];
@@ -1166,7 +1172,7 @@
       var dwell = performance.now() - open;
       need(dwell >= 780 && dwell < 1850, '出そろってから ' + Math.round(dwell) + 'ms');
       times.push(grade + ' ' + Math.round(performance.now() - start));
-      need(!$('.card') && !$('.play').hasAttribute('data-clear') && !mismatch() && !wrongNumbers(), '次の面に、札が残っている');
+      need(!$('.card') && !$('[data-show]') && !$('.play').hasAttribute('data-clear') && !mismatch() && !wrongNumbers(), '次の面に、札が残っている');
       need(ui.app.screen === 'play' && $('#app').getAttribute('data-screen') === 'play', '次の面が、プレイ画面でない');
     }
     return { ok: true, detail: '最後の1個から次の面まで ' + times.join('ms、') + 'ms' };
@@ -1321,7 +1327,7 @@
       need(!$('.card').dopaAnim, '札がはねた');
       need(await until(function () { return $('.card.open'); }, 1000), '出そろわない');
       need(performance.now() - start < 500, '長い');
-      need(!$('.stage').dopaAnim && !$('.bit') && !$('.fx').childNodes.length && !$('.sky.turning') && !$('.card [data-score]').dopaAnim, '揺れか、はじけがある');
+      need(!$('.stage').dopaAnim && !$('.bit') && !$('.fx').childNodes.length && !$('.sky.turning') && !$('[data-show]') && !$('.card [data-score]').dopaAnim, '揺れか、はじけがある');
       need(!wrongCard(), wrongCard());
       need(await until(function () { return view().stage === 2; }, 2500), '進まない');
     }
@@ -1451,7 +1457,7 @@
     if (a.outMax > 300 || a.runMax > 300) return '長い: ' + a.outMax + '・' + a.runMax;
     if (a.lastOut <= a.outMax) return '最後の1個がゆっくりでない';
     if (b.outMax >= a.outMax || b.runMax >= a.runMax || b.lastOut >= a.lastOut) return '減らす設定で短くならない';
-    return !(b.shake || b.shakePx || b.wiggle || b.cheer || b.tick || b.bits || b.splash || b.label || b.orb || b.wake || b.rise || b.rocket || b.spark || b.sky) || '減らす設定で、揺れかはじけがある';
+    return !(b.shake || b.shakePx || b.wiggle || b.cheer || b.tick || b.bits || b.splash || b.label || b.orb || b.wake || b.show || b.sky) || '減らす設定で、揺れかはじけがある';
   }, { screen: 'play' });
 
   ui.registerSelfTest('音：れんぞくの1〜8個めはドレミファソラシド。9個めからは、かけ声。その先も高すぎない', function () {
@@ -1552,8 +1558,13 @@
     need(await until(function () { return !$('.shout'); }, 1600), 'かけ声が消えない');
   }
 
-  moving('演出：かけ声は、9個めから1個ごとに言葉が変わり、盤に重ならず、次をすぐつかめる', 'play', 'call', async function () {
+  moving('演出：かけ声は、9個めから1個ごとに言葉が変わる。山では大きな字が出て、いつもの場所の字は盤に重ならず、次をすぐつかめる', 'play', 'call', async function () {
     await watchCalls('normal', function (box, n) {
+      // 9〜11個めの山は、画面の幅の8割以上の字が、透けて盤に重なる
+      var call = ui.callOf(n);
+      var yell = $('.yell');
+      need($('[data-show]') && $('[data-show]').getAttribute('data-show') === call.look && $('.spark'), n + '個めに、画面全体の演出がない');
+      need(!call.rank || (yell && yell.textContent === call.text), n + '個めの、大きな字がない');
       var top = $('[data-board]').getBoundingClientRect().top;
       Array.prototype.forEach.call(box.childNodes, function (s) {
         var r = s.getBoundingClientRect();
@@ -1572,9 +1583,116 @@
     });
   });
 
+  // ---- T-209：画面全体の演出 ----
+  // 上の出口へ、タップで次々に出せる盤（ドパモード。れんぞく8から）
+  function manyReds(count, from) {
+    var list = [];
+    for (var i = 0; i <= count; i++) list.push(['red', i % 6, Math.floor(i / 6), 1, 1]);
+    startWith('dopa', 6, Math.ceil((count + 1) / 6), [{ color: 'red', side: 'top', at: 0, len: 6 }], list);
+    var s = Object.assign({}, ui.app.state, { streak: { now: from, best: from } });
+    ui.play.leave();
+    $('#app').textContent = '';
+    ui.play.enter($('#app'), s, { still: false });
+  }
+
+  ui.registerSelfTest('演出：見本 call・call-big は、字が画面の幅いっぱいで盤が透け、粒が上下左右の端まである', function (ctx) {
+    var preset = ctx.params.preset;
+    if (preset !== 'call' && preset !== 'call-big') return !$('[data-show]') || '演出の層が出ている';
+    var call = ui.callOf(view().streak.now);
+    if (view().streak.now !== (preset === 'call' ? 11 : 15) || !$('.shout')) return 'れんぞくの数が違う';
+    var app = $('#app').getBoundingClientRect();
+    var box = $('.yell');
+    var lines = Array.prototype.map.call(box.childNodes, function (n) { return n.getBoundingClientRect(); });
+    var wide = Math.max.apply(null, lines.map(function (r) { return r.width; }));
+    if (box.textContent !== call.text || wide < app.width * 0.8 || wide > app.width) return '字の幅 ' + Math.round(wide);
+    if (Number(getComputedStyle(box).opacity) > 0.6 || Number(getComputedStyle($('.flash')).opacity) > 0.35) return '字か光が濃い';
+    if (getComputedStyle($('[data-show]')).pointerEvents !== 'none' || getComputedStyle($('.spark')).pointerEvents !== 'none') return '指をさえぎる';
+    var c = $all('.spark').map(function (n) { var r = n.getBoundingClientRect(); return { x: (r.left + r.width / 2 - app.left) / app.width, y: (r.top + r.height / 2 - app.top) / app.height }; });
+    var ends = [c.some(function (p) { return p.x < 0.12; }), c.some(function (p) { return p.x > 0.88; }), c.some(function (p) { return p.y < 0.1; }), c.some(function (p) { return p.y > 0.9; })];
+    if (ends.indexOf(false) >= 0) return '端まで届いていない: ' + ends.join();
+    return c.length <= ui.timing(true).show.most || '粒が多い: ' + c.length;
+  }, { screen: 'play' });
+
+  moving('演出：続けて60個出しても、全部通り、粒と層がたまらない。光は1秒に2回まで、大きな字は1回0.4秒・濃さ0.6まで', 'play', 'call-big', async function () {
+    ui.motionOverride = 'normal';
+    var S = ui.timing().show;
+    manyReds(60, 8);
+    await sleep(ui.timing().enter * 3);
+    var most = 0;
+    var ink = 0;
+    var dark = 0;
+    var flashes = [];
+    var known = [];
+    var words = [];
+    var looking = true;
+    var watch = function () {
+      if (!looking) return;
+      most = Math.max(most, $all('.spark').length);
+      $all('.flash').forEach(function (n) {
+        dark = Math.max(dark, Number(getComputedStyle(n).opacity));
+        if (known.indexOf(n) < 0) { known.push(n); flashes.push(performance.now()); }
+      });
+      $all('.yell').forEach(function (n, i) {
+        if (i) words.push({ long: 1e9 }); // 2つ重なっている
+        ink = Math.max(ink, Number(getComputedStyle(n).opacity));
+        var w = words.filter(function (k) { return k.node === n; })[0];
+        if (!w) words.push(w = { node: n, from: performance.now() });
+        w.long = performance.now() - w.from;
+      });
+      requestAnimationFrame(watch);
+    };
+    watch();
+    for (var i = 0; i < 60; i++) {
+      tapBlock(i, 1);
+      need(view().streak.now === 9 + i, (i + 1) + '個めが、演出の途中で出せない');
+      need($all('.shout').length <= 1, '字が重なった');
+      await sleep(i ? 90 : 700); // 1個めは、大きな字が消えるまで見る
+    }
+    need(await until(function () { return !$('[data-show]') && !$('.shout') && !$('.fx').childNodes.length; }, 4000), '演出が残っている');
+    looking = false;
+    need(most > 40 && most <= S.most, '粒が ' + most + ' 個');
+    need(dark <= 0.35 && ink <= 0.6, '光 ' + dark + '、字 ' + ink);
+    var close = flashes.filter(function (t) { return flashes.filter(function (k) { return k >= t && k < t + 980; }).length > 2; });
+    need(flashes.length >= 5 && !close.length, '光の回数 ' + flashes.length);
+    var long = Math.max.apply(null, words.map(function (w) { return w.long; }));
+    need(words.length >= 11 && long > 250 && long <= 440, '大きな字が ' + Math.round(long) + 'ms');
+    return { ok: true, detail: '粒は最大 ' + most + '、光 ' + flashes.length + '回、大きな字 ' + words.length + '回（最長 ' + Math.round(long) + 'ms）' };
+  });
+
+  moving('演出：もどす・次の面・おわる・画面の移動で、すぐ消える', 'play', 'call-big', async function () {
+    ui.motionOverride = 'normal';
+    var ways = [
+      function () { click('[data-giveup]'); click('[data-giveup]'); return ui.app.screen === 'result'; },
+      function () { ui.show('title'); return ui.app.screen === 'title'; },
+    ];
+    for (var i = 0; i < 2; i++) {
+      manyReds(6, 9);
+      tapBlock(0);
+      need(await until(function () { return $('.yell'); }, 400), '節目の字がない');
+      need($('[data-show]') && $('.yell') && $('.spark'), '節目の演出がない');
+      need(ways[i]() && !$('[data-show]') && !$('.shout'), '画面を移っても残っている');
+      await sleep(400);
+      need(!$('[data-show]') && !$('.spark'), '移ったあとに出た');
+    }
+    begin('normal', { stage: 3 });
+    solve('n006', 12);
+    need(view().streak.now === 9 && $('[data-show]') && $('.yell'), '9個めの演出がない');
+    click('[data-undo]');
+    need(!$('[data-show]') && !$('.shout') && view().streak.now === 8, 'もどしても残っている');
+    lastOne('normal', 'best', {});
+    need(await until(function () { return $('.card'); }, 2000), '札が出ない');
+    need($('[data-show="best"] .yell') && $('[data-show] .bow'), '「さいこー！」の演出がない');
+    tapCell(1, 1);
+    need($('.card.open') && !$('.yell') && getComputedStyle($('.card')).opacity === '1' && !wrongCard(), '早く押したとき、札がすぐ見えない');
+    need(await until(function () { return view().stage === 2 || !tapCell(1, 1) && view().stage === 2; }, 1500), '進まない');
+    need(!$('[data-show]') && !mismatch(), '次の面に残っている');
+    await sleep(1200);
+    need(!$('[data-show]'), '次の面で、前の演出の続きが動いた');
+  });
+
   moving('演出：動きを減らす設定でも、かけ声の字は出る。しずくも花火も出ない', 'play', 'call', async function () {
     await watchCalls('reduce', function () {
-      need(!$('.fx').childNodes.length && !$('.sky.turning'), '動く飾りが出た');
+      need(!$('.fx').childNodes.length && !$('.sky.turning') && !$('[data-show]'), '動く飾りが出た');
     });
   });
 

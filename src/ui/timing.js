@@ -21,9 +21,37 @@
     // れんぞく9個めからの、かけ声
     shout: 860, // 大きな字が出ている長さ（次のかけ声が来たら、すぐ入れ替わる）
     letter: 13, // 1文字ずつ遅れて出る
-    rise: 900, // ハートが浮かんで消えるまで
-    rocket: 120, // 花火と花火のあいだ
-    spark: 620, // 花火の星が開いて消えるまで
+    // 画面全体の演出（src/ui/party.js。れんぞく9個めからと、面の評価の言葉）
+    show: {
+      // 盤に重なる大きな字：長さと濃さ。節目と山（9・10・11個め、15・20…）と、あいだ（いつもの字が画面の幅に足りない、低い画面だけ）
+      yell: 380,
+      ink: 0.6,
+      yellLight: 240,
+      inkLight: 0.5,
+      rest: 700, // あいだの大きな字は、前の字からこれだけ間をあける
+      // 画面全体の光：いちばん濃いとき、長さ、次に光るまでの間（1秒に lightMost 回まで）
+      light: 0.34,
+      dusk: 0.34, // 「ギリギリ！」の、ためのあいだのふちの暗さ
+      ring: 0.55, // 広がる輪の濃さ
+      flash: 720,
+      lightGap: 520,
+      lightMost: 2,
+      // 粒：同時に動く数の上限と、1回の数（あいだ・山・いちばん多いとき）
+      most: 120,
+      few: 14,
+      some: 22,
+      many: 34,
+      petals: 12, // 花火1つの星の数
+      bloom: 122, // 花火の大きさ（幅390のときの半径 px）
+      fly: 900, // 出口から画面のふちまで飛んで消える
+      float: 1250, // 画面の下から浮かぶ・上から降る
+      rise: 170, // 花火の玉が、出口から飛ぶ
+      rocket: 105, // 花火と花火のあいだ
+      spark: 760, // 花火が開いて消える
+      wave: 620, // 輪が広がる
+      bow: 2300, // 札の後ろの虹
+      encore: 950, // 「さいこー！」の、もうひと山まで
+    },
     sky: true, // 盤のうしろの光を回す
     bits: 10, // 1個あたりのかけらの数（大きいブロックは、マスの数だけ増える）
     bump: 170, // 出口がはねる
@@ -50,13 +78,13 @@
     // 面の始めと終わり
     clearWait: 20, // 最後の1個がはじけてから、評価の札まで
     // 評価の札。評価の言葉といっしょに出て、順に数え上がる。1回押せば全部出そろい、もう1回押せば次の面へ
-    cardStep: { combo: 160, moves: 380, score: 620, shards: 860 }, // 札が出てから、それぞれが出るまで
+    cardLead: { plain: 0, good: 0, close: 360, great: 340, best: 340 }, // 評価の言葉が画面いっぱいに出てから、札が出るまで（「ギリギリ！」は、ため）
+    cardStep: { combo: 80, moves: 260, score: 440, shards: 620 }, // 札が出てから、それぞれが出るまで
     cardCount: 220, // 数が0から数え上がる長さ
-    cardOpen: 980, // 札が出てから、全部出そろうまで
+    cardOpen: 750, // 札が出てから、全部出そろうまで
     cardShow: { plain: 800, good: 900, close: 1200, great: 1300, best: 1700 }, // 出そろってから、自動で次の面へ進むまで
     cardSeen: { plain: 250, good: 250, close: 450, great: 500, best: 700 }, // 連打しても、出そろった札をこれだけは見せる
     cardPop: 340, // スコアがはねる
-    cardBits: { plain: 4, good: 6, close: 9, great: 11, best: 14 }, // 札から散るしずく（1色あたり）
     banner: 220,
     enter: 260, // 面の始めにブロックが出てくる
     hop: 900, // アイテムのボタンがはねて誘う
@@ -76,9 +104,7 @@
     orb: 0,
     wake: 0,
     letter: 0,
-    rise: 0,
-    rocket: 0,
-    spark: 0,
+    show: null,
     sky: false,
     bits: 0,
     bump: 0,
@@ -94,6 +120,7 @@
     back: 0,
     ring: 0,
     lastBreak: 90,
+    cardLead: { plain: 0, good: 0, close: 0, great: 0, best: 0 },
     cardStep: { combo: 60, moves: 120, score: 180, shards: 240 },
     cardCount: 0,
     cardOpen: 300,
@@ -126,7 +153,8 @@
       return false;
     }
   };
-  ui.timing = function () {
-    return ui.isReduced() ? REDUCED : NORMAL;
+  // full：動きを減らす設定でも、ふつうの数を返す（止めて見せる見本が使う）
+  ui.timing = function (full) {
+    return !full && ui.isReduced() ? REDUCED : NORMAL;
   };
 })();

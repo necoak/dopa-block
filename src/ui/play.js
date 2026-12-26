@@ -17,9 +17,10 @@
   // ---- 大きさ ----
   // 画面の並び（px）：余白、上の帯、れんぞくの数字の場所（streak から streakMax まで、空きに合わせて広げる）、盤、盤の影（foot）、アイテムの並び。
   // CSS には --pad などで渡す
-  // かけ声の字は、ふつう shout の大きさで、数字の上（場所の下から over のところ）に出す
-  // 場所が足りないときは、字は shoutMin まで、数字は numberMin まで小さくする。swell は、字が出てくるときにふくらむ分、shoutEdge は、字の下のふちの太さ
-  var LAYOUT = { shout: 54, shoutMin: 40, over: 0.8, numberMin: 30, swell: 1.25, shoutEdge: 6, pad: 8, gap: 6, head: 36, streak: 42, streakMax: 84, foot: 8, items: 50, wall: 0.42, maxCell: 66, minCell: 24 };
+  // かけ声の字は、数字の上（場所の下から over のところ）に、画面の幅いっぱい（shout まで）に出す
+  // 場所が足りない（shoutGood より小さくなる）ときは、字は shoutMin まで、数字は numberMin まで小さくする。tight は、そのときの字の大きさの上限（画面の幅の割合）。
+  // swell は、字が出てくるときにふくらむ分、shoutEdge は、字の下のふちの太さ。wide は「画面の幅いっぱい」とみなす割合
+  var LAYOUT = { shout: 92, shoutGood: 54, shoutMin: 40, tight: 0.17, wide: 0.8, over: 0.8, numberMin: 30, swell: 1.25, shoutEdge: 6, pad: 8, gap: 6, head: 36, streak: 42, streakMax: 84, foot: 8, items: 50, wall: 0.42, maxCell: 66, minCell: 24 };
 
   // 盤の1マスと枠の太さ、れんぞくの数字の場所の高さ。board：マスの数 { w, h }、room：画面の幅と高さ { width, height }。
   // 数字の場所は、数字が出ていなくても空けておく（出ても消えても、盤が動かない）
@@ -50,6 +51,7 @@
   var blockedOff = null;
   var beat = null; // タップで走っている途中の「出た」合図（音と祝い）
   var clearing = null; // 評価の札を出す予約
+  var lastSpot = null; // いちばん新しく出た・壊れた所（盤のマス。評価の演出が、ここから広がる）
   var card = null; // 面の終わりの札 { open: 全部出そろったか, at: そろった時刻, hurry: 押されて次へ進むところか }
 
   // ---- 予約 ----
@@ -160,15 +162,15 @@
     fitShout();
   }
 
-  // かけ声の字の場所。数字の上に、上の帯まで shout の空きがあれば、そのまま。
+  // かけ声の字の場所。数字の上に、上の帯まで十分な空きがあれば、そのまま。
   // 足りなければ、かけ声のあいだだけ数字を小さくして場所を作り（tight）、それでも足りなければ、数字の右に並べる（side）
   function fitShout() {
     var all = dom.streak.offsetTop + LAYOUT.gap + fit.streak; // 上の帯から盤の上までの空き
     var low = fit.streak * LAYOUT.over;
-    var size = LAYOUT.shout;
+    var size = Math.min(LAYOUT.shout, Math.floor((all - low) / LAYOUT.swell));
     var mode = '';
-    if (all - low < size) {
-      size = Math.min(size, Math.floor((all - LAYOUT.numberMin) / LAYOUT.swell));
+    if (size < LAYOUT.shoutGood) {
+      size = Math.min(Math.ceil(dom.root.clientWidth * LAYOUT.tight), Math.floor((all - LAYOUT.numberMin) / LAYOUT.swell));
       mode = size >= LAYOUT.shoutMin ? 'tight' : 'side';
       low = Math.floor(all - size * LAYOUT.swell);
     }
@@ -238,7 +240,7 @@
     if (!dom.moves) return;
     dom.moves.setAttribute('data-moves', view.moves.left);
     dom.moves.querySelector('.stat-value').textContent = String(view.moves.left);
-    dom.moves.classList.toggle('low', view.moves.left <= Dopa.config.rules.lowMoves);
+    dom.moves.classList.toggle('low', view.moves.left <= Dopa.config.rules.lowMoves && view.phase !== 'clear'); // 消し切ったあとは、間に合ったことを責める色にしない（D-044）
   }
 
   // アイテムで手数が足されたとき、「あと」の場所に「＋3」を出す（数字のすぐ左。ほかの字に重ならない）
@@ -390,6 +392,7 @@
     var ms = ui.timing().back;
     var box = dom.streak.querySelector('[data-streak]');
     hush();
+    ui.party.clear();
     if (box) {
       stopAnim(box);
       box.classList.remove('big');
@@ -445,6 +448,7 @@
       ? Math.max(T.outMin, Math.min(T.runMax, total * T.runCell))
       : Math.max(T.outMin, Math.min(T.outMax, (total / Math.max(FEEL.flyMin, Math.min(FEEL.flyMax, hand.speed))) * 1000));
     if (e.last) ms = T.lastOut;
+    lastSpot = { x: way[0] ? (way[0] < 0 ? 0 : view.board.w) : e.x + e.w / 2, y: way[1] ? (way[1] < 0 ? 0 : view.board.h) : e.y + e.h / 2 };
     stopAnim(node);
     markPlace(node, e);
     node.style.transform = '';
@@ -462,7 +466,7 @@
       if (call) ui.sound.play('call', { look: call.look, n: e.n });
       bump(e);
       if (e.big) cheer(!call);
-      if (call) shoutOut(call, e);
+      if (call) shoutOut(call);
     });
     if (!tapped) fire(beat);
     at(ms, function () {
@@ -536,22 +540,38 @@
     });
   }
 
-  // ---- かけ声（れんぞく9個めから。言葉は src/ui/calls.js） ----
-  // 字はれんぞくの数字の上に出し、盤のブロックは隠さない。操作も止めない。
+  // ---- かけ声（れんぞく9個めから。言葉は src/ui/calls.js、画面全体の演出は src/ui/party.js） ----
+  // 山のときは、字が出口から飛び出して盤に一瞬だけ透けて重なり、すぐ、れんぞくの数字の上に落ち着く。操作は止めない。
   // 面の最後の1個では、字は出さない（すぐあとの評価の言葉と紛れる）。飾りと音は出す
-  function shoutOut(call, e) {
-    var T = ui.timing();
+  function shoutOut(call) {
     hush();
-    if (!e.last) shoutWord(call);
-    if (!T.burst) return;
-    var way = OUTWARD[e.side];
-    var spot = { x: way[0] ? (way[0] < 0 ? 0 : view.board.w) : e.x + e.w / 2, y: way[1] ? (way[1] < 0 ? 0 : view.board.h) : e.y + e.h / 2 };
-    SHOWS[call.look](spot, way);
+    var lead = ui.party.call(call, { spot: onScreen(lastSpot), box: boardBox(), word: view.phase !== 'clear', wide: wideEnough(call) });
+    if (view.phase !== 'clear') shoutWord(call, lead);
   }
-  function shoutWord(call) {
+  // いつもの場所の字だけで、画面の幅いっぱいになっているか
+  function wideEnough(call) {
+    if (dom.root.classList.contains('shout-side')) return false;
+    var room = dom.root.clientWidth - LAYOUT.pad * 2;
+    return Math.min(parseFloat(dom.root.style.getPropertyValue('--shout-max')) * call.text.length, room) >= room * LAYOUT.wide;
+  }
+  // 盤のマス → #app の中の点（px）
+  function onScreen(p) {
+    var r = dom.inner.getBoundingClientRect();
+    var o = dom.app.getBoundingClientRect();
+    return { x: r.left - o.left + p.x * fit.cell, y: r.top - o.top + p.y * fit.cell };
+  }
+  function boardBox() {
+    var r = dom.board.getBoundingClientRect();
+    var o = dom.app.getBoundingClientRect();
+    return { x: r.left - o.left, y: r.top - o.top, w: r.width, h: r.height };
+  }
+
+  // lead：大きな字が盤に重なっているあいだ、待つ長さ（出ている長さの合計は変わらない）
+  function shoutWord(call, lead) {
     var T = ui.timing();
     drawShout(call);
     var letters = dom.shout.childNodes;
+    var wait = lead * 0.75;
     for (var i = 0; i < letters.length; i++) {
       animate(letters[i], [
         { transform: 'translateY(60%) scale(.2)', opacity: 0, easing: 'cubic-bezier(.2,1.5,.4,1)' },
@@ -559,7 +579,7 @@
         { transform: 'translateY(0) scale(1)', opacity: 1, offset: 0.4 },
         { transform: 'translateY(0) scale(1)', opacity: 1, offset: 0.8 },
         { transform: 'translateY(-30%) scale(1)', opacity: 0 },
-      ], { duration: T.letter ? T.shout : 0, delay: i * T.letter, fill: 'both' });
+      ], { duration: T.letter ? T.shout - wait : 0, delay: wait + i * T.letter, fill: 'both' });
     }
     var node = dom.shout;
     at(T.shout + letters.length * T.letter, function () { if (dom.shout === node) hush(); });
@@ -570,75 +590,13 @@
     dom.streak.appendChild(dom.shout);
   }
   function hush() {
+    ui.party.hush();
     if (dom.shout && dom.shout.parentNode) dom.shout.parentNode.removeChild(dom.shout);
     dom.shout = null;
     if (!dom.root.classList.contains('note-later')) return;
     dom.root.classList.remove('note-later');
     if (view.phase === 'stuck') popStuck(dom.streak.querySelector('[data-stuck]')); // 先に「もどす」などで進んでいたら、知らせも音も出さない
   }
-
-  // ハートと星の絵（自作の形。24×24 の中）
-  var SPRITES = {
-    heart: 'M12 20.5C5.4 15.8 3 12.4 3 8.9A4.8 4.8 0 0 1 12 6.7 4.8 4.8 0 0 1 21 8.9C21 12.4 18.6 15.8 12 20.5z',
-    star: 'M12 3l2.7 5.9 6.4.7-4.8 4.3 1.4 6.3L12 17l-5.7 3.2 1.4-6.3-4.8-4.3 6.4-.7z',
-  };
-  function sprite(kind, color, b, frames, opts) {
-    var node = flyer('sprite', color, b, frames, opts);
-    node.innerHTML = '<svg viewBox="0 0 24 24"><path d="' + SPRITES[kind] + '"/></svg>';
-  }
-
-  // 花火ひとつ：星が輪になって開き、少し落ちて消える
-  function firework(p, color, other) {
-    var ms = ui.timing().spark;
-    splash(p, color, 2.4);
-    for (var i = 0; i < 12; i++) {
-      var turn = (i / 12) * Math.PI * 2;
-      var reach = i % 2 ? 1.7 : 1.15;
-      var size = i % 2 ? 0.34 : 0.26;
-      var dx = Math.cos(turn) * reach;
-      var dy = Math.sin(turn) * reach;
-      sprite('star', i % 2 ? color : other, { x: p.x - size / 2, y: p.y - size / 2, w: size, h: size }, [
-        Object.assign({ opacity: 1, easing: 'cubic-bezier(.1,.8,.4,1)' }, shift(0, 0, 'scale(.3)')),
-        Object.assign({ opacity: 1, offset: 0.55, easing: 'ease-in' }, shift(dx, dy, 'scale(1.25) rotate(90deg)')),
-        Object.assign({ opacity: 0 }, shift(dx * 1.1, dy * 1.1 + 0.6, 'scale(.4) rotate(160deg)')),
-      ], { duration: ms });
-    }
-  }
-
-  var SHOWS = {
-    // 盤の下から、ハートがふわっと浮かぶ
-    heart: function (spot) {
-      var ms = ui.timing().rise;
-      for (var i = 0; i < 14; i++) {
-        var size = 0.4 + Math.random() * 0.5;
-        var x = (view.board.w * (i + Math.random())) / 14;
-        var sway = (Math.random() - 0.5) * 1.4;
-        sprite('heart', i % 4 ? 'red' : 'yellow', { x: x - size / 2, y: view.board.h - size * 0.5, w: size, h: size }, [
-          Object.assign({ opacity: 0 }, shift(0, 0, 'scale(.2)')),
-          Object.assign({ opacity: 1, offset: 0.2 }, shift(sway * 0.4, -0.9, 'scale(1.2) rotate(' + sway * 14 + 'deg)')),
-          Object.assign({ opacity: 0.9, offset: 0.6 }, shift(-sway * 0.4, -2.4, 'scale(1) rotate(' + -sway * 14 + 'deg)')),
-          Object.assign({ opacity: 0 }, shift(sway, -3.4 - Math.random() * 1.6, 'scale(.7)')),
-        ], { duration: ms * (0.8 + Math.random() * 0.4), delay: Math.random() * 160, easing: 'ease-out' });
-      }
-      splash(spot, 'red', 3.4);
-    },
-    // 花火が3つ、出口と盤の上で開く。盤のまん中は隠さない
-    firework: function (spot) {
-      var T = ui.timing();
-      var places = [spot, { x: view.board.w * 0.2, y: -0.4 }, { x: view.board.w * 0.8, y: -0.4 }];
-      places.forEach(function (p, k) {
-        at(k * T.rocket, function () { firework(p, ['yellow', 'red', 'blue'][k], ['red', 'green', 'yellow'][k]); });
-      });
-    },
-    // 4色のしずくが出口から噴き出し、大きな輪が広がって、星が散る
-    rainbow: function (spot, way) {
-      Dopa.config.colors.forEach(function (c, i) {
-        burst(dom.fx, { x: spot.x, y: spot.y, w: 0, h: 0 }, { color: c.key, count: 6, power: 2.3, way: way });
-        at(i * 55, function () { splash(spot, c.key, 3 + i * 1.6); });
-      });
-      firework(spot, 'yellow', 'yellow');
-    },
-  };
 
   // しずくが飛び散って、落ちる。from：飛び始める範囲（マス）。way があれば出口の外側で、画面の端で切れないように盤の側へはね返す
   function burst(box, from, o) {
@@ -670,6 +628,7 @@
   function strike(used, broken) {
     var T = ui.timing();
     var ms = T.fuse[used.item];
+    lastSpot = { x: used.x + 0.5, y: used.y + 0.5 };
     var node = place(el('span', { class: 'tool tool-' + used.item }, [kit.icon(used.item)]), { x: used.x, y: used.y, w: 1, h: 1 });
     if (used.dir) node.setAttribute('data-dir', used.dir);
     dom.fx.appendChild(node);
@@ -756,11 +715,12 @@
   }
 
   // 数字と盤をいっしょに揺らす（盤だけを揺らすと、数字に重なる）
-  function shake() {
+  function shake() { shakeOne(dom.stage); }
+  function shakeOne(node) {
     var T = ui.timing();
     var p = T.shakePx;
     if (!p) return;
-    animate(dom.stage, [0, p, -p, p * 0.6, -p * 0.4, 0].map(function (x, i) { return { transform: 'translate(' + x + 'px,' + (i % 2 ? -x / 2 : x / 2) + 'px)' }; }), { duration: T.shake });
+    animate(node, [0, p, -p, p * 0.6, -p * 0.4, 0].map(function (x, i) { return { transform: 'translate(' + x + 'px,' + (i % 2 ? -x / 2 : x / 2) + 'px)' }; }), { duration: T.shake });
   }
 
   // ---- 「○ れんぞく」 ----
@@ -846,12 +806,25 @@
   var STEPS = ['combo', 'moves', 'score', 'shards'];
   function showClear() {
     var T = ui.timing();
-    ui.sound.play('clear');
+    ui.sound.play('clear', { grade: view.clear.grade });
+    var lead = T.cardLead[view.clear.grade];
     drawCard();
-    animate(dom.card, [{ transform: 'scale(.6)', opacity: 0 }, { transform: 'scale(1.08)', opacity: 1, offset: 0.7 }, { transform: 'scale(1)', opacity: 1 }], { duration: T.banner });
-    if (T.burst) GRADE_SHOWS[view.clear.grade]();
-    STEPS.forEach(function (step) { at(T.cardStep[step], function () { reveal(step); }); });
-    at(T.cardOpen, openCard);
+    animate(dom.card, [{ transform: 'scale(.6)', opacity: 0 }, { transform: 'scale(1.08)', opacity: 1, offset: 0.7 }, { transform: 'scale(1)', opacity: 1 }], { duration: T.banner, delay: lead, fill: 'backwards' });
+    if (T.show) gradeShow();
+    STEPS.forEach(function (step) { at(lead + T.cardStep[step], function () { reveal(step); }); });
+    at(lead + T.cardOpen, openCard);
+  }
+
+  // 評価ごとの演出。評価の言葉が画面いっぱいに出て、札の頭へ吸いこまれる（中身は src/ui/party.js の GRADES）。
+  // 早く次の面へ進むと、予約（at）は切られ、goNext が層を消す
+  function gradeShow() {
+    var c = view.clear;
+    var box = boardBox();
+    ui.party.grade(c.grade, ui.linesOf(c.label), { spot: onScreen(lastSpot || { x: view.board.w / 2, y: view.board.h / 2 }), box: box, card: { x: box.x + box.w / 2, y: box.y + box.h / 2 } });
+    if (still) return;
+    if (c.grade === 'best') dom.sky.classList.toggle('turning', ui.timing().sky);
+    // 札は揺らさない（数字を読みやすいまま）
+    if (c.grade === 'best' || c.grade === 'great') [dom.head, dom.streak, dom.board.firstChild, dom.inner, dom.items].forEach(shakeOne);
   }
 
   // 数えて見せる数。step：いつ出るか、to：最後の数、mark：目印（data-…）、before：前に付ける字、stars：いっしょに光る星
@@ -903,7 +876,6 @@
       full ? el('p', { class: 'card-gift', 'data-step': 'shards', 'data-nowrap': true, text: w.full }) : null,
       el('p', { class: 'card-total', 'data-step': 'shards', 'data-nowrap': true }, [w.total + ' ', el('b', { text: kit.number(view.score.run) })]),
       el('p', { class: 'card-tap', 'data-nowrap': true, text: w.next }),
-      dom.pop = el('div', { class: 'pop', 'aria-hidden': 'true' }),
     ]);
     dom.root.setAttribute('data-clear', c.grade);
     dom.board.appendChild(dom.card);
@@ -939,38 +911,14 @@
     dom.card.classList.add('open');
     syncItems();
     if (still) return;
+    if (dom.card.dopaAnim && dom.card.dopaAnim.playState !== 'finished') { // 早く押された：大きな字の途中でも、札をすぐ見せる
+      stopAnim(dom.card);
+      ui.party.hush();
+    }
     ui.sound.play('hit', { multiplier: c.multiplier, item: c.item, big: c.grade === 'best' });
     if (T.cardPop) animate(dom.card.querySelector('[data-score]'), [{ transform: 'scale(1)' }, { transform: 'scale(1.25)', offset: 0.35 }, { transform: 'scale(1)' }], { duration: T.cardPop, easing: 'ease-out' });
     if (c.item) animate(dom.items.querySelector('[data-item="' + c.item + '"]'), [{ transform: 'translateY(0)' }, { transform: 'translateY(-10px) scale(1.06)', offset: 0.35 }, { transform: 'translateY(0)' }], { duration: T.cardPop * 2 });
     at(T.cardShow[c.grade], goNext);
-  }
-
-  // 評価ごとの演出。評価の言葉が出た瞬間に1回呼ばれる（動きを減らす設定では呼ばれない）。
-  // 早く次の面へ進むと、予約（at）は切られ、盤と札の中の飾りは盤ごと消える
-  var GRADE_SHOWS = {
-    best: function () {
-      var T = ui.timing();
-      scatter('best');
-      shake();
-      dom.sky.classList.toggle('turning', T.sky);
-      SHOWS.firework({ x: view.board.w / 2, y: view.board.h + 0.2 });
-      at(T.rocket * 4, function () { SHOWS.rainbow({ x: view.board.w / 2, y: 0 }, [0, -1]); });
-    },
-    great: function () {
-      scatter('great');
-      SHOWS.firework({ x: view.board.w / 2, y: view.board.h + 0.2 });
-    },
-    close: function () {
-      scatter('close');
-      shake();
-    },
-    good: function () { scatter('good'); },
-    plain: function () { scatter('plain'); },
-  };
-  function scatter(grade) {
-    var many = ui.timing().cardBits[grade];
-    var box = { x: dom.pop.clientWidth / fit.cell / 2 - 1, y: dom.pop.clientHeight / fit.cell / 5, w: 2, h: 0.2 };
-    Dopa.config.colors.forEach(function (c) { burst(dom.pop, box, { color: c.key, count: many, power: 1.1 + many * 0.06 }); });
   }
 
   // 面の終わりに押した：数え上げの途中なら全部出し、出そろっていれば次の面へ。最後の1個が飛んでいるあいだは、切らずに待つ
@@ -994,6 +942,7 @@
   function goNext() {
     if (view.phase !== 'clear') return;
     clearJobs();
+    ui.party.clear();
     beat = null;
     clearing = null;
     card = null;
@@ -1496,6 +1445,7 @@
   // 見本を人が触ったら、ふつうに動かす
   function wake() {
     still = false;
+    ui.party.wake();
     clearBlocked();
     armHint();
   }
@@ -1508,6 +1458,8 @@
     held = null;
     dir = null;
     dom = { app: root };
+    lastSpot = null;
+    ui.party.enter({ host: root, at: at, still: still });
     dom.head = el('div', { class: 'head' });
     dom.stage = el('div', { class: 'stage' });
     dom.streak = el('div', { class: 'streak-row' });
@@ -1538,6 +1490,7 @@
       if (still) {
         drawCard();
         openCard();
+        gradeShow();
       } else showClear();
     }
     if (still) freeze(opts.preset || {});
@@ -1556,7 +1509,11 @@
     }
     if (p.blocked !== undefined) showBlocked(Dopa.engine.apply(state, { type: 'tap', id: p.blocked }).events[0]);
     if (p.big) dom.streak.querySelector('[data-streak]').classList.add('big');
-    if (p.shout) drawShout(ui.callOf(view.streak.now));
+    if (p.shout) {
+      var call = ui.callOf(view.streak.now);
+      drawShout(call);
+      ui.party.call(call, { spot: onScreen(p.shout), box: boardBox(), word: true, wide: true });
+    }
     (p.bits || []).forEach(function (b) {
       dom.fx.appendChild(place(el('span', { class: 'bit drop', 'data-color': b.color }), b));
     });
@@ -1564,6 +1521,7 @@
 
   function leave() {
     clearJobs();
+    ui.party.clear();
     clearTimeout(hintTimer);
     clearTimeout(blockedOff);
     clearTimeout(sure);
