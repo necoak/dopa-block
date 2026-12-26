@@ -707,8 +707,8 @@ PO の返事（2026-12-25）：Q-16・Q-17・Q-18 とも案のとおり（D-038�
 | # | タスク | 担当 | 大きさ | 状態 |
 | --- | --- | --- | --- | --- |
 | T-301 | 数を変えやすくする小さな片付け：倍率のテスト、盤探しのテストの移動、模型の数、保存の守り（H-015・H-016、Q-16・Q-18） | dev-engine | 20分（わざと小さい最初のタスク） | QA待ち（条件1の直しだけ。H-022） |
-| T-302 | 保存をつなぐ：つづきから、音の設定、保存できない端末 | dev-ui | 30分 | 作業中 |
-| T-303 | 模型の絵6つと、結果での模型の伸び、できたごほうび | dev-ui | 30分 | 未着手 |
+| T-302 | 保存をつなぐ：つづきから、音の設定、保存できない端末 | dev-ui | 30分 | QA待ち |
+| T-303 | 模型の絵6つと、結果での模型の伸び、できたごほうび | dev-ui | 30分 | 作業中 |
 | — | **T-302・T-303 の検証のあと、試遊に出す（7回め）** | qa → PO | | |
 | T-304 | 図鑑、タイトルの作りかけの模型、始めのアイテム選び | dev-ui | 30分 | 未着手 |
 | T-305 | M3 の通しの検証（T-304 の判定を含む） | qa | 40分 | 未着手 |
@@ -838,6 +838,6 @@ M3 のあとの画面と見本は29（`title` 5、`play` 14、`result` 6、`albu
 | H-017 | `tests/flow/spec.test.js` の7節は模型の数を直に持ち、企画書と `config.js` がずれても合格していた。倍率と同じように、企画書の表から読んで突き合わせる形にする（qa） | 2026-12-25 | 済み（T-210。qa が書いたので、次の qa がもう一度見る） |
 | H-018 | `docs/api.md` 8節（PM）：(1) `startItems` の「いまのコードにはまだない」を消す（T-301 で入った）。(2) `run` だけを `null` にする条件に「色の割り当てが4色の並べ替えでない」を足す | 2026-12-25 | 済み（2026-12-25。D-041 と同じ直しに入れた） |
 | H-019 | `tests/e2e/support.mjs` の `SHORT_SCREENS` に `clear` を足す（面の終わりも、高さ560で1画面。e2e）。それまでは `node tools/shot.mjs clear --sizes 360x560` で見る。`play:reel` の3つは基準画像を作らず、`clear` の8つと `play:call-big` を H-002 の一覧に入れる | 2026-12-25 | 残り。e2e が回せる最初のセッション（H-002 といっしょに） |
-| H-020 | `docs/api.md` に `Dopa.engine.replay`（D-043。T-207 の最後の条件。成功すると `stageStarted`〔`moves: null`〕、断るときは `rejected`〔`phase`〕。最高のれんぞくと `movesUsed` も0から。やり直した回を途中で「おわる」と、それより先の面は選べなくなる）と、`playOne` の戻り値の `score`・`shards`を足す（PM）。目印 `data-replay`・`data-gift`・`data-clear` ・`data-show`（値は look か評価の key）・`data-yell`（盤に透ける大きな字。`data-shout` はいつもの場所の字）と見本 `result:dopa-stop` も足す。`docs/dev-plan.md` 43・170・172行と `.claude/agents/dev-ui.md` の「リール」を直す（PO） | 2026-12-25 | 残り。試遊に出したあと |
+| H-020 | `docs/api.md` に `Dopa.engine.replay`（D-043。T-207 の最後の条件。成功すると `stageStarted`〔`moves: null`〕、断るときは `rejected`〔`phase`〕。最高のれんぞくと `movesUsed` も0から。やり直した回を途中で「おわる」と、それより先の面は選べなくなる）。8節の「書く」に「ドパモードの面のやり直しを始めたとき」を足す。`playOne` の戻り値の `score`・`shards`を足す（PM）。目印 `data-replay`・`data-gift`・`data-clear` ・`data-show`（値は look か評価の key）・`data-yell`（盤に透ける大きな字。`data-shout` はいつもの場所の字）と見本 `result:dopa-stop` も足す。`docs/dev-plan.md` 43・170・172行と `.claude/agents/dev-ui.md` の「リール」を直す（PO） | 2026-12-25 | 残り。試遊に出したあと |
 | H-021 | `tests/e2e/support.mjs` の `SHORT_SCREENS` に `clear` を足し、`tests/e2e/targets.json` を作り直す（e2e。H-002 といっしょに） | 2026-12-26 | 残り |
 | H-022 | T-301 の差し戻し（テストだけ。動きは正しい）：`tests/engine/engine.test.js` の「評価（通常）：区切りちょうどで上がり…」が、余り7手以上を前提にしていて、倍率を1.2・1.3にすると落ちる。倍率に左右されない形にする。期待は緩めない（dev-engine） | 2026-12-26 | 直した。QA待ち（M3 の回5）。倍率を1.16より下げるときは、盤 `n006` を最短手数の長い盤に替える |

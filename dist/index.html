@@ -5235,10 +5235,8 @@ word ? el('span', { class: 'stage-word', 'data-nowrap': true, text: word }) : nu
 function replay(stage) {
 var r = Dopa.engine.replay(app.state, stage);
 if (r.events[0].type === 'rejected') return;
-app.state = r.state;
-app.look = null;
-app.still = false;
-show('play');
+changed(r.state);
+play(r.state);
 }
 
 function renderResult(root) {

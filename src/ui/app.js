@@ -121,7 +121,7 @@
   // state：いまの回。look：見本の途中の形。still：見本として開いた（動かない）
   var app = { screen: 'title', seriesKind: undefined, state: null, look: null, still: false, solution: SOLUTION, boards: BOARDS, createFixed: createFixed, changed: changed };
 
-  // 回の状態が変わった。プレイ画面（src/ui/play.js の setState）が呼ぶ
+  // 回の状態が変わった。プレイ画面（src/ui/play.js の setState）と、面のやり直し（replay）が呼ぶ
   function changed(state) {
     app.state = state;
     ui.saved.note(state);
@@ -446,10 +446,8 @@
   function replay(stage) {
     var r = Dopa.engine.replay(app.state, stage);
     if (r.events[0].type === 'rejected') return;
-    app.state = r.state;
-    app.look = null;
-    app.still = false;
-    show('play');
+    changed(r.state); // やり直しも途中の回として残す（1手も指さずに閉じても、続きから遊べる）
+    play(r.state);
   }
 
   function renderResult(root) {

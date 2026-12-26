@@ -1775,7 +1775,7 @@
   moving('タイトル：2つのボタンから、それぞれのモードに入れる', 'title', null, function (ctx) {
     need(ctx.root.textContent.indexOf('準備中') < 0, '「準備中」が残っている');
     ['dopa', 'normal'].forEach(function (mode) {
-      ui.show('title');
+      ui.reopen(); // 続きのないタイトル（続きがあるときの2回押しは selftest-save.js）
       var b = $('button[data-mode="' + mode + '"]');
       need(b.textContent.indexOf(Dopa.config.runs[mode].label) === 0, mode + ' の名前が違う');
       b.click();
@@ -1895,4 +1895,10 @@
     need($all('[data-replay]').length === 1 && !$('[data-grades] [data-grade]'), '1面めだけの形でない');
     await again(1);
   });
+
+  // 保存の自己テスト（selftest-save.js）も使う道具
+  ui.testKit = {
+    $: $, sleep: sleep, until: until, need: need, view: view, point: point, fire: fire, middle: middle, blockOf: blockOf, tapBlock: tapBlock, solve: solve, tapOut: tapOut,
+    press: press, click: click, tapCell: tapCell, skipCard: skipCard, wrongCard: wrongCard, wrongNumbers: wrongNumbers, wrongResult: wrongResult, mismatch: mismatch, moving: moving,
+  };
 })();

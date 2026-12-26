@@ -8,7 +8,7 @@
 
   var saved = {
     data: Dopa.save.empty(),
-    last: null, // 結果に着いた回の addRun の答え { progress, gained, steps }。結果の画面はこれを描く（描くたびに足さない）
+    last: null, // 結果に着いた回の addRun の答え { progress, gained, steps, beats }。結果の画面はこれを描く（描くたびに足さない）
   };
 
   function write() {
@@ -49,7 +49,7 @@
     return data.run;
   };
 
-  // 回の状態が変わった（プレイ画面が、操作1回につき1回呼ぶ）
+  // 回の状態が変わった（操作1回につき1回。ドパモードの面のやり直しを始めたときも）
   saved.note = function (state) {
     if (state.phase !== 'result') saved.data.run = state;
     else if (saved.data.run) saved.last = settle(state);
