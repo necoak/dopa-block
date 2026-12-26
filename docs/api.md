@@ -278,7 +278,7 @@ Dopa.judge.need(board) -> 整数               // いまの盤を手数だけ（
 create → play ─（消し切った）→ clear ─ next → play（次の面）… 最後の面のあと → result（cleared: true）
           │
           ├（通常：もう消し切れない）→ over
-          │     ├ undo → play
+          │     ├ undo → play（アイテムで over になったときは、使う前の play か stuck）
           │     └ giveUp → result（cleared: false）
           ├（通常：持ち手数0・残りあり・まだ届くかもしれない）→ stuck
           │     ├ undo → play
@@ -292,8 +292,8 @@ create → play ─（消し切った）→ clear ─ next → play（次の面�
 `over` の決まり【6回め】：
 
 - `move` で `over` になったときは、必ず `undo` が使える。前の場面は「もう消し切れない」と言われていない場面なので、「直前の1手をもどせば届くときだけ」（D-048）は `view.canUndo` で足りる
-- `item` で `over` になったときは、取り消せない（アイテムは取り消せない。企画書6節）。`giveUp` だけ
-- `undo` をすると、いつもの取り消しと同じに `play` へ戻る。次の1手でまた `over` になれば、また1手もどせる
+- `item` で `over` になったときも、`undo` が使える（D-053）。使う前の局面（`play` か `stuck`）に戻り、アイテムも返る。使う前にもどせた1手があれば、続けてそれももどせる。`over` にならなかった `item` は取り消せない。`item` で `over` になって `view.canUndo` が `false` なのは、前の版で保存した回だけ（そのときは `giveUp` だけ）
+- `move` で `over` になったあとの `undo` は、いつもの取り消しと同じに `play` へ戻る。次の1手でまた `over` になれば、また1手もどせる
 - 「ギリギリ！」の条件（手数が0で止まってからアイテムで助かった）は `stuck` を通ったときだけで、`over` から戻した面には関係しない
 
 `stuck` で `item` を使うと、壊したあと、持ち手数が `config.items` の `stuckMoves`（3）だけ増えて `play` に戻る（D-032(1)）。イベントは `itemUsed` → `blockBroken`… → `movesChanged`（`reason: 'item'`、`delta: 3`）。それで消し切ったときも3手増やし、そのあと `stageCleared` へ進む（増えた分は、その面の評価とスコアに入る）。`'noTarget'` のときは、アイテムも手数も変わらない。`play` で使ったアイテムでは増えない。
@@ -309,7 +309,7 @@ create → play ─（消し切った）→ clear ─ next → play（次の面�
 { type: 'tap', id }                               // 【M1】ドパモードのタップ。押したブロック1個だけが走って出る
 { type: 'item', item: 'bomb', x, y }              // 【M1】ハンマー・バクダン。x, y は選んだマス
 { type: 'item', item: 'rocket', x, y, dir }       // M2。dir は 'row' ／ 'col'
-{ type: 'undo' }                                  // M2。通常だけ。直前の1手（move）を、手数ごと戻す
+{ type: 'undo' }                                  // M2。通常だけ。直前の1手（move）か、over になった item を、手数ごと戻す（D-053）
 { type: 'giveUp' }                                // M2。両方のモードの「おわる」（2回押しの確かめは画面の仕事）
 { type: 'next' }                                  // 【M1】clear を閉じて次へ
 ```
@@ -331,7 +331,9 @@ create → play ─（消し切った）→ clear ─ next → play（次の面�
 | `'noTarget'` | 壊れるブロックがない（アイテムは減らない） |
 | `'noUndo'` | 戻せる手がない |
 
-取り消し（M2）：`undo` は、直前の `move` の前の盤・手数・つかった手数・かけら・れんぞく・連発・スコアに戻す（途切れたれんぞくも、もとの数に戻る）。乱数は `move` では消し切ったときしか引かれず、面が終わったら取り消せないので、戻さなくてよい。手数が0になった最後の1手も戻せる（`stuck`・`over` から `play` に戻る）。イベントは、いつも `undone` → `movesChanged`（`reason: 'undo'`、`delta: 1`）。戻したあと、`item` を使ったあと、面が終わったあとは、次の `move` まで使えない。ドパモードにはない。
+取り消し（M2）：`undo` は、直前の `move` の前の盤・手数・つかった手数・かけら・れんぞく・連発・スコアに戻す（途切れたれんぞくも、もとの数に戻る）。乱数は `move` でも `item` でも消し切ったときしか引かれず、面が終わったら取り消せないので、戻さなくてよい。手数が0になった最後の1手も戻せる（`stuck`・`over` から `play` に戻る）。イベントは、いつも `undone` → `movesChanged`（`reason: 'undo'`。`move` を戻したら `delta: 1`）。`move` を戻したあと、`over` にならなかった `item` のあと、面が終わったあとは、次の `move` まで使えない。ドパモードにはない。
+
+`item` で `over` になったとき（D-053）は、その `item` を戻す。上のものに加えて、アイテムの数・使った印（`usedItem`）・助かった印（`saved`）・局面・取り消しの控えも、使う前に戻る。`delta` は、`play` で使ったのなら `0`、`stuck` で使ったのなら `-3`（増えた3手を返す）。`stuck` に戻っても、`stuck` のイベントは出さない（画面は `view.phase` で札を出し直す）。
 
 ## 6. イベント（events）
 
@@ -346,7 +348,7 @@ create → play ─（消し切った）→ clear ─ next → play（次の面�
 | `blockOut` | 出口から出た。1つの操作で多くても1つ（下の表） | 【M1】 |
 | `streakBroken` | `count`（途切れる前のれんぞくの数。2以上）。出さずに置いたときだけ | 【M1】 |
 | `tapBlocked` | `id`（押したブロック）、`blockers`（3.1節）。道がなくて出なかった（`state` は変わらない） | 【M1】 |
-| `movesChanged` | `left`、`delta`、`reason`：`'move'` ／ `'item'`（`stuck` で使ったアイテムの3手） ／ `'undo'`。ドパモードでは出さない | M2 |
+| `movesChanged` | `left`、`delta`、`reason`：`'move'` ／ `'item'`（`stuck` で使ったアイテムの3手） ／ `'undo'`（`move` を戻したら `+1`。`over` になったアイテムを戻したら、`play` からは `0`、`stuck` からは `-3`。D-053）。ドパモードでは出さない | M2 |
 | `undone` | — （このあとに必ず `movesChanged(undo)` が続く） | M2 |
 | `stageCleared` | `stage`、`bestStreak`（この回のれんぞくの最高）、`shards`（倍率を掛ける前のかけら） | 【M1】（`shards` は M2） |
 | `stageRated` | `view.clear`（7節）と同じ中身。`stageCleared` のすぐあとに必ず1つ | M2 の直し |
@@ -382,6 +384,8 @@ create → play ─（消し切った）→ clear ─ next → play（次の面�
 そのあと1個出した（余裕は4のまま）  blockMoved(drag) → blockOut(n1) → movesChanged(move, -1)（警告は出ない）
 置き直して、もう届かなくなった   blockMoved(drag) → movesChanged(move, -1) → hopeless
 「ここまで！」から1手もどした    undone → movesChanged(undo, +1)
+play でアイテムを使って「ここまで！」になり、もどした   undone → movesChanged(undo, 0)
+stuck でアイテムを使って「ここまで！」になり、もどした  undone → movesChanged(undo, -3)（stuck に戻る。stuck は出ない）
 ```
 
 手数の警告【6回め】（企画書6節、D-050。通常だけ。数は `config.warn`）：
@@ -482,7 +486,7 @@ Dopa.progress.startItems(progress) -> { count, choices: [key…] }      // 通�
 
 別のタブで同じゲームを開いたときは守らない（あとで書いたほうが残る）。
 
-クリア不能と保存【6回め】：`over` もほかの局面と同じに書き、続きから開くと、同じ「ここまで！」の札（もどせるなら、もどすも）が出る。`state` に足すものはなく、`STATE_VERSION` は4のまま（前の版の途中の回も読める）。`parse` は、`over` の回を、通常・ブロックが残っている・消し切っていない面のときだけ通す（本当に不能かは計算し直さない）。前の版で書いた回は、もう不能でも `play`・`stuck` のまま開き、次の1手で判定される。
+クリア不能と保存【6回め】：`over` もほかの局面と同じに書き、続きから開くと、同じ「ここまで！」の札（もどせるなら、もどすも）が出る。`state` に足す項目はなく、`STATE_VERSION` は4のまま（前の版の途中の回も読める）。ただし、アイテムで `over` になった回だけは、`run.history` の控えに `items`・`usedItem`・`saved`・`phase`・`history` も入る（D-053）。これらのない控えと、空の `history`（前の版）も読む。`over` でない回の控えにこれらがあるか、中身がおかしければ、`run` だけを捨てる。`parse` は、`over` の回を、通常・ブロックが残っている・消し切っていない面のときだけ通す（本当に不能かは計算し直さない）。前の版で書いた回は、もう不能でも `play`・`stuck` のまま開き、次の1手で判定される。
 
 ## 9. 画面の約束（tools/shot.mjs と e2e と品質ゲートが読む）
 
@@ -524,7 +528,7 @@ Dopa.progress.startItems(progress) -> { count, choices: [key…] }      // 通�
 | `#app[data-phase]` | `view.phase` |
 | `[data-clear]` | プレイ画面の根もと。評価の札が出ているあいだ、`view.clear.grade` |
 | `[data-ghost="id"]` | 出ていく・壊れる途中で、もう盤（`view.board`）にいないブロック。`[data-block]` とは数えない |
-| `[data-moves]`（M2） | 持ち手数の表示。値は `view.moves.left`（この面の残り）。ドパモードでは出さない。`view.moves.level` を `data-level` に入れて色を変える（【6回め】。それまでは `config.rules.lowMoves` 以下で class の `low`） |
+| `[data-moves]`（M2） | 持ち手数の表示。値は `view.moves.left`（この面の残り）。ドパモードでは出さない。`data-level` は手数の色の段で、いつも `view.moves.level`（`0` ふつう ／ `1` 弱い警告の色 ／ `2` 強い警告の色。消し切ったあとは `0`）。【6回め】 |
 | `[data-warn]`【6回め】 | 手数の警告の短い言葉。`movesLow` を受けて出し、しばらくで消える。値は `movesLow` の `level`（`1` ／ `2`）。盤（`[data-board]`）に重ねない。れんぞくの数字・ほめ言葉・止まった知らせが出ているあいだは、言葉を出さず、上の手数の数字がはねるだけにする |
 | `[data-over]`【6回め】 | 「ここまで！」の知らせ。`phase` が `over` のあいだだけ。中に `[data-undo]`（`view.canUndo` のときだけ）と、結果へ進む `[data-finish]`（`data-primary`。`giveUp` を渡す）。要る手数を見せるときは `view.moves.need`。盤は見えたまま |
 | `[data-undo]`（M2） | 「1手もどす」のボタン。通常だけ、アイテムの並びの右端に置く。`view.canUndo` が `false` なら `disabled` |
@@ -550,6 +554,14 @@ Dopa.progress.startItems(progress) -> { count, choices: [key…] }      // 通�
 | --- | --- |
 | `[data-finale]` | お祝いの画面の根もと。値は `view.mode`。中に、面の数だけ `[data-grade]`（`view.result.grades` の順） |
 | `[data-cleared]` | 結果の画面の根もと。`view.result.cleared` が `true` のときだけ付き、お祝いの見た目になる |
+| `.fin-veil` | 結果の画面が `finale` から来たときだけ、上に重なるお祝いの空の色。`timing.js` の `finale.leave`（0.28秒）で引いて、要素ごと消える。指は通す。結果を直接開いた見本と、動きを減らす設定では作らない |
+
+お祝いのための口（UI の内部の約束で、エンジンには関係しない）：
+
+| 口 | 中身 |
+| --- | --- |
+| `Dopa.ui.party.show(kind, draw)` | 画面全体の演出の層（`[data-show]`。値は `kind`）を開き、`draw(tools)` を1回呼ぶ。`tools` は、ほめ言葉と評価の演出と同じ花火・虹・粒・光の道具（`fireworks`・`bow`・`spray`・`scatter`・`wave`・`flash` と、`size`・`colors` など）で、粒の数と光の回数の上限も同じものがかかる。先に `party.enter` が要る。動きを減らす設定では、層も作らず `draw` も呼ばない |
+| `Dopa.ui.sound.hush()` | お祝いの音（`medal`・`fanfare`）だけを、これから鳴る分ごと、すっと消す（0.25秒）。ほかの音はそのまま。お祝いの音が鳴っていなければ何もしない。`finale` を離れるときに呼ぶ |
 
 回の外の画面の目印【M3】：
 
