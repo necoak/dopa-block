@@ -723,7 +723,7 @@ test('D-068：失敗したら、1〜5面めは1面め、6〜10面めは6面め�
     }
   }
   assert.deepEqual(reached, { play: 15, stuck: 15, over: 15 });
-  // クリアした回と、ドパモードは null。前の形の回には、項目がない
+  // クリアした回と、ドパモードは null。island を省いた回は、島1の回と同じ（T-505 で前の形の回を消した）
   for (const from of [1, SAVE_STAGE]) {
     let state = walk('normal', from, 10);
     for (const m of answer('normal', 10).moves) state = play(state, m);
@@ -736,7 +736,7 @@ test('D-068：失敗したら、1〜5面めは1面め、6〜10面めは6面め�
   }
   for (const mode of MODES) {
     const end = E.apply(E.create({ seed: 1, mode }), { type: 'giveUp' }).state;
-    assert.equal('restart' in E.view(end).result, false, mode);
+    assert.deepEqual([end.island, E.view(end).stages, E.view(end).result.restart], [1, 10, mode === 'normal' ? 1 : null], mode);
   }
 });
 
@@ -754,16 +754,18 @@ test('D-068：「セーブ！」の印は、通常で5面めから6面めへ進�
     got.push(marked);
   }
   assert.deepEqual(got, [[[6, true]], [], [], []]);
-  // 前の形の回（島の番号がない）には、どの面でも付かない
-  for (let stage = 1; stage < 8; stage += 1) {
-    const state = E.create({ seed: 1, mode: 'normal', from: { stage, boards: Array(8).fill(null) } });
-    let s = state;
-    for (const b of Array.from(s.board.blocks)) {
-      if (s.phase !== 'play') break;
-      s = E.apply({ ...s, items: { hammer: 99, bomb: 0, rocket: 0 } }, { type: 'item', item: 'hammer', x: b.x, y: b.y }).state;
+  // 途中の面から始めた回（from.stage）でも、印が付くのは、通常で6面めに入るときだけ。island を省いても同じ
+  for (const [mode, island] of [['normal', 1], ['normal', undefined], ['dopa', 1]]) {
+    for (let stage = 1; stage < 10; stage += 1) {
+      let s = E.create({ seed: 1, mode, island, from: { stage } });
+      for (const b of Array.from(s.board.blocks)) {
+        if (s.phase !== 'play') break;
+        s = E.apply({ ...s, items: { hammer: 99, bomb: 0, rocket: 0 } }, { type: 'item', item: 'hammer', x: b.x, y: b.y }).state;
+      }
+      assert.equal(s.phase, 'clear', `${mode} ${stage}`);
+      const events = E.apply(s, { type: 'next' }).events;
+      assert.equal(events.some((e) => 'save' in e), mode === 'normal' && stage === SAVE_STAGE - 1, `${mode} ${stage}`);
     }
-    assert.equal(s.phase, 'clear', `${stage}`);
-    assert.equal(E.apply(s, { type: 'next' }).events.some((e) => 'save' in e), false, `${stage}`);
   }
 });
 

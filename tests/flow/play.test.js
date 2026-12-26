@@ -9,19 +9,21 @@
 
 const test = require('./thread.js')(__filename); // 別のスレッドで走る（./thread.js）
 const assert = require('node:assert/strict');
-const { loadEngine } = require('../helpers/engine.js');
+const { loadPoolEngine } = require('../helpers/engine.js');
 const { solve } = require('./solver.js');
 
-const Dopa = loadEngine();
+const Dopa = loadPoolEngine(); // 材料の盤300。面の盤は、回ごとに引き直す（./deal.js。T-505）
 const B = Dopa.board;
 const E = Dopa.engine;
-const { plain, checkShape, hit, checkOthers, game, anyAction, anyOut, anyReplay, checkDone, follower } = require('./game.js')(Dopa, { lineEvery: 3, needEvery: 16 });
+const { plain, checkShape, hit, checkOthers, game, anyAction, anyOut, checkDone, follower } = require('./game.js')(Dopa, { lineEvery: 3, needEvery: 16 });
+const deal = require('./deal.js')(Dopa);
 const D = require('./design.js');
 
-test('ドパモード：タップだけで120回。アイテムも引くのも使わず、必ず5面の result に着き、れんぞくは途切れない', () => {
+test('ドパモード：タップだけで120回。アイテムも引くのも使わず、必ず10面の result に着き、れんぞくは途切れない', () => {
   const rng = Dopa.rng.create('flow-taps');
   const tally = {};
   for (let n = 0; n < 120; n += 1) {
+    deal.use(`taps ${n}`);
     const g = game(E.create({ seed: n, mode: 'dopa' }), `taps#${n}`, tally);
     let blocks = 0;
     for (let i = 0; g.view.phase !== 'result'; i += 1) {
@@ -31,45 +33,53 @@ test('ドパモード：タップだけで120回。アイテムも引くのも�
         g.act({ type: 'next' });
       } else g.act({ type: 'tap', id: rng.pick(g.view.board.blocks).id });
     }
-    checkDone(g, `taps#${n}`, 5);
+    checkDone(g, `taps#${n}`, 10);
     assert.equal(g.view.result.movesUsed, 0);
     assert.equal(g.view.result.bestStreak, blocks, `taps#${n}：面をまたいで続く`);
   }
-  assert.ok(tally.tapBlocked > 200 && tally.out > 7000 && tally.clear === 600, JSON.stringify(tally));
+  assert.ok(tally.tapBlocked > 400 && tally.out > 14000 && tally.clear === 1200, JSON.stringify(tally));
+  assert.ok(deal.seen.size >= 100, `出た盤が少ない ${deal.seen.size}`);
+  deal.use(null);
 });
 
-test('両方のモード：引く・タップ・アイテム・もどす・おわる・やり直しのでたらめな操作で合わせて520回。どれも数が合い、必ず result に着ける', (t) => {
+test('両方のモード：引く・タップ・アイテム・もどす・おわる・面を選んだ遊び直しのでたらめな操作で合わせて640回。どれも数が合い、必ず result に着ける', (t) => {
   const rng = Dopa.rng.create('flow-random');
   const tally = {};
   const ends = { allClear: 0, giveUp: 0, noMoves: 0, hopeless: 0 };
 
   // ドパモード 160回。おわるを使わなければ、必ず消し切る（120回）。40回は途中でおわる。
-  // 結果のあと、面を選んで0〜3回やり直す（6節。D-043）
+  // 結果のあと、着いた面を選んで0〜3回遊び直す（stage-plan.md 3節。D-043）
   for (let n = 0; n < 160; n += 1) {
     const quits = n >= 120;
+    deal.use(`random dopa ${n}`);
     const g = game(E.create({ seed: n, mode: 'dopa' }), `dopa#${n}`, tally);
+    let from = 1;
     for (let round = 0; round <= n % 4; round += 1) {
       for (let i = 0; g.view.phase !== 'result'; i += 1) {
         assert.ok(i < 2000, `dopa#${n}：終わらない`);
         g.act(anyAction(rng, g.view, [25, 55, 11, 0, quits ? 20 : 0]));
       }
       ends[g.state.reason] += 1;
-      if (!quits) checkDone(g, `dopa#${n}`, 5);
-      while (round < n % 4 && g.view.phase === 'result') g.act(anyReplay(rng, g.view));
+      if (!quits) checkDone(g, `dopa#${n}`, 10, from);
+      if (round < n % 4) {
+        from = 1 + rng.int(g.view.stage);
+        g.again(from, rng.int(1000000));
+      }
     }
   }
 
-  // 通常 360回。持ち手数が少ないとき・アイテムがたくさんのとき・ふつうのとき・解き方をなぞるときを混ぜる
-  for (let n = 0; n < 360; n += 1) {
+  // 通常 480回（10面になって、0手で止まってアイテムで助かる場面の割合が下がったので、前の360回から増やした。下限の数は変えない）。持ち手数が少ないとき・アイテムがたくさんのとき・ふつうのとき・解き方をなぞるときを混ぜる
+  for (let n = 0; n < 480; n += 1) {
     const kind = n % 6;
     const from = kind === 0 ? undefined
       : kind === 1 ? { movesLeft: 1 + rng.int(12), items: { hammer: 1, bomb: 1, rocket: 1 } }
-      : kind === 2 ? { items: { hammer: 40, bomb: 40, rocket: 40 } } // 8面まで行き切る
-      : kind === 3 ? { stage: 1 + rng.int(8), movesLeft: 1 + rng.int(40), items: { hammer: 1 } } // 出せるものを先に出す（手数ぎりぎりの面の終わり）
+      : kind === 2 ? { items: { hammer: 40, bomb: 40, rocket: 40 } } // 10面まで行き切る
+      : kind === 3 ? { stage: 1 + rng.int(10), movesLeft: 1 + rng.int(40), items: { hammer: 1 } } // 出せるものを先に出す（手数ぎりぎりの面の終わり）
       : kind === 4 ? undefined // 解き方をなぞる（さいこー！とアイテムが出る）
-      : { stage: 1 + rng.int(8), movesLeft: 10 + rng.int(20), items: { hammer: 1, bomb: 1 } }; // なぞって、手数がぎりぎり
+      : { stage: 1 + rng.int(10), movesLeft: 10 + rng.int(20), items: { hammer: 1, bomb: 1 } }; // なぞって、手数がぎりぎり
     // 解き方をなぞる回は、盤の組を2つに限る（6×8 などの盤を解くのに時間がかかるため。遊び方は回ごとに違う）
-    const g = game(E.create({ seed: kind >= 4 ? 1000 + (n % 2) : n, mode: 'normal', from }), `normal#${n}`, tally);
+    deal.use(kind >= 4 ? `random follow ${n % 2}` : `random normal ${n}`);
+    const g = game(E.create({ seed: n, mode: 'normal', from }), `normal#${n}`, tally);
     const rate = kind === 2 ? [40, 0, 45, 6, 0] : [66, 2, 8, 16, kind === 0 ? 2 : 8];
     const follow = kind >= 4 ? follower(rng, kind === 4 ? n % 12 === 4 ? 0 : 6 : 3, [60, 2, 20, 16, 0]) : null;
     for (let i = 0; i < 900 && g.view.phase !== 'result'; i += 1) {
@@ -81,14 +91,17 @@ test('両方のモード：引く・タップ・アイテム・もどす・お�
     if (g.view.phase !== 'result') g.act({ type: 'giveUp' });
     assert.equal(g.view.phase, 'result', `normal#${n}`);
     ends[g.state.reason] += 1;
-    g.act({ type: 'replay', stage: 1 }); // 通常は、やり直せない
+    g.act({ type: 'replay', stage: 1 }); // 消した操作は、結果でも断られる
   }
+  assert.equal(E.replay, undefined);
+  assert.ok(deal.seen.size >= 280, `出た盤が少ない ${deal.seen.size}`);
+  deal.use(null);
   t.diagnostic(`終わり方 ${JSON.stringify(ends)}、数えたもの ${JSON.stringify(tally)}`);
   assert.ok(ends.allClear > 160 && ends.giveUp > 40 && ends.noMoves > 24 && ends.hopeless > 60, JSON.stringify(ends));
   assert.ok(tally.over > 40 && tally.overUndone > 5 && tally.itemUndone > 5 && tally.itemUndoneToStuck > 0 && tally.low1 > 20 && tally.low2 > 20, JSON.stringify(tally));
   assert.ok(
     tally.blockMoved > 8000 && tally.tapBlocked > 400 && tally.itemUsed > 800 && tally.rejected > 400 && tally.big > 200
-      && tally.undone > 400 && tally.rescue > 40 && tally.savedClear > 0 && tally.prize > 5 && tally.replay > 200 && tally.replayRefused > 400,
+      && tally.undone > 400 && tally.rescue > 40 && tally.savedClear > 0 && tally.prize > 5 && tally.again > 200 && tally.replayRefused > 400,
     JSON.stringify(tally),
   );
   for (const g of D.GRADES) assert.ok(tally[`grade:${g.key}`] > 20, `評価 ${g.label} が出ていない ${JSON.stringify(tally)}`);

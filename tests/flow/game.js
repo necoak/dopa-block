@@ -2,6 +2,7 @@
 // 通しプレイの道具（持ち主：qa）。play.test.js（ふだんの回数）と long.js（1万回。node tools/gate.mjs --long）が同じ確かめを使う。
 // 期待値は企画書 docs/game-design.md の3〜7節から（変わりうる数は ./design.js が企画書から読む）。呼び方は docs/api.md 3〜7節。
 // 盤の形・当たる範囲・手数・連発・評価・スコア・かけらは、このファイルで数える（実装の数え方を写さない）。
+// ★（docs/stage-plan.md 4節）と、始め直す面（同 3節。前半は1面め、後半は6面め）も同じ（T-505）。
 
 const assert = require('node:assert/strict');
 const D = require('./design.js');
@@ -176,6 +177,8 @@ function game(state, name, tally) {
         shards: me.run,
         score: runScore,
         grades: me.rated.map((r) => r.grade),
+        // 失敗（通常でクリアしていない）なら、終わった面と同じ半分の始め（stage-plan.md 3節）
+        restart: dopa || me.cleared ? null : v.stage > 5 ? 6 : 1,
       },
       `${label}：結果`,
     );
@@ -268,6 +271,7 @@ function game(state, name, tally) {
       shards: me.stageShards,
       multiplier: grade.multiplier,
       gained: me.stageShards * grade.multiplier,
+      ...D.STARS[grade.key],
     };
     assert.deepEqual(plain(events[events.length - 1]), { type: 'stageRated', ...me.done }, `${label}：stageRated`);
     me.run += me.done.gained;
@@ -278,28 +282,21 @@ function game(state, name, tally) {
     if (me.saved) tally.savedClear = (tally.savedClear || 0) + 1;
   }
 
-  // 「面を選んでやり直す」（6節）。ドパモードの結果の画面からだけ。着いた面だけ
-  function replay(action, label) {
-    const reached = Number.isInteger(action.stage) && action.stage >= 1 && action.stage <= v.stage;
-    const r = E.replay(s, action.stage);
-    const events = Array.from(r.events);
-    if (!(dopa && v.phase === 'result' && reached)) {
-      assert.deepEqual(plain(events), [{ type: 'rejected', reason: 'phase' }], `${label}：断るはずのやり直し`);
-      if (r.state !== s) assert.fail(`${label}：断ったのに state が変わった`);
-      tally.replayRefused = (tally.replayRefused || 0) + 1;
-      return ['rejected'];
-    }
-    s = r.state;
+  // 一覧からの遊び直し（stage-plan.md 3節「ドパモードは、着いた面なら、どの面からでも遊べる」）。前の形の「やり直し」の代わり。
+  // 同じ島を、その面から新しく始める。盤はさっきと同じで、数はみな0から（かけらは新しく消した分だけ）
+  function again(stage, seed) {
+    const label = `${name} ${ops}番めのあと ${stage}面から`;
+    assert.ok(dopa && v.phase === 'result' && stage >= 1 && stage <= v.stage, `${label}：着いた面でない`);
+    const moves = null;
+    s = E.create({ seed, mode, island: v.island, stage });
     v = E.view(s);
-    assert.deepEqual(plain(events), [{ type: 'stageStarted', stage: action.stage, stages: v.stages, moves: null }], `${label}：やり直し`);
-    assert.equal(v.stage, action.stage, label);
-    assert.equal(faceKey(v.board), faces.get(action.stage), `${label}：やり直した面の盤が、さっきと違う`);
-    Object.assign(me, fresh(), { streak: 0, best: 0, used: 0, run: 0, cleared: false, rated: me.rated.filter((x) => x.stage < action.stage) });
+    assert.deepEqual([v.phase, v.stage, v.moves.left, v.result, v.clear], ['play', stage, moves, null, null], label);
+    assert.equal(faceKey(v.board), faces.get(stage), `${label}：やり直した面の盤が、さっきと違う`);
+    Object.assign(me, fresh(), { streak: 0, best: 0, used: 0, run: 0, cleared: false, rated: [], left: moves, items: Object.fromEntries(v.items.map((i) => [i.key, i.left])) });
     back = null;
     checkShape(v.board, label);
     checkView(label, false);
-    tally.replay = (tally.replay || 0) + 1;
-    return ['stageStarted'];
+    tally.again = (tally.again || 0) + 1;
   }
 
   return {
@@ -315,10 +312,10 @@ function game(state, name, tally) {
       s = next;
       v = E.view(s);
     },
+    again,
     act(action) {
       ops += 1;
       const label = `${name} ${ops}番め ${JSON.stringify(action)}`;
-      if (action.type === 'replay') return replay(action, label);
       const before = v;
       const prior = s;
       const r = E.apply(s, action);
@@ -332,6 +329,10 @@ function game(state, name, tally) {
       if (first === 'rejected' || first === 'tapBlocked') {
         if (r.state !== s) assert.fail(`${label}：断ったのに state が変わった`);
         if (types.length !== 1) assert.fail(`${label}：${types}`);
+        if (action.type === 'replay') { // T-505 で消した操作。どの局面でも 'phase' で断る
+          assert.deepEqual(plain(events), [{ type: 'rejected', reason: 'phase' }], `${label}：断るはずのやり直し`);
+          tally.replayRefused = (tally.replayRefused || 0) + 1;
+        }
         if (first === 'rejected' && allowed.includes(action.type) && action.type === 'undo' && back) assert.fail(`${label}：戻せるはずの取り消しを断った`);
         if (first === 'rejected' && action.type === 'giveUp' && allowed.includes('giveUp')) assert.fail(`${label}：おわれない`);
         return types;
@@ -449,7 +450,8 @@ function game(state, name, tally) {
           assert.equal(v.stage, before.stage + 1, label);
           Object.assign(me, fresh());
           me.left = startNow(); // 面ごと。前の面の残りは持ち越さない
-          assert.deepEqual(plain(events), [{ type: 'stageStarted', stage: v.stage, stages: v.stages, moves: me.left }], `${label}：次の面`);
+          const save = !dopa && v.stage === 6 ? { save: true } : {}; // セーブポイントに入ったとき（stage-plan.md 3節）
+          assert.deepEqual(plain(events), [{ type: 'stageStarted', stage: v.stage, stages: v.stages, moves: me.left, ...save }], `${label}：次の面`);
           faces.set(v.stage, faceKey(v.board));
         }
       }
@@ -509,7 +511,7 @@ function anyAction(rng, v, rate) {
     { type: 'item', item: 'bomb', x: -3, y: -3 },
     { type: 'tap', id: String(block.id) },
     { type: 'giveup-unknown' },
-    { type: 'replay', stage: v.stage }, // 結果の画面でないので、断られる
+    { type: 'replay', stage: v.stage }, // T-505 で消した操作。断られる
   ]);
 }
 
@@ -520,12 +522,6 @@ function anyOut(rng, board) {
     if (spot) return { type: 'move', id: k.id, to: { x: spot.x, y: spot.y } };
   }
   return null;
-}
-
-// 「面を選んでやり直す」の、面の選び方。着いていない面・おかしな値も混ぜる
-function anyReplay(rng, v) {
-  if (rng.int(100) < 15) return { type: 'replay', stage: rng.pick([0, -1, v.stage + 1, v.stages + 1, 1.5, '1', null]) };
-  return { type: 'replay', stage: 1 + rng.int(v.stage) };
 }
 
 // いまの面に出た盤の、始めからの解き方 [{ id, x, y }]（左右の反転を合わせる）
@@ -560,14 +556,15 @@ function follower(rng, noise, rate) {
   };
 }
 
-function checkDone(g, name, stages) {
+// from：その回を始めた面（評価は、始めた面からの分だけ入る。api.md 11.4節）
+function checkDone(g, name, stages, from = 1) {
   const v = g.view;
   assert.deepEqual([v.phase, v.result.cleared, v.result.stage, v.result.blocksLeft], ['result', true, stages, 0], name);
   assert.equal(v.result.bestStreak, v.streak.best, name);
-  assert.equal(v.result.grades.length, stages, name);
+  assert.equal(v.result.grades.length, stages - from + 1, name);
   assert.deepEqual(Array.from(E.actions(g.state)), [], name);
 }
 
 
-return { plain, checkShape, hit, checkOthers, game, anyAction, anyOut, anyReplay, checkDone, answerOf, follower };
+return { plain, checkShape, hit, checkOthers, game, anyAction, anyOut, checkDone, answerOf, follower };
 };

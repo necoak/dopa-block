@@ -5,10 +5,10 @@
 // 消し切れることを見る。
 
 const assert = require('node:assert/strict');
-const { loadEngine } = require('../helpers/engine.js');
+const { loadPoolEngine } = require('../helpers/engine.js');
 const { solve } = require('./solver.js');
 
-const Dopa = loadEngine();
+const Dopa = loadPoolEngine(); // 材料の盤（通常200・ドパモード100）で確かめる（T-505）
 const B = Dopa.board;
 const E = Dopa.engine;
 const J = Dopa.judge;

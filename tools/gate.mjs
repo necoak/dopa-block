@@ -4,7 +4,7 @@
 //   node tools/gate.mjs                全部（ビルド → テスト → 静的チェック → 画面 → バランス）
 //   node tools/gate.mjs --quick        バランス（node tools/sim.mjs。数分かかる）を省く
 //   node tools/gate.mjs --long         長い通し（tests/flow/long.js・over.long.js・selftest-power.long.js・tests/engine/long.js：
-//                                      1万回の通し、全300盤の数え直し、盤探し、「まだできるのに終わらせない」の多い回数、
+//                                      1万回の通し、材料の300盤の数え直し、盤探し、「まだできるのに終わらせない」の多い回数、
 //                                      画面の自己テストの検出力）も回す。4〜5分
 //                                      区切り（マイルストーンの終わり）と、規則・盤・画面を変えたときに付ける
 //   node tools/gate.mjs --only build,test,check,long,screen,sim   回すものを選ぶ
@@ -168,7 +168,7 @@ const left = ALL.filter((k) => !wanted.includes(k));
 if (only) {
   if (left.length) notRun.push(`${left.join('・')}：--only で選ばなかった`);
 } else {
-  if (left.includes('long')) notRun.push('long（1万回の通し、全300盤の数え直し、盤探し、終わらせ方の確かめ、自己テストの検出力）：--long を付けていない');
+  if (left.includes('long')) notRun.push('long（1万回の通し、材料の300盤の数え直し、盤探し、終わらせ方の確かめ、自己テストの検出力）：--long を付けていない');
   if (left.includes('sim')) notRun.push('sim：--quick で省いた');
 }
 for (const key of ALL) {

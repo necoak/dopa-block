@@ -84,6 +84,22 @@ const MODELS = table('\\| 順 \\| 模型 \\| 要るかけら \\|', '7節の模�
   return { label, need: Number(need), gets };
 });
 
+// ---- 評価と★（docs/stage-plan.md 4節の表。M5 の終わりに企画書へ移ったら、読む先を直す） ----
+const PLAN = fs.readFileSync(path.join(__dirname, '..', '..', 'docs', 'stage-plan.md'), 'utf8');
+const STARS = (() => {
+  const body = PLAN.match(/\n\| 評価 \| ★ \|\n\|[- |]+\|\n((?:\|.*\n)+)/);
+  if (!body) throw new Error('stage-plan.md 4節の★の表が読めない');
+  const out = {};
+  for (const line of body[1].trim().split('\n')) {
+    const [labels, cell] = line.split('|').slice(1, -1).map((c) => c.trim());
+    const m = cell.match(/^★(\d)つ(と、かんむり)?$/);
+    if (!m) throw new Error(`★の表が読めない：${cell}`);
+    for (const label of labels.split('・')) out[KEYS[label]] = { stars: Number(m[1]), crown: Boolean(m[2]) };
+  }
+  if (Object.keys(out).length !== 5) throw new Error('★の表に、5つの評価がそろっていない');
+  return out;
+})();
+
 // ---- こうなるはず ----
 // 面の評価。f = { mode, combo, outs, left, start, par, usedItem, saved }
 function gradeOf(f) {
@@ -106,5 +122,5 @@ function gradeOf(f) {
 }
 
 module.exports = {
-  DESIGN, RATE, startMovesOf, STUCK_MOVES, WARN, GRADES, PER_OUT, PER_MOVE, ITEM_FOR, MAX_ITEMS, MODELS, gradeOf,
+  DESIGN, STARS, RATE, startMovesOf, STUCK_MOVES, WARN, GRADES, PER_OUT, PER_MOVE, ITEM_FOR, MAX_ITEMS, MODELS, gradeOf,
 };
