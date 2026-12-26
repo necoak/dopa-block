@@ -87,6 +87,22 @@
     root.textContent = '';
     ui.play.enter(root, s, { still: false });
   }
+  // 出さずに1手（1個を隣へ置く）
+  function putAside() {
+    var b = view().board;
+    b.blocks.some(function (k) {
+      var to = Dopa.board.reach(b, k.id).filter(function (r) { return r.steps && !r.exit; })[0];
+      if (to) dragTo(k.id, to, 3);
+      return to;
+    });
+  }
+  // 3面めの、手数があと1つの所。残り4個（1・5・7・10）で、そこからは、置いて止まってもハンマー1つで届く
+  function nearStop() {
+    begin('normal', { stage: 3, movesLeft: 17, items: { hammer: 1 } });
+    solve('n006', 15);
+    putAside();
+    need(view().phase === 'play' && view().moves.left === 1, '残り1手にならない');
+  }
   function rectOf(id) { return $('[data-block="' + id + '"]').getBoundingClientRect(); }
   function others(id) { return JSON.stringify(view().board.blocks.filter(function (b) { return b.id !== id; })); }
   function press(key) { $('[data-item="' + key + '"]').click(); }
@@ -212,7 +228,12 @@
     if (v.moves.left === null) {
       if (moves) bad.push('数えないのに手数がある');
     } else if (!moves || moves.getAttribute('data-moves') !== String(v.moves.left) || moves.querySelector('.stat-value').textContent !== String(v.moves.left)) bad.push('持ち手数');
-    else if (moves.classList.contains('low') !== (v.phase !== 'clear' && v.moves.left <= Dopa.config.rules.lowMoves)) bad.push('手数の少ない印');
+    else if (moves.getAttribute('data-level') !== String(v.moves.level)) bad.push('手数の色');
+    if ($('[data-over]')) { // 「ここまで！」：アイテムの代わりに、選ぶボタンが並ぶ
+      var ways = $all('.items button, .over button');
+      if (v.phase !== 'over' || ways.length !== (v.canUndo ? 2 : 1) || Boolean($('[data-undo]')) !== v.canUndo || !ways[ways.length - 1].hasAttribute('data-finish')) bad.push('「ここまで！」のボタン');
+      return bad.join(' / ');
+    }
     var undo = $('[data-undo]');
     if (v.mode === 'dopa' ? undo : !undo || undo.disabled === v.canUndo) bad.push('もどす');
     v.items.forEach(function (i) {
@@ -227,7 +248,7 @@
     var bad = [wrongNumbers()].filter(Boolean);
     var end = $('[data-giveup]');
     if (!end || !end.hasAttribute('data-confirm') || end.disabled) bad.push('「おわる」がない');
-    if (ctx.root.querySelector('[data-primary]')) bad.push('主ボタンがある（D-007 では置かない）');
+    if (Boolean($('[data-primary]')) !== (view().phase === 'over')) bad.push('主ボタンは「ここまで！」だけ（D-007）');
     if (ctx.root.getAttribute('data-phase') !== view().phase) bad.push('data-phase');
     return bad.join(' / ') || true;
   }, { screen: 'play' });
@@ -258,7 +279,7 @@
     var preset = ctx.params.preset;
     var ids = function (sel) { return $all(sel).map(function (n) { return Number(n.getAttribute('data-block')); }).sort(function (a, b) { return a - b; }).join(); };
     if (preset === 'big') return view().stage === view().stages && view().board.w === 6 && view().board.h === 8 && view().board.exits.length === 4 || '8面めの 6×8・4色でない';
-    if (preset === 'last') return view().moves.left === 1 && view().phase === 'play' && $('.stat-moves.low') && !$('[data-undo]').disabled ? true : '残り1手でない';
+    if (preset === 'last') return view().moves.left === 1 && view().phase === 'play' && $('.stat-moves[data-level="2"]') && $('[data-warn="2"]') && !$('[data-undo]').disabled ? true : '残り1手でない';
     if (preset === 'rocket') {
       var at = { x: 2, y: 3, dir: 'col' };
       if (!pressed('rocket') || facing() !== 'col' || !$('.aim.on')) return 'ロケットを縦に持ってねらっていない';
@@ -694,17 +715,17 @@
   moving('持ち手数：1手で1減り、れんぞくの5個めでも戻らない。次の面では、その面の始めの手数になる', 'play', 'last', async function () {
     begin('normal', { stage: 3 });
     var start = view().moves.start;
-    need(view().moves.left === start && start > 0 && !$('.stat-moves.low'), '始めの手数でない');
+    need(view().moves.left === start && start > 0 && $('.stat-moves[data-level="0"]'), '始めの手数でない');
     solve('n006', 8, function () { need(!$('.plus') && !wrongNumbers(), '手数が違う: ' + wrongNumbers()); });
     need(view().streak.now === 5 && view().moves.left === start - 8, '8手で8減らない');
-    // 遊んでいるあいだは、少なくなったら赤い。消し切ったあとは、同じ数でも赤くしない（D-044）
+    // 遊んでいるあいだは、余裕がなくなったら赤い。消し切ったあとは、同じ数でも赤くしない（D-044）
     begin('normal', { stage: 3, movesLeft: 2 });
-    need($('.stat-moves.low') && !wrongNumbers(), '少ない印がない');
+    need($('.stat-moves[data-level="2"]') && !wrongNumbers(), '少ない印がない');
     // 1手だけ残して消し切ると、次の面は、その面の始めの手数（残りは続かない）
     lastOne('normal', 'plain');
-    need(view().moves.left === 2 && !$('.stat-moves.low') && !wrongNumbers(), '消し切ったのに、手数が赤い');
+    need(view().moves.left === 2 && $('.stat-moves[data-level="0"]') && !wrongNumbers(), '消し切ったのに、手数が赤い');
     need(await until(function () { return view().stage === 2; }, 4000), '次の面に進まない');
-    need(view().moves.left === view().moves.start && view().moves.left > 3 && !$('.plus') && !$('.stat-moves.low') && !wrongNumbers(), '次の面の手数が違う');
+    need(view().moves.left === view().moves.start && view().moves.left > 3 && !$('.plus') && $('.stat-moves[data-level="0"]') && !wrongNumbers(), '次の面の手数が違う');
   });
 
   moving('もどす：置き直した手も、出した手も、演出の途中で押しても、1手前と同じになる。続けては戻せない', 'play', 'streak', async function () {
@@ -762,11 +783,11 @@
 
   moving('持ち手数が0で止まっても、もどすとアイテムとおわるが効き、例外が出ない', 'play', 'last', async function () {
     ['undo', 'item', 'end'].forEach(function (kind) {
-      begin('normal', { stage: 3, movesLeft: 1, items: { hammer: 1 } });
-      solve('n006', 1);
+      nearStop();
+      putAside();
       need(view().phase === 'stuck' && !wrongNumbers(), '止まらない');
       tapBlock(5);
-      dragTo(6, { x: 0, y: 0 }, 3);
+      dragTo(7, { x: 0, y: 0 }, 3);
       need(view().phase === 'stuck' && !$('.held'), '止まっているのに引ける');
       // 指を離す前（引いている途中）も、持ち上がらず、動かない
       view().board.blocks.forEach(function (b) {
@@ -939,7 +960,7 @@
       if (['アイテム', 'もどす', 'おわる'].some(function (s) { return note.textContent.indexOf(s) < 0; })) return '選べるものが書かれていない';
       var bad = v.items.filter(function (i) {
         var add = $('[data-item="' + i.key + '"] .add');
-        return i.usable ? add.hidden || add.textContent !== '＋' + i.addMoves : !add.hidden;
+        return i.helps ? add.hidden || add.textContent !== '＋' + i.addMoves : !add.hidden;
       });
       return bad.length ? '「＋3」が違う: ' + bad[0].key : !$('[data-undo]').disabled || 'もどすが押せない';
     }
@@ -951,18 +972,16 @@
     var motions = ['normal', 'reduce'];
     for (var k = 0; k < 2; k++) {
       ui.motionOverride = motions[k];
-      begin('normal', { stage: 3, movesLeft: 1, items: { hammer: 1 } });
+      nearStop();
       // 残り1手を置いたあと、指を離さずに動かし続ける
-      var m = ui.app.solution.n006[0];
-      var b = blockOf(m[0]);
-      var c = middle(b);
-      dragTo(m[0], { x: m[1], y: m[2] }, 4);
+      var c = middle(view().board.blocks[0]);
+      putAside();
       for (var i = 0; i < 6; i++) { fire('pointermove', point(c.x + i / 3, c.y - i / 3)); fire('pointermove', point(i, i), 2); }
       fire('pointerup', point(c.x, c.y));
       need(view().phase === 'stuck' && $('[data-stuck]'), '止まった知らせが出ない');
       var rest = look();
       tapBlock(view().board.blocks[0].id);
-      dragTo(8, { x: 3, y: 0 }, 4);
+      dragTo(7, { x: 0, y: 0 }, 4);
       need(look() === rest && !$('.held'), '止まっているのに動いた');
       await sleep(1800);
       need(ui.app.screen === 'play' && view().phase === 'stuck' && $('[data-stuck]'), '待っただけで先へ進んだ');
@@ -976,15 +995,15 @@
       tapCell(hole.x + 0.5, hole.y + 0.5);
       need(view().phase === 'stuck' && $('[data-stuck]') && view().items[0].left === 1, '何も壊れないのに進んだ');
       if (!ui.play.held()) press('hammer');
-      tapBlock(1);
+      tapBlock(5);
       need(view().phase === 'play' && view().moves.left === 3 && !$('[data-stuck]'), 'アイテムで続けられない');
       need($('[data-moves] .plus').textContent === '＋3' && !$all('.add').some(function (n) { return !n.hidden; }), '「＋3」が見えない');
       need(!mismatch() && !wrongNumbers(), mismatch() || wrongNumbers());
-      dragTo(3, { x: 4, y: 5 }, 4);
+      putAside();
       need(view().moves.left === 2, 'アイテムのあとに引けない');
     }
     // 出して止まったときも、れんぞくの数字と重ならず、もどすで戻る
-    begin('normal', { stage: 3, movesLeft: 10 });
+    begin('normal', { stage: 3, movesLeft: 10, items: { hammer: 1, bomb: 1 } });
     solve('n006', 10);
     need(view().phase === 'stuck' && view().streak.now === 7 && getComputedStyle($('[data-streak]')).visibility === 'hidden', '数字と知らせが重なる');
     click('[data-undo]');
@@ -1013,7 +1032,7 @@
       ui.motionOverride = motions[k];
       var T = ui.timing();
       log.length = 0;
-      begin('normal', { stage: 3, movesLeft: 12 });
+      begin('normal', { stage: 3, movesLeft: 12, items: { hammer: 1, bomb: 1 } });
       solve('n006', 12);
       var start = performance.now();
       var word = $('.shout');
@@ -1034,7 +1053,7 @@
       waits.push(Math.round(noted || life));
     }
     // ほめ言葉のあいだに、もどす
-    begin('normal', { stage: 3, movesLeft: 12 });
+    begin('normal', { stage: 3, movesLeft: 12, items: { hammer: 1, bomb: 1 } });
     solve('n006', 12);
     var early = Boolean($('.note-later')); // 低い画面：知らせはまだ出ていない
     log.length = 0;
@@ -1900,5 +1919,6 @@
   ui.testKit = {
     $: $, sleep: sleep, until: until, need: need, view: view, point: point, fire: fire, middle: middle, blockOf: blockOf, tapBlock: tapBlock, solve: solve, tapOut: tapOut,
     press: press, click: click, tapCell: tapCell, skipCard: skipCard, wrongCard: wrongCard, wrongNumbers: wrongNumbers, wrongResult: wrongResult, noKanji: noKanji, begin: begin, mismatch: mismatch, moving: moving,
+    $all: $all, look: look, crosses: crosses, dragTo: dragTo, putAside: putAside,
   };
 })();

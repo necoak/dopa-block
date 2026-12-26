@@ -60,15 +60,38 @@ html:has(#app:is([data-screen="play"], [data-screen="clear"])) { overscroll-beha
 .stat .stat-label { white-space: nowrap; }
 .stat-stage .stat-label { color: var(--ink); }
 
-/* 持ち手数。少なくなったら濃い色で目立たせる（点滅はしない） */
+/* 持ち手数。余裕が減ると、黄色 → 濃い桃色（太い枠・大きい字・「！」の印）。点滅はしない */
 .stat-moves { position: relative; flex-grow: 1.4; }
-.stat-moves.low {
+.stat-moves[data-level="1"] {
+  background: var(--caution);
+  box-shadow: inset 0 0 0 2px var(--caution-ink);
+}
+.stat-moves[data-level="1"] .stat-label,
+.stat-moves[data-level="1"] .stat-value { color: var(--caution-ink); }
+.stat-moves[data-level="2"] {
   background: var(--warn);
   box-shadow: inset 0 0 0 2px var(--warn-deep), 0 0 0 3px var(--warn-soft);
 }
-.stat-moves.low .stat-label,
-.stat-moves.low .stat-value { color: #ffffff; }
-.stat-moves.low .stat-value { font-size: 28px; line-height: 1; }
+.stat-moves[data-level="2"] .stat-label,
+.stat-moves[data-level="2"] .stat-value { color: #ffffff; }
+.stat-moves[data-level="2"] .stat-value { font-size: 28px; line-height: 1; }
+.stat-moves[data-level="2"]::after {
+  content: "！";
+  position: absolute;
+  top: -7px;
+  left: -6px;
+  width: 20px;
+  height: 20px;
+  border-radius: 50%;
+  background: var(--caution);
+  box-shadow: 0 0 0 2px var(--warn-deep);
+  color: var(--warn-deep);
+  font-size: 15px;
+  font-weight: 900;
+  line-height: 20px;
+  text-align: center;
+}
+.stat-moves:has(.plus)::after { display: none; } /* 「＋3」と重ねない */
 /* 「＋1」。「あと」の字の上に重ねる */
 .plus {
   position: absolute;
@@ -476,6 +499,81 @@ html:has(#app:is([data-screen="play"], [data-screen="clear"])) { overscroll-beha
 .streak.big b { font-size: calc(var(--streak) * 0.96); }
 .streak.big span { font-size: calc(var(--streak) * 0.48); }
 
+/* 手数の警告の言葉。れんぞくの数字の場所に出る（出さなかった手だけなので、数字はない）。
+   弱いほうは黄色の札、強いほうは工事の柵のような、しま模様のふち */
+.warn {
+  position: absolute;
+  left: 0;
+  right: 0;
+  bottom: 0;
+  width: max-content;
+  max-width: 100%;
+  margin: 0 auto;
+  padding: 2px 14px 2px 10px;
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  border: 3px solid var(--caution-ink);
+  border-radius: 14px;
+  background: var(--caution);
+  color: var(--caution-ink);
+  white-space: nowrap;
+}
+.warn strong { font-size: 17px; font-weight: 900; line-height: 1.4; }
+.warn .icon { width: 24px; height: 24px; }
+.warn[data-warn="2"] {
+  padding: 1px 12px 1px 8px;
+  border: 5px solid transparent;
+  background: linear-gradient(var(--warn), var(--warn)) padding-box, repeating-linear-gradient(-45deg, var(--caution) 0 8px, var(--caution-ink) 8px 16px) border-box;
+  color: #ffffff;
+}
+.warn[data-warn="2"] strong { font-size: 19px; }
+.warn[data-warn="2"] .icon { fill: var(--caution); }
+
+/* 「ここまで！」。わけは帯と盤のあいだ、選ぶボタンはアイテムの並びの場所。盤は見えたまま、色だけ落ち着く */
+.over { position: absolute; inset: 0; z-index: 11; pointer-events: none; }
+.over-note {
+  position: absolute;
+  left: 0;
+  right: 0;
+  width: max-content;
+  margin: 0 auto;
+  border-radius: 16px;
+  background: var(--surface);
+  box-shadow: 0 0 0 2px #ff9f1a;
+  text-align: center;
+  white-space: nowrap;
+}
+.over-note p { margin: 0; font-weight: 700; line-height: 1.2; }
+.over-note .over-head { display: flex; align-items: center; justify-content: center; gap: 0.6em; }
+.over-head strong { font-weight: 900; color: #b33c00; }
+.over-head span { padding: 0 0.6em; border-radius: 999px; background: var(--accent-soft); color: var(--accent-deep); font-weight: 900; }
+.over-why b { font-weight: 900; color: var(--warn); }
+.over-ways {
+  position: absolute;
+  left: var(--pad);
+  right: var(--pad);
+  bottom: var(--pad);
+  height: var(--items);
+  display: flex;
+  gap: 10px;
+}
+.over-ways button {
+  flex: 1;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  padding: 0 4px;
+  font-size: 17px;
+  pointer-events: auto;
+  touch-action: manipulation;
+}
+.over-undo { color: var(--accent-deep); }
+.is-over .streak,
+.is-over .end { visibility: hidden; }
+.is-over .board { opacity: 0.7; }
+
 /* 持ち手数がなくなった知らせ。れんぞくの数字の場所に出る（数字はそのあいだ隠す） */
 .stuck {
   position: absolute;
@@ -500,7 +598,7 @@ html:has(#app:is([data-screen="play"], [data-screen="clear"])) { overscroll-beha
 .choosing:not(.note-later) .streak { visibility: hidden; }
 /* 場所がぶつかる画面では、ほめ言葉が先。消えたら知らせに入れ替わる */
 .note-later .stuck { visibility: hidden; }
-.choosing .items button:not(:disabled),
+.choosing .items button:is(.helps, .undo):not(:disabled),
 .choosing .end:not(.sure) span { box-shadow: 0 0 0 3px var(--accent); color: var(--accent-deep); }
 .choosing .items button[aria-pressed="true"] { color: #ffffff; }
 .play .items .add {
@@ -710,6 +808,10 @@ html:has(#app:is([data-screen="play"], [data-screen="clear"])) { overscroll-beha
   .play .end:not(.sure) span { padding: 0; }
   .stuck { padding: 1px 8px 2px; }
   .stuck strong { font-size: 15px; }
+  .warn { padding: 2px 8px 2px 6px; }
+  .warn strong { font-size: 16px; }
+  .warn[data-warn="2"] { padding: 1px 6px 1px 4px; }
+  .warn[data-warn="2"] strong { font-size: 17px; }
 }
 .items.hop button {
   border-color: var(--accent);

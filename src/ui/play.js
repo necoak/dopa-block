@@ -159,6 +159,7 @@
     dom.root.style.setProperty('--streak', fit.streak + 'px');
     dom.board.style.width = view.board.w * fit.cell + fit.wall * 2 + 'px';
     dom.board.style.height = view.board.h * fit.cell + fit.wall * 2 + 'px';
+    if (dom.over) fitNote();
     fitShout();
   }
 
@@ -190,7 +191,12 @@
 
   // ドパモードは、ひらがな・カタカナだけ（企画書6節）。画面の言葉はここにまとめる
   var WORDS = {
-    normal: { stage: '面', left: 'ブロック', moves: 'あと', unit: '手', undo: 'もどす', end: 'おわる', sure: 'もう1回で おわる', here: 'この面で', count: '個', rest: 'あまった手数', safe: 'セーフ！', score: 'スコア', total: 'スコアの合計', next: 'タップで次へ', streak: 'れんぞく', shards: 'かけら', got: 'を もらったよ！', full: 'アイテムは まんたん！', stuck: '手数がなくなったよ。まだ いけるかも！', or: ' か ', pick: 'を えらんでね', items: 'アイテム' },
+    normal: { stage: '面', left: 'ブロック', moves: 'あと', unit: '手', undo: 'もどす', end: 'おわる', sure: 'もう1回で おわる', here: 'この面で', count: '個', rest: 'あまった手数', safe: 'セーフ！', score: 'スコア', total: 'スコアの合計', next: 'タップで次へ', streak: 'れんぞく', shards: 'かけら', got: 'を もらったよ！', full: 'アイテムは まんたん！', stuck: '手数がなくなったよ。まだ いけるかも！', or: ' か ', pick: 'を えらんでね', items: 'アイテム',
+      warn: '消せない手が ふえてるよ！', // 余裕が少ない（弱い警告）
+      warnHard: 'もう むだにできない！', // 強い警告。回数は言わない（下ごしらえが要る盤では、その数より早く終わるので）
+      warnNone: 'もう ミスできない！',
+      warnItem: 'アイテムの 出しどき！', // 手数だけでは、もう足りない
+      over: 'ここまで！', overLeft: 'のこり ', overNeed: ['個 出すには、あと ', ' いるよ'], overItem: 'アイテムを つかっても とどかないよ', back: '1手もどす', result: 'けっかを見る' },
     dopa: { stage: 'めん', left: 'ブロック', end: 'おわる', sure: 'もう1かいで おわる', here: 'この めんで', count: 'こ', score: 'スコア', total: 'スコア ぜんぶで', next: 'タップで つぎへ', streak: 'れんぞく', shards: 'かけら' },
   };
   function words() { return WORDS[view.mode]; }
@@ -240,7 +246,7 @@
     if (!dom.moves) return;
     dom.moves.setAttribute('data-moves', view.moves.left);
     dom.moves.querySelector('.stat-value').textContent = String(view.moves.left);
-    dom.moves.classList.toggle('low', view.moves.left <= Dopa.config.rules.lowMoves && view.phase !== 'clear'); // 消し切ったあとは、間に合ったことを責める色にしない（D-044）
+    dom.moves.setAttribute('data-level', view.moves.level); // 色。消し切ったあとは 0（間に合ったことを責めない。D-044）
   }
 
   // アイテムで手数が足されたとき、「あと」の場所に「＋3」を出す（数字のすぐ左。ほかの字に重ならない）
@@ -256,6 +262,34 @@
     });
   }
 
+  // ---- 手数の警告（出さずに置いた手だけ。D-050） ----
+  // 言葉は、れんぞくの数字の場所に出す（出さなかった手なので、数字はもうない）。次の1手で、すぐ消える
+  function unwarn() {
+    var old = dom.streak.querySelector('[data-warn]');
+    if (old) dom.streak.removeChild(old);
+    if (dom.moves) stopAnim(dom.moves);
+  }
+  function warn(low) {
+    var T = ui.timing();
+    var strong = low.level > 1;
+    ui.sound.play('warn', { level: low.level });
+    var k = strong ? 1.3 : 1.14;
+    animate(dom.moves, [{ transform: 'scale(1)' }, { transform: 'scale(' + k + ')', offset: 0.3 }, { transform: 'scale(.96)', offset: 0.65 }, { transform: 'scale(1)' }], { duration: T.warn.hop[low.level - 1], easing: 'ease-out' });
+    if (dom.shout) return; // ほめ言葉がまだ出ている：重ねない
+    dom.streak.querySelectorAll('.streak').forEach(function (n) { dom.streak.removeChild(n); }); // 薄れていく途中の数字と重ねない
+    var node = drawWarn(low);
+    if (!strong) animate(node, [{ transform: 'scale(.8)', opacity: 0 }, { transform: 'scale(1.04)', opacity: 1, offset: 0.6 }, { transform: 'scale(1)' }], { duration: T.banner });
+    else animate(node, [{ transform: 'scale(.6)', opacity: 0 }, { transform: 'scale(1.06)', opacity: 1, offset: 0.35 }, { transform: 'translateX(-5px)', offset: 0.55 }, { transform: 'translateX(5px)', offset: 0.75 }, { transform: 'none' }], { duration: T.banner * 1.6 });
+    dropLater(node, T.warn.show);
+  }
+  function drawWarn(low) {
+    var w = words();
+    var text = low.level < 2 ? w.warn : low.spare > 0 ? w.warnHard : low.spare < 0 ? w.warnItem : w.warnNone;
+    var node = el('div', { class: 'warn', 'data-warn': low.level, role: 'status' }, [kit.icon('warn'), el('strong', { 'data-nowrap': true, text: text })]);
+    dom.streak.appendChild(node);
+    return node;
+  }
+
   function syncItems() {
     view.items.forEach(function (item) {
       var node = dom.items.querySelector('[data-item="' + item.key + '"]');
@@ -268,7 +302,8 @@
       node.disabled = !item.infinite && left === 0;
       if (!item.infinite) node.querySelector('.count').textContent = '×' + left;
       var add = node.querySelector('.add'); // 止まっているとき：使うと増える手数
-      add.textContent = item.addMoves && item.usable ? '＋' + item.addMoves : '';
+      add.textContent = item.addMoves && item.helps ? '＋' + item.addMoves : '';
+      node.classList.toggle('helps', item.helps);
       add.hidden = !add.textContent;
     });
     if (dom.undo) dom.undo.disabled = !view.canUndo;
@@ -295,13 +330,17 @@
     }
     if (beat) fire(beat); // 音の順が入れ替わらないように、前の合図を先に済ませる
     clearBlocked();
+    unwarn();
     setState(r.state);
     if (view.phase === 'clear') card = { open: false, at: 0, hurry: false };
-    perform(r.events, hand || { from: null, trail: [], speed: 0 });
+    var time = perform(r.events, hand || { from: null, trail: [], speed: 0 });
     syncNumbers();
     showPlus(r.events);
+    syncOver();
     syncItems();
     syncStuck();
+    r.events.forEach(function (e) { if (e.type === 'movesLow') warn(e); });
+    if (view.phase === 'over') at(time + ui.timing().over.wait, showOver); // 最後の1手が見えてから
     regrab();
     return true;
   }
@@ -319,7 +358,7 @@
     }
     if (box) return;
     var w = words();
-    var ways = [view.items.some(function (i) { return i.usable; }) ? w.items : null, view.canUndo ? w.undo : null, w.end].filter(Boolean);
+    var ways = [view.items.some(function (i) { return i.helps; }) ? w.items : null, view.canUndo ? w.undo : null, w.end].filter(Boolean);
     box = el('div', { class: 'stuck', 'data-stuck': true, role: 'status' }, [
       el('strong', { 'data-nowrap': true, text: w.stuck }),
       el('span', { 'data-nowrap': true, text: ways.join(w.or) + w.pick }),
@@ -336,10 +375,68 @@
     ui.sound.play('stuck');
   }
 
+  // ---- もう消し切れないとき（over）：「ここまで！」 ----
+  // 盤は見せたまま、盤の上にわけを、アイテムの並びの場所に「1手もどす」と「けっかを見る」を出す。
+  // もどせるときは選ぶまで待ち、もどせないときは、しばらくで結果へ進む
+  function showOver() {
+    if (view.phase !== 'over' || dom.over) return;
+    var T = ui.timing();
+    var w = words();
+    calm();
+    hush();
+    syncSky(0);
+    var openAt = still ? 0 : performance.now() + T.over.guard; // 盤の連打が、ボタンに届かないように
+    var button = function (more, run, icon, text) {
+      return el('button', Object.assign({ type: 'button', onclick: function () { if (performance.now() >= openAt) run(); } }, more), [icon ? kit.icon(icon) : null, el('span', { 'data-nowrap': true, text: text })]);
+    };
+    var note = el('div', { class: 'over-note', role: 'status' }, [
+      el('p', { class: 'over-head' }, [el('strong', { 'data-nowrap': true, text: w.over }), el('span', { 'data-nowrap': true, text: w.overLeft + view.moves.left + w.unit })]),
+      el('p', { class: 'over-why', 'data-nowrap': true }, [view.blocksLeft + w.overNeed[0], el('b', { text: view.moves.need + w.unit }), w.overNeed[1]]),
+      view.items.some(function (i) { return i.left; }) ? el('p', { 'data-nowrap': true, text: w.overItem }) : null,
+    ]);
+    dom.over = el('div', { class: 'over', 'data-over': true }, [
+      note,
+      el('div', { class: 'over-ways' }, [
+        view.canUndo ? button({ class: 'over-undo', 'data-undo': true }, pressUndo, 'undo', w.back) : null,
+        button({ class: 'primary', 'data-primary': true, 'data-finish': true }, quit, null, w.result),
+      ]),
+    ]);
+    dom.items.textContent = '';
+    dom.undo = null;
+    dom.root.classList.add('is-over');
+    dom.root.appendChild(dom.over);
+    fitNote();
+    if (still) return;
+    popStuck(note);
+    if (!view.canUndo) at(T.over.auto, quit);
+  }
+  // わけは、上の帯と盤のあいだに出す。見出しと行（1〜2）が入り、いちばん長い行が幅に収まる、いちばん大きな字にする
+  function fitNote() {
+    var note = dom.over.firstChild;
+    var top = dom.stage.offsetTop + dom.board.offsetTop;
+    var room = top - LAYOUT.pad - LAYOUT.head - LAYOUT.gap;
+    var lines = (note.childNodes.length - 1) * 1.2;
+    var size = Math.min(room / (1.6 + lines), (dom.root.clientWidth - 36) / 19);
+    var head = Math.min(size * 2.2, room / 1.2 - size * lines / 1.2);
+    var pad = Math.min(8, (room - head * 1.2 - size * lines) / 4);
+    note.style.fontSize = size + 'px';
+    note.style.bottom = dom.root.clientHeight - top + 3 + pad / 2 + 'px';
+    note.style.padding = pad + 'px 12px';
+    note.firstChild.firstChild.style.fontSize = head + 'px';
+  }
+  // もどして続けられるようになった：札を片付け、アイテムの並びを出し直す
+  function syncOver() {
+    if (!dom.over || view.phase === 'over') return;
+    dom.root.removeChild(dom.over);
+    dom.over = null;
+    dom.root.classList.remove('is-over');
+    drawItems();
+  }
+
   // 止まっているのに盤を触った：知らせがはねて、もう一度えらぶことを伝える
   function remind() {
     var T = ui.timing();
-    animate(dom.streak.querySelector('[data-stuck]'), [{ transform: 'scale(1)' }, { transform: 'scale(1.06)', offset: 0.4 }, { transform: 'scale(1)' }], { duration: T.tick });
+    animate(dom.root.querySelector('[data-stuck], .over-note'), [{ transform: 'scale(1)' }, { transform: 'scale(1.06)', offset: 0.4 }, { transform: 'scale(1)' }], { duration: T.tick });
     ui.sound.play('no');
   }
 
@@ -359,7 +456,7 @@
     ghosts--;
   }
 
-  // イベントを見せる
+  // イベントを見せる。最後の1手が見え終わる（置く・抜ける・壊れる）までの時間を返す
   function perform(events, hand) {
     var of = function (type) { return events.filter(function (e) { return e.type === type; }); };
     var moved = of('blockMoved')[0];
@@ -368,12 +465,13 @@
     var time = 0;
     if (view.phase === 'clear') hush(); // 評価の言葉と紛れないように、前のほめ言葉を片付ける
     if (out) time = launch(out, moved, hand);
-    else if (moved) land(moved, hand);
+    else if (moved) time = land(moved, hand);
     if (used) time = strike(used, of('blockBroken'));
     if (of('undone').length) rewind();
     if (out || used) armHint();
     syncStreak(out);
     if (view.phase === 'clear') clearing = at(time + ui.timing().clearWait, showClear);
+    return time;
   }
 
   // マスに吸い付く
@@ -385,6 +483,7 @@
     var off = hand.from ? shift(hand.from.x - block.x, hand.from.y - block.y) : shift(0, 0);
     animate(node, [Object.assign({ easing: 'cubic-bezier(.2,.8,.4,1)' }, off), Object.assign({ offset: 0.55 }, shift(0, 0, 'scale(1.04,.96)')), shift(0, 0)], { duration: ui.timing().settle });
     ui.sound.play('land');
+    return ui.timing().settle;
   }
 
   // 1手もどす：盤を view に合わせる。出たブロックは元のマスにふくらんで帰り、置いたブロックは前のマスへ滑る
@@ -1036,6 +1135,9 @@
       return;
     }
     calm();
+    quit();
+  }
+  function quit() {
     setState(Dopa.engine.apply(state, { type: 'giveUp' }).state);
     ui.show('result');
   }
@@ -1366,10 +1468,11 @@
       onClear();
       return;
     }
-    if (view.phase === 'stuck' && !held) {
+    if ((view.phase === 'stuck' && !held) || dom.over) {
       remind();
       return;
     }
+    if (view.phase === 'over') return; // 最後の1手が見え終わったら、すぐ「ここまで！」が出る
     try { dom.stage.setPointerCapture(e.pointerId); } catch (err) { /* 使えなくても、document で受ける */ }
     if (held) {
       var c = aimAt(toCell(e));
@@ -1451,7 +1554,7 @@
   }
 
   // ---- 入る・出る ----
-  // opts.still：見本（動かない）。opts.preset：見本の途中の形 { held, aim, blocked, big, bits }
+  // opts.still：見本（動かない）。opts.preset：見本の途中の形 { held, aim, blocked, warn, big, bits }
   function enter(root, first, opts) {
     leave();
     still = Boolean(opts.still);
@@ -1475,6 +1578,7 @@
     drawItems();
     syncStreak();
     syncStuck();
+    showOver();
     // 見本を人が触ったら動かす。「おわる」を1回押したあと、ほかを触ったら元に戻す
     dom.root.addEventListener('pointerdown', function (e) {
       if (still && e.isTrusted) wake();
@@ -1508,6 +1612,7 @@
       showAim(p.aim);
     }
     if (p.blocked !== undefined) showBlocked(Dopa.engine.apply(state, { type: 'tap', id: p.blocked }).events[0]);
+    if (p.warn) drawWarn(view.moves);
     if (p.big) dom.streak.querySelector('[data-streak]').classList.add('big');
     if (p.shout) {
       var call = ui.callOf(view.streak.now);

@@ -212,6 +212,21 @@
     undo: function () {
       [880, 659.26, 523.25].forEach(function (hz, i) { tone({ from: hz, to: hz * 0.8, len: 0.09, vol: 0.2, at: i * 0.045, type: 'triangle' }); });
     },
+    // 消せない手がかさんだ：弱いほうは、低く「ポン、ポン」と下りる。強いほうは、にごった「ブッ、ブッ、ブーッ」
+    warn: function (o) {
+      if (o.level < 2) {
+        [392, 311.13].forEach(function (hz, i) {
+          tone({ from: hz, len: 0.17, vol: 0.3, at: 0.08 + i * 0.13, type: 'triangle' });
+          tone({ from: hz / 2, len: 0.15, vol: 0.2, at: 0.08 + i * 0.13 });
+        });
+        return;
+      }
+      [0, 0.13, 0.26].forEach(function (at, i) {
+        var len = i < 2 ? 0.1 : 0.32;
+        [311.13, 220].forEach(function (hz) { tone({ from: hz, len: len, vol: 0.17, at: 0.08 + at, type: 'sawtooth', soft: 1500 }); });
+        tone({ from: 110, len: len, vol: 0.3, at: 0.08 + at });
+      });
+    },
     // 持ち手数がなくなった：やわらかく、問いかけるように
     stuck: function () {
       [659.26, 523.25, 587.33].forEach(function (hz, i) { bell(hz, 0.3, 0.2, i * 0.13); });

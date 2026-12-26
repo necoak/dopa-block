@@ -105,6 +105,14 @@
       phase: 'stuck',
       then: function () { need($('[data-stuck]'), '知らせが出ていない'); },
     },
+    '「ここまで！」（もどせる）': {
+      from: ['normal', { stage: 3, movesLeft: 20, items: {} }],
+      play: function () { kit.dragTo(6, { x: 4, y: 6 }, 3); kit.dragTo(6, { x: 4, y: 5 }, 3); },
+      phase: 'over',
+      then: function () {
+        need($('[data-over] [data-undo]') && $('[data-over] [data-finish]'), '札が出ていない');
+      },
+    },
     'ドパモードの途中': {
       from: ['dopa'],
       play: function () { for (var i = 0; i < 3; i++) kit.tapBlock(openOne()); },
@@ -211,10 +219,19 @@
       await kit.skipCard();
       return writes;
     });
-    await run('手数がなくなって', 'normal', { stage: 3, movesLeft: 10 }, function (disk) {
+    await run('手数がなくなって', 'normal', { stage: 3, movesLeft: 10, items: { hammer: 1, bomb: 1 } }, function (disk) {
       kit.solve('n006', 10);
       need(view().phase === 'stuck', '止まらない');
       return quit(disk);
+    });
+    await run('もう届かなくなって', 'normal', { stage: 3, movesLeft: 12, items: { bomb: 1 } }, async function (disk) {
+      kit.solve('n006', 12);
+      kit.press('bomb');
+      kit.tapCell(0.5, 0.5);
+      need(view().phase === 'over', '「ここまで！」にならない');
+      var writes = disk.writes.length;
+      need(await kit.until(function () { return ui.app.screen === 'result'; }, 3500), '自動で結果へ進まない');
+      return writes;
     });
     await run('途中で', 'normal', THIRD, function (disk) { kit.solve('n006', 6); return quit(disk); });
     await run('何もしないで', 'normal', THIRD, quit);
@@ -238,7 +255,8 @@
       ['途中', 'normal', THIRD, function () { kit.solve('n006', 6); }, true],
       ['面の終わり', 'normal', THIRD, function () { kit.solve('n006', 19); }, true],
       ['最後の面の終わり', 'normal', { stage: 8 }, function () { kit.solve('n196', 27); }, true],
-      ['止まったところ', 'normal', { stage: 3, movesLeft: 10 }, function () { kit.solve('n006', 10); }, true],
+      ['止まったところ', 'normal', { stage: 3, movesLeft: 10, items: { hammer: 1, bomb: 1 } }, function () { kit.solve('n006', 10); }, true],
+      ['「ここまで！」', 'normal', { stage: 3, movesLeft: 12, items: { bomb: 1 } }, function () { kit.solve('n006', 12); kit.press('bomb'); kit.tapCell(0.5, 0.5); need(view().phase === 'over', '「ここまで！」にならない'); }, true],
       ['ドパモードの途中', 'dopa', {}, function () { kit.tapBlock(openOne()); }, true],
       ['1個も消していない', 'normal', {}, function () {}, false],
     ];

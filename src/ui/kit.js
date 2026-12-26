@@ -63,6 +63,8 @@
     again: '<path d="M19.5 12a7.5 7.5 0 1 1-2.6-5.7" fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round"/><path d="M18.8 1.800v6.200h-6.200z"/>',
     undo: '<path d="M8 4.5 3.5 9 8 13.5M4 9h9.5a5.5 5.5 0 0 1 0 11H8" fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"/>',
     soundOn: '<path d="M3 9v6h4l5 4.5v-15L7 9z"/><path d="M15.4 8.8a4.6 4.6 0 0 1 0 6.4M18 6.2a8.2 8.2 0 0 1 0 11.6" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"/>',
+    // 気をつけて（三角に「！」）。穴は後ろの色が見える
+    warn: '<path fill-rule="evenodd" d="M12 2.2a2 2 0 0 1 1.75 1L22.6 18.7a2 2 0 0 1-1.75 3H3.15a2 2 0 0 1-1.75-3L10.25 3.2A2 2 0 0 1 12 2.2zM10.5 8.2l.5 6.6h2l.5-6.6zM12 16.3a1.5 1.5 0 1 0 0 3a1.5 1.5 0 0 0 0-3z"/>',
     soundOff: '<path d="M3 9v6h4l5 4.5v-15L7 9z"/><path d="M15.6 9.2l5.6 5.6M21.2 9.2l-5.6 5.6" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"/>',
     infinite: '<path d="M12 12C10 9.2 8.6 8 6.8 8a4 4 0 0 0 0 8C8.6 16 10 14.8 12 12S15.4 8 17.2 8a4 4 0 0 1 0 8C15.4 16 14 14.8 12 12z" fill="none" stroke="currentColor" stroke-width="2.8" stroke-linejoin="round"/>',
   };

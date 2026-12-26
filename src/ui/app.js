@@ -67,7 +67,7 @@
     { screen: 'play', preset: 'normal', run: { mode: 'normal', from: THIRD } },
     { screen: 'play', preset: 'big', run: { mode: 'normal', from: { stage: 8, items: { hammer: 1, bomb: 1, rocket: 1 } } } },
     // 残り1手、ブロック3個。解き方の24手のあと、1手置き直したところ
-    { screen: 'play', preset: 'last', run: { mode: 'normal', from: { stage: 8, movesLeft: 26, items: { hammer: 1 } }, moves: 24, then: [[6, 3, 4]] } },
+    { screen: 'play', preset: 'last', run: { mode: 'normal', from: { stage: 8, movesLeft: 26, items: { hammer: 1 } }, moves: 24, then: [[6, 3, 4]] }, look: { warn: true } },
     { screen: 'play', preset: 'item', run: { mode: 'normal', from: THIRD }, look: { held: 'bomb', aim: { x: 3, y: 4 } } },
     { screen: 'play', preset: 'rocket', run: { mode: 'normal', from: { stage: 3, items: { hammer: 1, rocket: 1 } } }, look: { held: 'rocket', aim: { x: 2, y: 3, dir: 'col' } } },
     { screen: 'play', preset: 'dopa', run: { mode: 'dopa' } },
@@ -92,6 +92,12 @@
     { screen: 'play', preset: 'call-big', run: { mode: 'normal', from: THIRD, moves: 18 }, look: { shout: { x: 6, y: 5 } } },
     // 持ち手数がなくなったところ（続けて7個出したあと）
     { screen: 'play', preset: 'stuck', run: { mode: 'normal', from: { stage: 3, movesLeft: 10, items: { hammer: 1, bomb: 1 } }, moves: 10 } },
+    // 手数の警告。解き方の1手め（下ごしらえ）を置いて、余裕がちょうど5に減ったところ
+    { screen: 'play', preset: 'warn', run: { mode: 'normal', from: { stage: 3, movesLeft: 22, items: { hammer: 1, bomb: 1 } }, moves: 1 }, look: { warn: true } },
+    // 「ここまで！」。1個を動かして元のマスへ戻し、手数を残したまま届かなくなった。1手もどせる
+    { screen: 'play', preset: 'over', run: { mode: 'normal', from: { stage: 3, movesLeft: 20, items: {} }, then: [[6, 4, 6], [6, 4, 5]] } },
+    // アイテムを使っても届かなくなった（もどせない）
+    { screen: 'play', preset: 'over-item', run: { mode: 'normal', from: { stage: 3, movesLeft: 12, items: { bomb: 1 } }, moves: 12, use: { item: 'bomb', x: 0, y: 0 } } },
     // 面の終わり。どれも3面め（最短19手、始め30手）を消し切ったところ
     { screen: 'clear', preset: 'great', run: GREAT },
     { screen: 'clear', preset: 'best', run: { mode: 'normal', from: { stage: 3, items: { hammer: 1, bomb: 1, rocket: 1 } }, moves: 19 } },
@@ -152,11 +158,11 @@
   }
 
   // 見本の回：決まった操作を順に指す。
-  // - solve：この面に着くまで、解き方のとおりに消し切る（面の数より大きければ、結果まで）。moves：着いた面の解き方の、始めの何手か（then は、そのあとの手）
+  // - solve：この面に着くまで、解き方のとおりに消し切る（面の数より大きければ、結果まで）。moves：着いた面の解き方の、始めの何手か（then は、そのあとの手、use は、そのあとに使うアイテム）
   // - detours：{ 面: [何手めのあと, 手数] }。そこで、1個を行ったり来たりさせて手数を使う（れんぞくも途切れる）
   // - until：その局面まで進める（出せるものを出し、出せるものがなくなったら、数を足したハンマーで壊す）。
   //   stop：[面, 手数]。その面でそれだけ指したところで「おわる」
-  // - quit：最後に、手数がなくなるまで置き直して「おわる」
+  // - quit：最後に、止まるか、もう消し切れなくなるまで置き直して「おわる」
   function playOut(run) {
     var state = createFixed(run.mode, run.until && run.mode === 'normal' ? { items: { hammer: 99 } } : run.from, run.seed);
     var solve = function (count) {
@@ -195,8 +201,9 @@
     }
     if (run.moves) solve(run.moves);
     (run.then || []).forEach(function (m) { state = act(state, { type: 'move', id: m[0], to: { x: m[1], y: m[2] } }); });
+    if (run.use) state = act(state, Object.assign({ type: 'item' }, run.use));
     if (!run.quit) return state;
-    for (var k = 0; state.phase !== 'stuck'; k++) state = wander(state, k);
+    for (var k = 0; state.phase === 'play'; k++) state = wander(state, k);
     return act(state, { type: 'giveUp' });
   }
 
