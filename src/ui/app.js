@@ -135,10 +135,10 @@
     { screen: 'result', preset: 'up', run: MIXED, marks: SECOND, had: [1950, { clears: 1, bestStage: 10, bestStreak: 40 }] },
     // 10面とも★3つ。れんぞくが3桁（出せないものはハンマーで壊して、途切れさせない）
     { screen: 'result', preset: 'gold', run: { mode: 'normal', until: 'result' }, had: [3500, { bestStage: 10, bestStreak: 129 }] },
-    // 後半（8面め）で手数がなくなって、おわった
-    { screen: 'result', preset: 'miss', run: { mode: 'normal', solve: 8, detours: { 2: [0, 8], 4: [12, 6] }, moves: 15, quit: true }, had: [1000, { bestStage: 5, bestStreak: 30 }] },
-    // 前半（3面め）で、おわった。前に5面めまで済んでいる
-    { screen: 'result', preset: 'miss-front', run: { mode: 'normal', solve: 3, detours: { 2: [0, 2] }, moves: 14, quit: true }, marks: HALFWAY, had: [420, { bestStage: 6, bestStreak: 21 }] },
+    // 後半（8面め）で手数がなくなって、おわった。いちばん先の面とれんぞくの、両方の記録をこえた（印は題の1か所）
+    { screen: 'result', preset: 'miss', run: { mode: 'normal', solve: 8, detours: { 2: [0, 8], 4: [12, 6] }, moves: 15, quit: true }, had: [1000, { bestStage: 5, bestStreak: 3 }] },
+    // 前半（3面め）で、おわった。前に5面めまで済んでいる。れんぞくの記録だけをこえた（印はれんぞくに）
+    { screen: 'result', preset: 'miss-front', run: { mode: 'normal', solve: 3, detours: { 2: [0, 2] }, moves: 14, quit: true }, marks: HALFWAY, had: [420, { bestStage: 6, bestStreak: 3 }] },
     { screen: 'result', preset: 'dopa', run: { mode: 'dopa', until: 'result' }, had: [3900] },
     // この回で「きょうりゅう」ができて、余りが「ロケット」に入った
     { screen: 'result', preset: 'model', run: MIXED, had: [560, { bestStage: 8, bestStreak: 30 }] },

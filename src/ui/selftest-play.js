@@ -2027,6 +2027,21 @@
 
   // ---- 結果 ----
   function comma(n) { return n.toLocaleString('en-US'); }
+  // 印が隠している字（なければ ''）。字の高さは、行の真ん中から字の大きさの半分ずつとみる
+  function covers(mark) {
+    var m = mark.getBoundingClientRect();
+    var walk = document.createTreeWalker($('.result'), NodeFilter.SHOW_TEXT);
+    for (var t = walk.nextNode(); t; t = walk.nextNode()) {
+      if (mark.contains(t)) continue;
+      var range = document.createRange();
+      range.selectNodeContents(t);
+      var q = range.getBoundingClientRect();
+      var half = parseFloat(getComputedStyle(t.parentNode).fontSize) / 2;
+      var mid = (q.top + q.bottom) / 2;
+      if (q.right > m.left + 1 && q.left < m.right - 1 && mid + half > m.top + 1 && mid - half < m.bottom - 1) return t.data;
+    }
+    return '';
+  }
   // 結果の画面が view.result と、残した数（一覧と同じ Dopa.progress.map）のとおりか。おかしいところの文字列（なければ ''）
   function wrongResult() {
     var v = Dopa.engine.view(ui.app.state);
@@ -2059,6 +2074,8 @@
     if ($('.r-name').textContent !== v.islandLabel || box.hasAttribute('data-gold') !== list.gold || Boolean($('.r-name [data-gold-star]')) !== list.gold) bad.push('名前か、金の★');
     if (box.hasAttribute('data-cleared') !== r.cleared || Boolean($('h1.until')) === r.cleared) bad.push('クリアしたかどうか');
     if (!r.cleared && $('[data-up], [data-beat="island"]')) bad.push('失敗したのに、印がある');
+    if (!r.cleared && $all('.beat').length > 1) bad.push('「きろく こうしん！」が2か所にある');
+    $all('.beat').forEach(function (n) { if (covers(n)) bad.push('「きろく こうしん！」が「' + covers(n) + '」の字を隠す'); });
     // 失敗（通常）：主ボタンが、始め直す面のとおりの言葉。クリア：主ボタンが「ステージへ」だけ
     var words = $all('.actions button').map(function (n) { return n.getAttribute('data-go') + (n.hasAttribute('data-primary') ? '*' : '') + n.textContent; }).join();
     var want = !r.cleared && v.mode === 'normal' ? 'mapステージへ,again*' + (r.stage > 5 ? 'セーブポイントから' : 'はじめから') : 'map*ステージへ';
@@ -2078,7 +2095,7 @@
     if (stopped) {
       if ($('h1').textContent.indexOf(String(v.result.stage)) !== 0 || $('.result-word b').textContent !== String(v.result.blocksLeft) || $('h1').textContent.indexOf('クリア') >= 0) return 'どこまで行ったか、残りの数が違う';
       if (v.result.stage !== (preset === 'miss' ? 8 : 3) || v.result.reason === 'giveUp') return '失敗した面が違う: ' + v.result.stage + v.result.reason;
-      if ($all('.beat').length > 1) return '「きろく こうしん！」が2か所にある';
+      if ($all('.beat').map(function (n) { return n.getAttribute('data-beat'); }).join() !== (preset === 'miss' ? 'bestStage' : 'bestStreak') || ui.saved.last.beats.indexOf('bestStreak') < 0) return '「きろく こうしん！」が1か所でない';
     }
     if (marks() !== (preset === 'up' ? '3,6,8,新記録' : '')) return '印が ' + marks();
     if (preset === 'gold' && (!$('[data-gold]') || v.result.bestStreak < 100 || Number($('.sum [data-score]').getAttribute('data-score')) < 10000)) return '金の★・3桁のれんぞく・5けたの合計でない';

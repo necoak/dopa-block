@@ -62,7 +62,7 @@ h1.r-name .m-gold { width: 28px; }
   line-height: 18px;
   white-space: nowrap;
 }
-.result-head .beat { position: absolute; top: -15px; left: 50%; transform: translateX(-50%); }
+.result-head .beat { position: absolute; top: -21px; left: 50%; transform: translateX(-50%); }
 .fact { position: relative; }
 .fact .beat { position: absolute; top: -7px; line-height: 16px; }
 .screen .fact.beaten { padding-top: 13px; }
@@ -154,7 +154,7 @@ h1.r-name .m-gold { width: 28px; }
   h2.r-name ~ .r-grid { row-gap: 3px; margin: 3px 0 2px; }
   h2.r-name ~ .sum { display: flex; align-items: center; justify-content: center; gap: 12px; }
   h2.r-name ~ .sum .sum-number { font-size: 46px; }
-  .result:has(.result-head .beat) { padding-top: 16px; }
+  .result:has(.result-head .beat) { padding-top: 22px; }
   .result:has(.until) .growth { --pic: min(21vw, 13.5vh); }
 }
 
@@ -188,9 +188,9 @@ h1.r-name .m-gold { width: 28px; }
   .screen.result:has(.until) { --ball: 40px; gap: 4px; padding-top: 6px; padding-bottom: 6px; }
   .result:has(.until) .m-stars { width: 40px; margin-left: -20px; }
   .result:has(.until) .grow.finished { --pic: 50px; padding-top: 3px; padding-bottom: 5px; }
-  .result:has(.until) .beaten { padding-top: 6px; padding-bottom: 2px; }
-  .result:has(.result-head .beat) { padding-top: 13px; }
-  .result-head .beat { top: -12px; line-height: 13px; }
+  .result:has(.until) .beaten { padding-bottom: 2px; }
+  .result:has(.result-head .beat) { padding-top: 18px; }
+  .result-head .beat { top: -16px; line-height: 15px; }
   h2.r-name { font-size: 14px; }
   h2.r-name ~ .r-grid { row-gap: 1px; margin: 2px 0 0; }
   h2.r-name ~ .sum .sum-number { font-size: 40px; }

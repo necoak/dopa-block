@@ -67,8 +67,9 @@
     if (made.length && $('.grow-made').textContent !== made.map(function (key) { return of(key).label; }).join('・') + ' かんせい！') bad.push('できあがりの言葉');
     if (Boolean($('.result-shards')) !== last.gained > 0 || /＋0|あと 0/.test($('.result').textContent)) bad.push('この回のかけら');
     if (last.gained && $('.result-shards').textContent.indexOf('＋' + last.gained.toLocaleString('en-US')) < 0) bad.push('この回のかけらの数');
-    // 印：いちばん先の面は失敗したときだけ、ステージの新記録はクリアしたときだけ。回のスコアの印はない
+    // 印：いちばん先の面は失敗したときだけ、ステージの新記録はクリアしたときだけ。回のスコアの印はない。失敗したときは1か所だけで、題が先（D-077）
     var beats = last.beats.filter(function (k) { return k === 'bestStreak' || (k === 'bestStage' && !last.island.cleared); }).concat(last.island.record ? ['island'] : []);
+    if (!last.island.cleared && beats.length > 1) beats = ['bestStage'];
     if (all('[data-beat]').map(function (n) { return n.getAttribute('data-beat'); }).sort().join() !== beats.sort().join()) bad.push('新記録の印');
     if (/[一-鿿々]/.test($('.growth').textContent)) bad.push('漢字がある');
     if ($('[data-growing]')) bad.push('まだ伸びている');

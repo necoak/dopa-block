@@ -60,12 +60,14 @@
       return el('p', { class: 'fact ' + cls + (more ? ' beaten' : '') }, [word(label), el('span', { 'data-nowrap': true }, [plus, el('b', { text: kit.number(value) }), w.unit]), more]);
     };
     var broke = function (name) { return o.last.beats.indexOf(name) >= 0 ? beat(name) : null; };
+    // 失敗したときの印は1か所だけ（D-077）。いちばん先の面の記録があれば題に、なければれんぞくに付ける
+    var far = r.cleared ? null : broke('bestStage');
     // 1個も消さずに終わったら、かけらは出さない（「＋0」を見せない）
     var shards = r.shards ? fact('result-shards', 'かけら', '＋', r.shards) : null;
     var growth = ui.growth.make(o.last, { mode: v.mode, still: o.still, from: shards, app: root });
     var cells = island.stages.map(cell);
     var total = sum(island);
-    var facts = el('div', { class: 'facts' }, [fact('result-streak', w.best, null, r.bestStreak, broke('bestStreak')), shards]);
+    var facts = el('div', { class: 'facts' }, [fact('result-streak', w.best, null, r.bestStreak, far ? null : broke('bestStreak')), shards]);
     var name = el(r.cleared ? 'h1' : 'h2', { class: 'r-name' }, [word(island.label), island.gold ? ui.map.gold() : null]);
     var box = el('section', { class: 'r-island', 'data-island-result': island.island, 'data-cleared': island.cleared, 'data-gold': island.gold }, [name, el('div', { class: 'r-grid' }, cells), total]);
     var back = r.restart; // 失敗した回を、どの面から始め直すか（通常だけ。ほかは null）
@@ -73,7 +75,7 @@
       r.cleared ? null : el('div', { class: 'result-head' }, [
         el('h1', { class: 'until', 'data-nowrap': true, text: r.stage + w.until }),
         el('p', { class: 'result-word', 'data-nowrap': true }, [r.stage + w.rest[0] + ' ', el('b', { text: String(r.blocksLeft) }), ' ' + w.rest[1]]),
-        broke('bestStage'),
+        far,
       ]),
       box,
       facts,
