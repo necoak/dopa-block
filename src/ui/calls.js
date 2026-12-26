@@ -15,9 +15,9 @@
   // その先は、この順に入れ替わる（同じ言葉が続かない）
   var ROUND = ['さいこー！', 'きらっきら！', 'てんさーい！', 'ドパドパ〜！'].map(function (text) { return { look: 'rainbow', text: text }; });
 
-  // ドパリールの目 → ほめ言葉。どちらのモードでも同じ言葉を使う（漢字を入れない）
-  var REEL = { x1: 'いいかんじ！', x2: 'やったね！', x3: 'すごーい！', x5: 'すごすぎるよ！', x10: 'きゃー！だいせいこう！', item: 'プレゼントだよ！' };
-  ui.reelCallOf = function (symbol) { return REEL[symbol]; };
+  // 面の評価 → 評価の言葉（view.clear.label）の下に出る、ひとこと。どちらのモードでも同じ（漢字を入れない）
+  var GRADE = { best: 'かんぺき！', great: 'とっても じょうず！', close: 'まにあったー！', good: 'いいかんじ！', plain: 'ぜんぶ けせたね！' };
+  ui.gradeCallOf = function (grade) { return GRADE[grade]; };
 
   // れんぞくの数 → かけ声 { look, text }。まだなら null
   ui.callOf = function (n) {

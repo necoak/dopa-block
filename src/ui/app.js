@@ -30,7 +30,8 @@
   };
 
   // 画面の一覧（tools/shot.mjs と e2e が読む）
-  var SCREENS = ['title', 'play', 'result'];
+  // clear（面の終わり）は、プレイ画面に札を重ねたもの。遊んでいる途中は play のままで、見本として開いたときだけ clear になる
+  var SCREENS = ['title', 'play', 'clear', 'result'];
   // 見本と自己テストに出す盤の id（面の順）。ふだんの回は、シードで盤が変わる
   var BOARDS = {
     normal: ['n004', 'n005', 'n006', 'n079', 'n129', 'n154', 'n080', 'n196'],
@@ -51,16 +52,20 @@
 
   // 見本：開くたびに同じ見た目になる状態（乱数は固定。時刻や終わらないアニメーションを入れない）
   // series：タイトルの見本でシリーズの見分けを上書きする値（ホスト名を見ない）
-  // run：回の作り方。seed と from はエンジンの create へ（boards は BOARDS を足す）、moves・then・until は playOut（下）。
-  // リールの目は、seed を選んで出す（画面が目を決めない）
+  // run：回の作り方。seed と from はエンジンの create へ（boards は BOARDS を足す）、ほかは playOut（下）。
+  // 評価は、指した手から決まる（画面が決めない）。もらうアイテムの種類は seed で変わる
   var THIRD = { stage: 3, items: { hammer: 1, bomb: 1 } };
+  // 1面めから遊んで、3面めは置き直しが2手よけい。clear を見本なしで開いたときも、これ
+  var GREAT = { mode: 'normal', solve: 3, detours: { 3: [0, 2] }, moves: 19 };
+  // 8面を消し切って、評価がいろいろ（result を見本なしで開いたとき）
+  var MIXED = { mode: 'normal', solve: 9, detours: { 2: [0, 2], 3: [0, 10], 4: [12, 2], 6: [0, 2], 7: [10, 8] } };
   var PRESETS = [
     { screen: 'title', preset: 'series-link', series: 'link' },
     { screen: 'title', preset: 'moved', series: 'moved' },
     { screen: 'play', preset: 'normal', run: { mode: 'normal', from: THIRD } },
     { screen: 'play', preset: 'big', run: { mode: 'normal', from: { stage: 8, items: { hammer: 1, bomb: 1, rocket: 1 } } } },
-    // 残り1手、ブロック3個。解き方の24手のあと、1手置き直したところ（5の倍数で4手戻っている）
-    { screen: 'play', preset: 'last', run: { mode: 'normal', from: { stage: 8, movesLeft: 22, items: { hammer: 1 } }, moves: 24, then: [[6, 3, 4]] } },
+    // 残り1手、ブロック3個。解き方の24手のあと、1手置き直したところ
+    { screen: 'play', preset: 'last', run: { mode: 'normal', from: { stage: 8, movesLeft: 26, items: { hammer: 1 } }, moves: 24, then: [[6, 3, 4]] } },
     { screen: 'play', preset: 'item', run: { mode: 'normal', from: THIRD }, look: { held: 'bomb', aim: { x: 3, y: 4 } } },
     { screen: 'play', preset: 'rocket', run: { mode: 'normal', from: { stage: 3, items: { hammer: 1, rocket: 1 } } }, look: { held: 'rocket', aim: { x: 2, y: 3, dir: 'col' } } },
     { screen: 'play', preset: 'dopa', run: { mode: 'dopa' } },
@@ -83,15 +88,22 @@
     // れんぞく11個め。かけ声の字と、盤のうしろの光（下ごしらえ3手のあと、続けて11個）
     { screen: 'play', preset: 'call', run: { mode: 'normal', from: THIRD, moves: 14 }, look: { shout: true } },
     // 持ち手数がなくなったところ（続けて7個出したあと）
-    { screen: 'play', preset: 'stuck', run: { mode: 'normal', from: { stage: 3, movesLeft: 9, items: { hammer: 1, bomb: 1 } }, moves: 10 } },
-    // 面の終わり。リールが止まったところ（×10、バクダン、ドパモードの ×5）
-    { screen: 'play', preset: 'reel', run: { seed: 23, mode: 'normal', from: THIRD, moves: 19 } },
-    { screen: 'play', preset: 'reel-item', run: { seed: 34, mode: 'normal', from: THIRD, moves: 19 } },
-    { screen: 'play', preset: 'reel-dopa', run: { seed: 11, mode: 'dopa', until: 'clear' } },
+    { screen: 'play', preset: 'stuck', run: { mode: 'normal', from: { stage: 3, movesLeft: 10, items: { hammer: 1, bomb: 1 } }, moves: 10 } },
+    // 面の終わり。どれも3面め（最短19手、始め30手）を消し切ったところ
+    { screen: 'clear', preset: 'great', run: GREAT },
+    { screen: 'clear', preset: 'best', run: { mode: 'normal', from: { stage: 3, items: { hammer: 1, bomb: 1, rocket: 1 } }, moves: 19 } },
+    { screen: 'clear', preset: 'item', run: { seed: 2, mode: 'normal', from: THIRD, moves: 19 } },
+    { screen: 'clear', preset: 'close', run: { mode: 'normal', from: { stage: 3, movesLeft: 19, items: { hammer: 1 } }, moves: 19 } },
+    { screen: 'clear', preset: 'good', run: { mode: 'normal', from: THIRD, detours: { 3: [11, 2] }, moves: 19 } }, // 半分で途切れた
+    { screen: 'clear', preset: 'plain', run: { mode: 'normal', from: THIRD, detours: { 3: [11, 8] }, moves: 19 } },
+    { screen: 'clear', preset: 'dopa', run: { mode: 'dopa', until: 'clear' } },
+    // れんぞくが3桁（出せないものはハンマーで壊して、途切れさせない）
     { screen: 'result', preset: 'clear', run: { mode: 'normal', until: 'result' } },
     // 6面めで手数がなくなって、おわった（残り3個）
-    { screen: 'result', preset: 'miss', run: { mode: 'normal', from: { movesLeft: 60 }, until: 'result', quit: 6 } },
+    { screen: 'result', preset: 'miss', run: { mode: 'normal', solve: 6, detours: { 2: [0, 8], 4: [12, 6] }, moves: 15, quit: true } },
     { screen: 'result', preset: 'dopa', run: { mode: 'dopa', until: 'result' } },
+    // 3面めで「おわる」。遊び直せる面と、まだ着いていない面
+    { screen: 'result', preset: 'dopa-stop', run: { mode: 'dopa', until: 'result', detours: { 2: [6, 2] }, stop: [3, 8] } },
   ];
   ui.listScreens = function () {
     return SCREENS.slice();
@@ -125,28 +137,69 @@
     return Dopa.engine.create({ seed: seed || 1, mode: mode, from: Object.assign({ boards: BOARDS[mode] }, from) });
   }
 
-  // 見本の回：決まった操作を順に指す。moves は、その面の解き方の始めの何手か（then は、そのあとの手）。
-  // until があれば、その局面まで進める（出せるものを出し、出せるものがなくなったら、数を足したハンマーで壊す）。
-  // quit があれば、その面で持ち手数がなくなったときに「おわる」
+  // 見本の回：決まった操作を順に指す。
+  // - solve：この面に着くまで、解き方のとおりに消し切る（面の数より大きければ、結果まで）。moves：着いた面の解き方の、始めの何手か（then は、そのあとの手）
+  // - detours：{ 面: [何手めのあと, 手数] }。そこで、1個を行ったり来たりさせて手数を使う（れんぞくも途切れる）
+  // - until：その局面まで進める（出せるものを出し、出せるものがなくなったら、数を足したハンマーで壊す）。
+  //   stop：[面, 手数]。その面でそれだけ指したところで「おわる」
+  // - quit：最後に、手数がなくなるまで置き直して「おわる」
   function playOut(run) {
-    var from = run.until && run.mode === 'normal' ? Object.assign({ items: { hammer: 99 } }, run.from) : run.from;
-    var state = createFixed(run.mode, from, run.seed);
-    if (!run.until) {
-      var way = run.moves ? SOLUTION[BOARDS.normal[Dopa.engine.view(state).stage - 1]].slice(0, run.moves) : [];
-      way.concat(run.then || []).forEach(function (m) { state = act(state, { type: 'move', id: m[0], to: { x: m[1], y: m[2] } }); });
-      return state;
-    }
-    var once = function () {
+    var state = createFixed(run.mode, run.until && run.mode === 'normal' ? { items: { hammer: 99 } } : run.from, run.seed);
+    var solve = function (count) {
+      var stage = state.stage;
+      var way = SOLUTION[BOARDS.normal[stage - 1]].slice(0, count);
+      var detour = (run.detours && run.detours[stage]) || [-1, 0];
+      way.forEach(function (m, i) {
+        if (i === detour[0]) for (var k = 0; k < detour[1]; k++) state = wander(state, k);
+        state = act(state, { type: 'move', id: m[0], to: { x: m[1], y: m[2] } });
+      });
+    };
+    var out = function () {
       var b = Dopa.engine.view(state).board;
-      if (state.phase === 'stuck' && state.stage === run.quit) return { type: 'giveUp' };
       for (var i = 0; i < b.blocks.length; i++) {
-        var out = Dopa.board.reach(b, b.blocks[i].id).filter(function (r) { return r.exit; })[0];
-        if (out && state.phase === 'play') return { type: 'move', id: b.blocks[i].id, to: { x: out.x, y: out.y } };
+        var exit = Dopa.board.reach(b, b.blocks[i].id).filter(function (r) { return r.exit; })[0];
+        if (exit) return { type: 'move', id: b.blocks[i].id, to: { x: exit.x, y: exit.y } };
       }
       return { type: 'item', item: 'hammer', x: b.blocks[0].x, y: b.blocks[0].y };
     };
-    while (state.phase !== run.until) state = act(state, state.phase === 'clear' ? { type: 'next' } : once());
-    return state;
+    var turns = 0; // この面で何手めか（detours のため。よけいな手は数えない）
+    while (run.until && state.phase !== run.until && !(run.stop && state.stage === run.stop[0] && turns === run.stop[1])) {
+      var stray = run.detours && run.detours[state.stage];
+      if (state.phase === 'clear') {
+        state = act(state, { type: 'next' });
+        turns = 0;
+        continue;
+      }
+      if (stray && stray[0] === turns) for (var n = 0; n < stray[1]; n++) state = wander(state, n);
+      state = act(state, out());
+      turns++;
+    }
+    if (run.stop) return act(state, { type: 'giveUp' });
+    while (run.solve && state.phase !== 'result' && state.stage < run.solve) {
+      solve();
+      state = act(state, { type: 'next' });
+    }
+    if (run.moves) solve(run.moves);
+    (run.then || []).forEach(function (m) { state = act(state, { type: 'move', id: m[0], to: { x: m[1], y: m[2] } }); });
+    if (!run.quit) return state;
+    for (var k = 0; state.phase !== 'stuck'; k++) state = wander(state, k);
+    return act(state, { type: 'giveUp' });
+  }
+
+  // 出さずに1手使う。k が偶数なら1個を隣へ動かし、奇数ならその1個を元のマスへ戻す
+  var strayed = null;
+  function wander(state, k) {
+    if (k % 2) return act(state, strayed);
+    var b = Dopa.engine.view(state).board;
+    for (var i = 0; i < b.blocks.length; i++) {
+      var k0 = b.blocks[i];
+      var cells = Dopa.board.reach(b, k0.id).filter(function (r) { return !r.exit; });
+      var next = cells.filter(function (r) { return r.x !== k0.x || r.y !== k0.y; })[0];
+      if (!next || cells.every(function (r) { return r.x !== k0.x || r.y !== k0.y; })) continue; // 出口の前にいるものは、戻すと出てしまう
+      strayed = { type: 'move', id: k0.id, to: { x: k0.x, y: k0.y } };
+      return act(state, { type: 'move', id: k0.id, to: { x: next.x, y: next.y } });
+    }
+    throw new Error('見本の回で、置き直せるブロックがない');
   }
 
   // 見本の状態を作る。知らない見本なら false
@@ -289,20 +342,63 @@
     ui.play.enter(root, app.state, { still: app.still, preset: app.look });
   }
 
+  function renderClear(root) {
+    if (!app.state) app.state = playOut(GREAT);
+    renderPlay(root);
+  }
+
   // ---- 結果 ----
   // ドパモードは、ひらがな・カタカナだけで、手数を出さない（D-018）
   var RESULT_WORDS = {
-    normal: { done: '面クリア！', until: '面まで いけたね！', praise: 'ぜんぶ消せたね、すごーい！', rest: ['面めは、あと', '個だったよ'], best: 'いちばん長いれんぞく', unit: '個', shards: 'かけら', moves: 'つかった手数', movesUnit: '手', again: 'もう1回', title: 'タイトルへ' },
-    dopa: { done: 'めん クリア！', until: 'めんまで いけたね！', praise: 'ぜんぶ けせたね、すごーい！', rest: ['めんめは、あと', 'こ だったよ'], best: 'いちばん ながい れんぞく', unit: 'こ', shards: 'かけら', again: 'もう1かい', title: 'タイトルへ' },
+    normal: { done: '面クリア！', until: '面まで いけたね！', praise: 'ぜんぶ消せたね、すごーい！', rest: ['面めは、あと', '個だったよ'], score: 'スコア', stage: '面', now: 'ここまで', best: '最高のれんぞく', unit: '個', shards: 'かけら', again: 'もう1回', title: 'タイトルへ' },
+    dopa: { done: 'めん クリア！', until: 'めんまで いけたね！', praise: 'ぜんぶ けせたね、すごーい！', rest: ['めんめは、あと', 'こ だったよ'], score: 'スコア', stage: 'めん', now: 'ここまで', best: 'さいこう れんぞく', unit: 'こ', shards: 'かけら', replay: 'すきな めんから もういちど！', again: 'もう1かい', title: 'タイトルへ' },
   };
 
+  // 面の並び。消し切った面には評価、途中で終わった面には「ここまで」、着いていない面は数字だけ。
+  // ドパモードは、着いた面がボタンになり、押すとその面から遊び直せる（D-043）
+  function stageList(v, w, on) {
+    var r = v.result;
+    var first = (r.cleared ? r.stages : r.stage - 1) - r.grades.length + 1; // grades の1つめの面（見本は、途中の面から始まることがある）
+    var list = [];
+    for (var stage = 1; stage <= r.stages; stage++) list.push(stageCell(stage, r.grades[stage - first], stage <= r.stage, r, w, on));
+    return el('div', { class: 'stages', 'data-grades': true }, list);
+  }
+  function stageCell(stage, key, reached, r, w, on) {
+    var grade = key && Dopa.config.rating.grades.filter(function (g) { return g.key === key; })[0];
+    var again = reached && w.replay;
+    var word = grade ? grade.label : reached && !r.cleared && stage === r.stage ? w.now : null;
+    return el(again ? 'button' : 'div', {
+      type: again ? 'button' : null,
+      class: 'stage-cell' + (reached ? '' : ' far'),
+      'data-grade': key,
+      'data-replay': again ? stage : null,
+      onclick: again ? on(function () { replay(stage); }) : null,
+    }, [
+      el('span', { class: 'stage-name', 'data-nowrap': true }, [again ? kit.icon('again') : null, el('b', { text: String(stage) }), w.stage]),
+      word ? el('span', { class: 'stage-word', 'data-nowrap': true, text: word }) : null,
+    ]);
+  }
+
+  // 着いた面を選んで、そこから遊び直す。盤・残すスコア・かけらは、エンジンが決める
+  function replay(stage) {
+    var r = Dopa.engine.replay(app.state, stage);
+    if (r.events[0].type === 'rejected') return;
+    app.state = r.state;
+    app.look = null;
+    app.still = false;
+    show('play');
+  }
+
   function renderResult(root) {
-    if (!app.state) app.state = playOut({ mode: 'normal', until: 'result' });
+    if (!app.state) app.state = playOut(MIXED);
     var v = Dopa.engine.view(app.state);
     var w = RESULT_WORDS[v.mode];
     var openAt = app.still ? 0 : performance.now() + ui.timing().guard; // 盤の連打が、ボタンに届かないように
     var on = function (fn) {
       return function () { if (performance.now() >= openAt) fn(); };
+    };
+    var fact = function (cls, label, value) {
+      return el('p', { class: 'fact ' + cls }, [el('span', { 'data-nowrap': true, text: label }), el('span', { 'data-nowrap': true }, [el('b', { text: kit.number(value) }), w.unit])]);
     };
     root.setAttribute('data-phase', v.phase);
     root.appendChild(
@@ -312,14 +408,12 @@
           el('p', { class: 'result-word', 'data-nowrap': true }, v.result.cleared ? [w.praise] : [v.result.stage + w.rest[0] + ' ', el('b', { text: String(v.result.blocksLeft) }), ' ' + w.rest[1]]),
         ]),
         el('div', { class: 'medal' }, [
-          el('div', { class: 'medal-row' }, Dopa.config.colors.map(function (c) { return kit.jelly({ color: c.key, x: 0, y: 0, w: 1, h: 1 }); })),
-          el('p', { class: 'medal-label', 'data-nowrap': true, text: w.best }),
-          el('p', { class: 'medal-number', 'data-nowrap': true }, [el('b', { text: String(v.result.bestStreak) }), el('span', { text: w.unit })]),
+          el('p', { class: 'medal-label', 'data-nowrap': true, text: w.score }),
+          el('p', { class: 'medal-number', 'data-nowrap': true, 'data-score': v.result.score, text: kit.number(v.result.score) }),
         ]),
-        el('p', { class: 'result-shards', 'data-nowrap': true }, [w.shards + ' ', el('b', { text: String(v.result.shards) }), ' ' + w.unit]),
-        w.moves
-          ? el('p', { class: 'result-moves', 'data-nowrap': true }, [w.moves + ' ', el('b', { text: String(v.result.movesUsed) }), ' ' + w.movesUnit])
-          : null,
+        w.replay ? el('p', { class: 'replay-word', 'data-nowrap': true, text: w.replay }) : null,
+        stageList(v, w, on),
+        el('div', { class: 'facts' }, [fact('result-streak', w.best, v.result.bestStreak), fact('result-shards', w.shards, v.result.shards)]),
         el('div', { class: 'actions' }, [
           el('button', { type: 'button', 'data-go': 'title', onclick: on(function () { show('title'); }) }, [el('span', { 'data-nowrap': true, text: w.title })]),
           el('button', { type: 'button', class: 'primary', 'data-primary': true, 'data-go': 'again', onclick: on(function () { start(v.mode); }) }, [el('span', { 'data-nowrap': true, text: w.again })]),
@@ -328,7 +422,7 @@
     );
   }
 
-  var RENDER = { title: renderTitle, play: renderPlay, result: renderResult };
+  var RENDER = { title: renderTitle, play: renderPlay, clear: renderClear, result: renderResult };
 
   function show(screen) {
     app.screen = screen;

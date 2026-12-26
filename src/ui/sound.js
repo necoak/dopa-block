@@ -216,12 +216,7 @@
     stuck: function () {
       [659.26, 523.25, 587.33].forEach(function (hz, i) { bell(hz, 0.3, 0.2, i * 0.13); });
     },
-    // ドパリール：1つ進むごとに「カタッ」。止まる前ほど、低くはっきり鳴る。step は 0（始め）〜 1（終わり）
-    reel: function (o) {
-      tone({ from: 1180 - 380 * o.step, to: 700 - 200 * o.step, len: 0.04, vol: 0.1 + 0.1 * o.step, type: 'triangle' });
-      hiss({ type: 'bandpass', from: 2600, to: 1800, len: 0.016, vol: 0.14 + 0.1 * o.step });
-    },
-    // 止まった：「ドン」と鳴ってから、倍率が大きいほど長く駆け上がる。アイテムは、箱が開くように「ポンッ、キラン」
+    // 評価の札が出そろった：「ドン」と鳴ってから、倍率が大きいほど長く駆け上がる。アイテムは、箱が開くように「ポンッ、キラン」
     hit: function (o) {
       tone({ from: 240, to: 80, len: 0.16, vol: 0.5 });
       if (o.item) {
@@ -233,7 +228,7 @@
       var count = o.big ? notes.length : Math.min(5, o.multiplier + 1);
       for (var i = 0; i < count; i++) bell(notes[i], 0.32, 0.24, i * 0.06);
       if (!o.big) return;
-      // ×10：花火が3つ開いて、和音が長く響く
+      // big（いちばん上の評価）：花火が3つ開いて、和音が長く響く
       [0.05, 0.3, 0.55].forEach(function (at, k) {
         tone({ from: 160 + k * 25, to: 46, len: 0.3, vol: 0.6, at: at });
         hiss({ from: 3800, to: 260, len: 0.3, vol: 0.45, at: at });

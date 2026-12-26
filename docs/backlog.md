@@ -547,8 +547,8 @@ PO の返事（2026-12-25）：Q-19・Q-20 とも案のとおり（D-042。企�
 | # | タスク | 担当 | 大きさ | 状態 |
 | --- | --- | --- | --- | --- |
 | T-207 | エンジン：面ごとの手数、連発・評価・スコア、リールを消す、記録、測定（I1〜I6）と調整 | dev-engine | 1時間 | QA待ち |
-| T-208 | 画面（1）：面ごとの手数、面の終わりの評価・スコア、結果 | dev-ui | 1時間 | 作業中 |
-| T-209 | 画面（2）：画面全体の演出（ほめ言葉9個めから、評価の言葉） | dev-ui | 1時間 | 未着手 |
+| T-208 | 画面（1）：面ごとの手数、面の終わりの評価・スコア、結果 | dev-ui | 1時間 | QA待ち |
+| T-209 | 画面（2）：画面全体の演出（ほめ言葉9個めから、評価の言葉） | dev-ui | 1時間 | 作業中 |
 | T-210 | 検証（T-207〜T-209 と T-301。H-017） | qa | 1時間 | 未着手 |
 
 ### 見本の表
@@ -838,4 +838,5 @@ M3 のあとの画面と見本は29（`title` 5、`play` 14、`result` 6、`albu
 | H-017 | `tests/flow/spec.test.js` の7節は模型の数を直に持ち、企画書と `config.js` がずれても合格していた。倍率と同じように、企画書の表から読んで突き合わせる形にする（qa） | 2026-12-25 | 残り。M3 の回5 |
 | H-018 | `docs/api.md` 8節（PM）：(1) `startItems` の「いまのコードにはまだない」を消す（T-301 で入った）。(2) `run` だけを `null` にする条件に「色の割り当てが4色の並べ替えでない」を足す | 2026-12-25 | 済み（2026-12-25。D-041 と同じ直しに入れた） |
 | H-019 | `tests/e2e/support.mjs` の `SHORT_SCREENS` に `clear` を足す（面の終わりも、高さ560で1画面。e2e）。それまでは `node tools/shot.mjs clear --sizes 360x560` で見る。`play:reel` の3つは基準画像を作らず、`clear` の8つと `play:call-big` を H-002 の一覧に入れる | 2026-12-25 | 残り。e2e が回せる最初のセッション（H-002 といっしょに） |
-| H-020 | `docs/api.md` に `Dopa.engine.replay`（D-043。T-207 の最後の条件。成功すると `stageStarted`〔`moves: null`〕、断るときは `rejected`〔`phase`〕。最高のれんぞくと `movesUsed` も0から。やり直した回を途中で「おわる」と、それより先の面は選べなくなる）と、`playOne` の戻り値の `score`・`shards`を足す（PM）。`docs/dev-plan.md` 43・170・172行と `.claude/agents/dev-ui.md` の「リール」を直す（PO） | 2026-12-25 | 残り。試遊に出したあと |
+| H-020 | `docs/api.md` に `Dopa.engine.replay`（D-043。T-207 の最後の条件。成功すると `stageStarted`〔`moves: null`〕、断るときは `rejected`〔`phase`〕。最高のれんぞくと `movesUsed` も0から。やり直した回を途中で「おわる」と、それより先の面は選べなくなる）と、`playOne` の戻り値の `score`・`shards`を足す（PM）。目印 `data-replay`・`data-gift`・`data-clear` と見本 `result:dopa-stop` も足す。`docs/dev-plan.md` 43・170・172行と `.claude/agents/dev-ui.md` の「リール」を直す（PO） | 2026-12-25 | 残り。試遊に出したあと |
+| H-021 | `tests/e2e/support.mjs` の `SHORT_SCREENS` に `clear` を足し、`tests/e2e/targets.json` を作り直す（e2e。H-002 といっしょに） | 2026-12-26 | 残り |
