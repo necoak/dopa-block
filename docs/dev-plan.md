@@ -40,7 +40,7 @@ flowchart TD
 | シニアPM | `.claude/agents/senior-pm.md` | PO（とPO経由のPM）が困ったときに、選択肢と推奨を返す | なし（読むだけ） |
 | PMO | `.claude/agents/pmo.md` | コマンドの出力とファイルから状況を集め、次のセッションが読める形にまとめる | `docs/status.md` |
 | dev-engine | `.claude/agents/dev-engine.md` | ゲームのルール、乱数、保存形式、バランス検証ツール | `src/engine/`、`tests/engine/`、`tests/helpers/`、`tests/index.js`、`tools/sim.mjs`、`tools/boards.mjs` |
-| dev-ui | `.claude/agents/dev-ui.md` | 画面、リール、ゲーム固有の演出、効果音、自己テストと見本、ビルド、スクリーンショット | `src/ui/`、`src/styles/`、`src/index.html`、`tools/build.mjs`、`tools/minify.mjs`、`tools/shot.mjs`、`tests/build/` |
+| dev-ui | `.claude/agents/dev-ui.md` | 画面、ゲーム固有の演出、効果音、自己テストと見本、ビルド、スクリーンショット | `src/ui/`、`src/styles/`、`src/index.html`、`tools/build.mjs`、`tools/minify.mjs`、`tools/shot.mjs`、`tests/build/` |
 | qa | `.claude/agents/qa.md` | 検証、通しプレイの自動テスト、静的チェック、基準画像の変化の判定、合否の判定 | `tests/flow/`、`tests/static/`、`tools/check.mjs`、`tools/check-words.mjs`、`tools/gate.mjs`、`docs/qa/` |
 | e2e（テストエージェント） | `.claude/agents/e2e.md` | e2e を回す（全画面・全見本の自己テストと基準画像との比較）。落ちたら切り分け、テスト側の問題は直し、ゲームの不具合は差し戻す（S-01） | `tests/e2e/`（基準画像を含む）、`e2e.config.mjs`、`tools/e2e.mjs` |
 
@@ -167,9 +167,9 @@ flowchart LR
 | --- | --- | --- |
 | M0 準備 | 企画書の確定、`docs/api.md`、禁止語、`config.js` の骨組み、見本のゲームの片付けの計画 | `node tools/gate.mjs --quick` が全部合格（見本のゲームのまま）。不変条件は「未測定」と出る（盤ができる M2 で測る）。`npm run e2e -- --check` の結果を `docs/status.md` に書いた。`git push --dry-run` が通る |
 | M1 手ざわりの試作 | 盤の規則（動かす・出口・れんぞく・詰みなし）、ハンマーとバクダン、通常3面とドパモード3面、プレイ画面、れんぞくの演出と音。**完了（2026-12-25、D-031）** | 1枚の HTML でスマホで遊べる。規則の単体テストが通る。**ユーザーが触って「続ける」と決める**（だめなら規則から直す） |
-| M2 盤とルール | `tools/boards.mjs`、盤300、8面の回、持ち手数、取り消し、ロケット、ドパリール、かけらと模型、保存形式、`tools/sim.mjs` | `node tools/sim.mjs` が I1〜I5 をすべて測り、満たす。通しプレイの自動テスト1万回で例外がない |
+| M2 盤とルール | `tools/boards.mjs`、盤300、8面の回、持ち手数、取り消し、ロケット、面の評価とスコア、かけらと模型、保存形式、`tools/sim.mjs` | `node tools/sim.mjs` が I1〜I5 をすべて測り、満たす。通しプレイの自動テスト1万回で例外がない |
 | M3 画面と保存 | 全画面と画面遷移、図鑑、localStorage、続きから、画面ごとの見本と自己テスト | 全画面・全見本が自己テストに合格し、基準画像がそろう（e2e の4つの環境）。localStorage が使えなくても遊べる |
-| M4 演出と音 | アイテム・リール・面の終わりの演出、効果音、振動（れんぞくの音と演出は M1 で済み：T-114・T-115） | 演出の途中でも操作できる。`prefers-reduced-motion` で短くなる |
+| M4 演出と音 | アイテム・面の終わりの演出、効果音、振動（れんぞくの音と演出は M1 で済み：T-114・T-115） | 演出の途中でも操作できる。`prefers-reduced-motion` で短くなる |
 | M5 調整・QA・公開 | 難しさの調整、企画書の数値の更新、総合テスト、実機の確認、ハブへの掲載 | 不変条件をすべて満たす。全ゲートに合格。ユーザーが公開を決める |
 
 ### 受け入れの分け方
