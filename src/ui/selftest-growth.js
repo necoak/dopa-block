@@ -21,7 +21,14 @@
     ui.app.state = state || ui.app.state;
     ui.saved.arrive(ui.app.state, had, records);
     ui.app.still = false;
-    ui.show('result');
+    var T = ui.timing();
+    var tally = T.tally;
+    T.tally = null; // 面の数え上げは selftest-play.js で見る。ここは、そのあとの伸びから
+    try {
+      ui.show('result');
+    } finally {
+      T.tally = tally;
+    }
     return ui.saved.last;
   }
   function parts(node) { return all('.part', node).filter(function (n) { return getComputedStyle(n).visibility === 'visible'; }).length; }
@@ -60,7 +67,9 @@
     if (made.length && $('.grow-made').textContent !== made.map(function (key) { return of(key).label; }).join('・') + ' かんせい！') bad.push('できあがりの言葉');
     if (Boolean($('.result-shards')) !== last.gained > 0 || /＋0|あと 0/.test($('.result').textContent)) bad.push('この回のかけら');
     if (last.gained && $('.result-shards').textContent.indexOf('＋' + last.gained.toLocaleString('en-US')) < 0) bad.push('この回のかけらの数');
-    if (all('[data-beat]').map(function (n) { return n.getAttribute('data-beat'); }).sort().join() !== last.beats.slice().sort().join()) bad.push('新記録の印');
+    // 印：いちばん先の面は失敗したときだけ、ステージの新記録はクリアしたときだけ。回のスコアの印はない
+    var beats = last.beats.filter(function (k) { return k === 'bestStreak' || (k === 'bestStage' && !last.island.cleared); }).concat(last.island.record ? ['island'] : []);
+    if (all('[data-beat]').map(function (n) { return n.getAttribute('data-beat'); }).sort().join() !== beats.sort().join()) bad.push('新記録の印');
     if (/[一-鿿々]/.test($('.growth').textContent)) bad.push('漢字がある');
     if ($('[data-growing]')) bad.push('まだ伸びている');
     return bad.join(' / ');
@@ -107,7 +116,6 @@
     var done = last.steps.filter(function (s) { return s.done; }).map(function (s) { return s.model; }).join();
     if (done !== (p === 'model' ? 'dinosaur' : '')) return 'この見本でできあがる模型が違う: ' + done;
     if ((p === 'all') !== !Dopa.progress.view(last.progress).current) return 'ぜんぶできた形かどうかが違う';
-    if (p === 'clear' && last.beats.length < 2) return '新記録の印が少ない';
     return wrong() || onePage() || true;
   }, { screen: 'result' });
 
@@ -133,7 +141,7 @@
       var seenMade = 0;
       var high = first.from;
       var bow = false;
-      var top = $('.medal').getBoundingClientRect().top;
+      var top = $('.sum').getBoundingClientRect().top;
       while (growing() && performance.now() - t < 4000) {
         var n = $('.growth [data-model="' + first.model + '"]');
         var have = n ? Number(n.getAttribute('data-have')) : high;
@@ -141,7 +149,7 @@
         high = have;
         if ($('.finished')) seenMade = Math.max(seenMade, $('.grow-made').textContent.split('・').length);
         if ($('[data-show="best"] .bow')) bow = true;
-        need(Math.abs($('.medal').getBoundingClientRect().top - top) < 1, c[0] + '：途中でスコアの場所が動いた');
+        need(Math.abs($('.sum').getBoundingClientRect().top - top) < 1, c[0] + '：途中でスコアの場所が動いた');
         await kit.sleep(15);
       }
       var ms = Math.round(performance.now() - t);
@@ -258,15 +266,19 @@
 
   // ---- いちばん混む形 ----
   // 見本の回のまま、かけらと記録を変えて、できあがり・新記録が重なったときも1画面に収まるか
-  ['clear', 'miss', 'miss-front', 'dopa'].forEach(function (preset) {
+  ['clear', 'up', 'gold', 'miss', 'miss-front', 'dopa'].forEach(function (preset) {
     kit.moving('結果：模型ができて、新記録も重なったとき（' + preset + '）、1画面に収まる', 'result', preset, function (ctx) {
       ui.motionOverride = 'reduce';
       var gain = Dopa.engine.view(ui.app.state).result.shards;
       var low = { bestStage: 1, bestStreak: 1, bestScore: { normal: 1, dopa: 1 } };
+      var ones = [1, 1, 1, 1, 1, 1, 1, 1, 1, 1];
+      var before = { normal: [ones], dopa: [ones] };
       var seen = 0;
       MODELS.map(function (m) { return upTo(m.key) - 1; }).concat(upTo('house') + 1 - Math.max(1, gain - 700), upTo('dinosaur') - gain + 1, upTo('robot') + 90000).forEach(function (had) {
         if (had < 0) return;
+        ui.saved.data.progress.shown = Dopa.progress.cleanScores(before); // 前のクリアより、どの面も上がっている
         var last = arrive(had, low);
+        need(last.island.record === last.island.cleared, 'ステージの新記録でない');
         need(last.beats.length === (Dopa.engine.view(ui.app.state).mode === 'normal' ? 3 : 1), '新記録が ' + last.beats.join());
         var bad = wrong() || onePage() || kit.wrongResult();
         need(!bad, had + '個から：' + bad);

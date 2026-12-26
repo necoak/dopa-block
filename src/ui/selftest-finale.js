@@ -31,7 +31,8 @@
       if (Math.abs(n.getBoundingClientRect().top - $all('.fin-medal')[i - (i % 5)].getBoundingClientRect().top) > 1) bad.push('メダルが5つずつでない');
     });
     var score = $('.finale [data-score]');
-    if (score.getAttribute('data-score') !== String(r.score) || score.textContent !== comma(r.score)) bad.push('スコア');
+    var total = Dopa.progress.map(ui.saved.data.progress, v.mode).islands[v.island - 1].score; // 一覧と同じ、ステージのスコア
+    if (score.getAttribute('data-score') !== String(total) || score.textContent !== comma(total) || $('.fin-score').textContent !== 'ステージのスコア' + comma(total)) bad.push('スコア');
     // 字が画面の幅いっぱい（8割以上）で、画面からはみ出さない
     var app = $('#app').getBoundingClientRect();
     $all('.fin-line').forEach(function (line) {
@@ -60,10 +61,8 @@
     return at.length > 60 && at.length <= ui.timing(true).show.most || '粒が ' + at.length;
   }, { screen: 'finale' });
 
-  ui.registerSelfTest('結果：お祝いの見た目は、消し切った回だけ', function () {
-    var want = result().cleared;
-    var all = [Boolean($('[data-cleared]')), Boolean($('.result h1 .crown')), Boolean($('.dress'))];
-    return all.every(function (k) { return k === want; }) || '消し切った ' + want + '、見た目 ' + all.join();
+  ui.registerSelfTest('結果：一覧と同じすっきりした形で、かんむり・紙ふぶき・影のある札を置かない', function () {
+    return !$('.result .crown, .dress, .medal, .result img') && $all('.r-island *').every(function (n) { return getComputedStyle(n).backgroundImage === 'none'; }) || '飾りがある';
   }, { screen: 'result' });
 
   // ---- 動き ----
@@ -141,8 +140,9 @@
     need(most > 60 && most <= S.most, '粒が ' + most);
     need(flashes.length === 3 && dark <= 0.35 && flashes[1] - flashes[0] > S.lightGap && flashes[2] - flashes[1] > S.lightGap, '光 ' + flashes.map(Math.round).join() + '、濃さ ' + dark);
     need(!$('[data-show]') && !$('.spark'), '演出の層が残っている');
+    need($('[data-tally]') && await kit.until(function () { return !$('.fin-veil'); }, 800), '数え上げが始まらないか、色が残っている');
+    need(await kit.until(function () { return !$('[data-tally]'); }, 3000) && $('[data-growing]'), '続けて、模型の伸びが始まらない');
     need(disk.writes.length === writes && !kit.wrongResult(), 'お祝いのあとで、保存か結果が変わった: ' + kit.wrongResult());
-    need($('[data-growing]') && await kit.until(function () { return !$('.fin-veil'); }, 800), '模型の伸びが始まらないか、色が残っている');
     return { ok: true, detail: '結果まで ' + Math.round(ms) + 'ms、粒は最大 ' + most };
   });
 
@@ -206,6 +206,9 @@
         await kit.sleep(20);
       }
       ui.sound.spy = null;
+      kit.click('[data-go="map"]'); // 数え上げの途中：出そろうだけ
+      need(ui.app.screen === 'result' && !kit.wrongResult(), '数え上げの途中の1回めで進んだか、出そろわない: ' + kit.wrongResult());
+      await kit.sleep(ui.timing().guard + 20);
       kit.click('[data-go="map"]');
       need(ui.app.screen === 'map', '「ステージへ」で一覧へ行けない');
     }
@@ -239,6 +242,6 @@
     await kit.sleep(ui.timing().guard + 30);
     again();
     kit.giveUp();
-    need(ui.app.screen === 'result' && !$('[data-cleared]') && !$('.crown'), '途中でおわったのに、お祝いになった');
+    need(ui.app.screen === 'result' && !$('[data-cleared]'), '途中でおわったのに、お祝いになった');
   });
 })();

@@ -757,6 +757,8 @@ html:has(#app:is([data-screen="play"], [data-screen="clear"])) { overscroll-beha
 .card-total { font-size: 14px; font-weight: 700; }
 .card-total b { font-size: 17px; }
 .card-tap { color: var(--ink-weak); font-size: var(--fs-label); font-weight: 700; }
+/* 幅が狭いと、はねる間に画面の端から出る */
+@media (max-width: 359px) { .card-stars .crown { left: -4px; } }
 /* 小さい画面：札を詰めて、れんぞくの数字とアイテムの並びに重ねない */
 @media (max-width: 340px), (max-height: 600px) {
   .card { gap: 1px; padding-bottom: 5px; }

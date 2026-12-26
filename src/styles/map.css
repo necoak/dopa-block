@@ -2,13 +2,16 @@
    影・つや・枠・飾りを足さない（D-074） */
 
 #app[data-screen="map"] { height: 100vh; height: 100dvh; min-height: 0; }
-.screen.map {
+/* 色と丸の大きさ（結果の「ステージの スコア」と同じもの。result.css） */
+.map, .result {
   --ball: 52px;
   --done: #9156e0;     /* 済んだ面（白い字に対して 4.5:1 以上） */
   --faint: #776691;    /* まだの面の番号と、まだのステージの名前（--canvas に対して 4.5:1 以上） */
   --edge: #e3d8f2;
   --star: #ffb800;
   --star-off: #ddd2ea;
+}
+.screen.map {
   min-height: 0;
   padding: 0;
   gap: 0;
@@ -82,7 +85,7 @@
 .m-half { display: flex; justify-content: space-between; height: 90px; }
 
 /* ---- 面 ---- */
-.map .m-node {
+:is(.map, .result) .m-node {
   position: relative;
   display: flex;
   align-items: center;
@@ -98,15 +101,16 @@
 }
 .m-node b { font-size: 20px; font-weight: 900; line-height: 1; font-variant-numeric: tabular-nums; }
 .map button.m-node { color: var(--accent-deep); }
-.map .m-node[data-cleared] { background: var(--done); box-shadow: none; color: #ffffff; }
-.map .m-node[data-stars="4"] { background: var(--block-yellow); color: var(--caution-ink); }
+.map .m-node[data-cleared], .r-stage:not([data-stars="0"]) .m-node { background: var(--done); box-shadow: none; color: #ffffff; }
+.map .m-node[data-stars="4"], .r-stage[data-stars="4"] .m-node { background: var(--block-yellow); color: var(--caution-ink); }
 .map .m-node[data-ring] { box-shadow: 0 0 0 3px var(--canvas), 0 0 0 6px var(--accent); }
 
 .m-gold svg, .m-stars svg, .m-save svg { display: block; width: 100%; }
 .m-stars { position: absolute; left: 50%; top: calc(100% + 4px); width: 44px; margin-left: -22px; }
 .m-node[data-ring] .m-stars { top: calc(100% + 7px); }
-.map .on { fill: var(--star); }
-.map .off { fill: var(--star-off); }
+:is(.map, .result) .m-gold .on,
+:is(.map, .result) .m-stars .on { fill: var(--star); }
+.m-stars .off { fill: var(--star-off); }
 
 /* セーブの旗：丸の左上に、小さく。着く前は薄く、着くと色がつく。輪と丸の後ろ */
 .m-save { position: absolute; z-index: -1; left: -13px; top: -10px; width: 18px; }
@@ -115,7 +119,7 @@
 [data-saved] .f-cloth { fill: #ff7a1a; }
 
 @media (max-width: 340px) {
-  .screen.map { --ball: 48px; }
+  .map, .result { --ball: 48px; }
   .m-head h1 { margin-left: 44px; } /* 「タイトルへ」と離す */
   .m-save { left: -11px; width: 16px; }
 }

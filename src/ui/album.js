@@ -100,8 +100,16 @@
   function record(name, label, value, unit) {
     return el('div', { class: 'record', 'data-record': name }, [
       el('dt', { 'data-nowrap': true, text: label }),
-      el('dd', { 'data-nowrap': true, class: value ? null : 'none' }, value ? [el('b', { text: kit.number(value) }), unit] : ['まだ']),
+      el('dd', { 'data-nowrap': true, class: value ? null : 'none' }, value ? [el('b', { text: typeof value === 'string' ? value : kit.number(value) }), unit] : ['まだ']),
     ]);
+  }
+
+  // いちばん先の面（記録は通しの番号）→「ステージ 1・6めんめ」
+  function placeOf(n) {
+    var island = 0;
+    var list = Dopa.config.islands;
+    while (island < list.length - 1 && n > list[island].normal.length) n -= list[island++].normal.length;
+    return list[island].label + '・' + n + 'めんめ';
   }
 
   function render(root, back) {
@@ -114,12 +122,14 @@
         el('h2', { 'data-nowrap': true, text: 'つうじょうの きろく' }),
         el('dl', {}, [
           record('clears', 'クリア', r.clears, ' かい'),
-          record('bestStage', 'いちばん さき', r.bestStage, ' めん'),
           record('bestStreak', 'れんぞく', r.bestStreak, ' こ'),
-          record('normal', 'スコア', r.bestScore.normal, ''),
+        ]),
+        el('dl', { class: 'long' }, [
+          record('bestStage', 'いちばん さき', r.bestStage ? placeOf(r.bestStage) : 0, ''),
+          record('normal', 'スコア', v.scores.normal, ''),
         ]),
         el('dl', { class: 'wide' }, [
-          record('dopa', 'ドパモードの スコア', r.bestScore.dopa, ''),
+          record('dopa', 'ドパモードの スコア', v.scores.dopa, ''),
           record('shards', 'あつめた かけら', v.shards, ' こ'),
         ]),
       ]),

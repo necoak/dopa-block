@@ -1,4 +1,4 @@
-// ドパブロックの画面：タイトル・結果と、画面の切り替え・見本・起動。プレイ画面は src/ui/play.js、図鑑は src/ui/album.js、面を選ぶ画面（一覧）は src/ui/map.js。
+// ドパブロックの画面：タイトルと、画面の切り替え・見本・起動。プレイ画面は src/ui/play.js、結果は src/ui/result.js、図鑑は src/ui/album.js、面を選ぶ画面（一覧）は src/ui/map.js。
 // UI はゲームのルールを持たない（CLAUDE.md「コードの決まり」）。エンジンから受け取った状態とイベントを描くだけ。
 // 画面と見本は Dopa.ui.listScreens()・listPresets() に登録する（docs/api.md 9節）。
 (function () {
@@ -62,11 +62,17 @@
   var LEFT = { mode: 'normal', from: THIRD, moves: 8 };
   // 一覧の見本の、面ごとの★とスコア（1つめの島の、1面めから）
   var HALFWAY = { stars: [3, 2, 4, 1, 3], scores: [1840, 1520, 2960, 980, 2310] };
+  // 前に1度クリアしたときの分（MIXED とくらべて、3・6・8面めだけ低い）
+  var SECOND = { stars: [4, 3, 1, 2, 4, 3, 2, 2, 3, 4], scores: [3250, 2310, 1120, 2140, 2180, 2890, 1980, 1760, 1820, 5760] };
+  SECOND.shown = SECOND.scores;
+  // 10面とも★3つ
+  var GOLD = { stars: [4, 3, 4, 3, 4, 3, 3, 4, 4, 3], scores: [1980, 2240, 2960, 2410, 2310, 2750, 2620, 3180, 2090, 3940] };
   var PRESETS = [
     { screen: 'title', preset: 'series-link', series: 'link' },
     { screen: 'title', preset: 'moved', series: 'moved' },
     // left：残っている途中の回（run と同じ作り方）
     // map：一覧のモード。marks：そのモードの1つめの島の★とスコア。pick：押しておく面
+    // dopa：ドパモードの★とスコア（図鑑だけ）
     // saved：積み上げたもの [かけら, 始めのアイテムの選び, 記録]。かけら 340 は、2つめの模型の始めのほう（残りの文がいちばん長い）
     { screen: 'title', preset: 'resume', left: LEFT, saved: [340] },
     // いちばん混む形：続き、始めのアイテム2つ、シリーズのリンク
@@ -76,7 +82,7 @@
     { screen: 'map', preset: 'pick', map: 'normal', marks: { stars: [3, 2, 4, 1, 3, 3, 2], scores: [1840, 1520, 2960, 980, 2310, 2450, 1730] }, left: { mode: 'normal', from: { stage: 8 }, moves: 5 }, look: { pick: 3 } },
     { screen: 'map', preset: 'dopa', map: 'dopa', marks: { stars: [4, 4, 3, 4, 4, 3, 4], scores: [2140, 2480, 1960, 2820, 2050, 2390, 3110] } },
     { screen: 'map', preset: 'save', map: 'normal', marks: HALFWAY },
-    { screen: 'map', preset: 'full', map: 'normal', marks: { stars: [4, 3, 4, 3, 4, 3, 3, 4, 4, 3], scores: [1980, 2240, 2960, 2410, 2310, 2750, 2620, 3180, 2090, 3940] } },
+    { screen: 'map', preset: 'full', map: 'normal', marks: GOLD },
     { screen: 'play', preset: 'normal', run: { mode: 'normal', from: THIRD } },
     { screen: 'play', preset: 'big', run: { mode: 'normal', from: { stage: 10, items: { hammer: 1, bomb: 1, rocket: 1 } } } },
     // 6面めに入ったところ
@@ -121,22 +127,26 @@
     { screen: 'clear', preset: 'good', run: { mode: 'normal', from: THIRD, detours: { 3: [11, 2] }, moves: 19 } }, // 半分で途切れた
     { screen: 'clear', preset: 'plain', run: { mode: 'normal', from: THIRD, detours: { 3: [11, 8] }, moves: 19 } },
     { screen: 'clear', preset: 'dopa', run: { mode: 'dopa', until: 'clear' } },
-    { screen: 'finale', preset: 'dopa', run: { mode: 'dopa', until: 'result' } },
-    // れんぞくが3桁（出せないものはハンマーで壊して、途切れさせない）
-    // had：この回の前までの、かけら（と記録）。模型の伸びは、ふつうに結果に着いたときと同じ道（saved.arrive）で作る
-    { screen: 'result', preset: 'clear', run: { mode: 'normal', until: 'result' }, had: [3500, { bestStage: 8, bestStreak: 48, bestScore: { normal: 9000, dopa: 0 } }] },
+    // had：この回の前までの、かけら（と記録）。marks は、前に遊んだときの★とスコア。模型の伸びも印も、ふつうに結果に着いたときと同じ道（playedOut）で作る
+    { screen: 'finale', preset: 'dopa', run: { mode: 'dopa', until: 'result' }, had: [3900] },
+    // はじめてのクリア。印なし
+    { screen: 'result', preset: 'clear', run: MIXED, had: [3500, { bestStage: 7, bestStreak: 48 }] },
+    // 2回めのクリア。前より上がった面が3つと、新記録
+    { screen: 'result', preset: 'up', run: MIXED, marks: SECOND, had: [1950, { clears: 1, bestStage: 10, bestStreak: 40 }] },
+    // 10面とも★3つ。れんぞくが3桁（出せないものはハンマーで壊して、途切れさせない）
+    { screen: 'result', preset: 'gold', run: { mode: 'normal', until: 'result' }, had: [3500, { bestStage: 10, bestStreak: 129 }] },
     // 後半（8面め）で手数がなくなって、おわった
-    { screen: 'result', preset: 'miss', run: { mode: 'normal', solve: 8, detours: { 2: [0, 8], 4: [12, 6] }, moves: 15, quit: true }, had: [1000, { bestStage: 5, bestStreak: 30, bestScore: { normal: 12000, dopa: 0 } }] },
-    // 前半（3面め）で、おわった
-    { screen: 'result', preset: 'miss-front', run: { mode: 'normal', solve: 3, detours: { 2: [0, 2] }, moves: 14, quit: true }, had: [420] },
+    { screen: 'result', preset: 'miss', run: { mode: 'normal', solve: 8, detours: { 2: [0, 8], 4: [12, 6] }, moves: 15, quit: true }, had: [1000, { bestStage: 5, bestStreak: 30 }] },
+    // 前半（3面め）で、おわった。前に5面めまで済んでいる
+    { screen: 'result', preset: 'miss-front', run: { mode: 'normal', solve: 3, detours: { 2: [0, 2] }, moves: 14, quit: true }, marks: HALFWAY, had: [420, { bestStage: 6, bestStreak: 21 }] },
     { screen: 'result', preset: 'dopa', run: { mode: 'dopa', until: 'result' }, had: [3900] },
     // この回で「きょうりゅう」ができて、余りが「ロケット」に入った
-    { screen: 'result', preset: 'model', run: MIXED, had: [560, { bestStage: 8, bestStreak: 30, bestScore: { normal: 9000, dopa: 0 } }] },
+    { screen: 'result', preset: 'model', run: MIXED, had: [560, { bestStage: 8, bestStreak: 30 }] },
     // 6つともできたあと
     { screen: 'result', preset: 'all', run: MIXED, had: [9100] },
     { screen: 'album', preset: 'empty' },
-    { screen: 'album', preset: 'half', saved: [1360, ['bomb'], { clears: 2, bestStage: 8, bestStreak: 64, bestScore: { normal: 12480, dopa: 0 } }] },
-    { screen: 'album', preset: 'full', saved: [48260, [], { clears: 128, bestStage: 8, bestStreak: 148, bestScore: { normal: 48650, dopa: 36540 } }] },
+    { screen: 'album', preset: 'half', map: 'normal', marks: HALFWAY, saved: [1360, ['bomb'], { bestStage: 6, bestStreak: 24 }] },
+    { screen: 'album', preset: 'full', map: 'normal', marks: GOLD, dopa: GOLD, saved: [48260, [], { clears: 128, bestStage: 10, bestStreak: 148 }] },
   ];
   ui.listScreens = function () {
     return SCREENS.slice();
@@ -181,8 +191,10 @@
   // - detours：{ 面: [何手めのあと, 手数] }。そこで、1個を行ったり来たりさせて手数を使う（れんぞくも途切れる）
   // - until：その局面まで進める（出せるものを出し、出せるものがなくなったら、数を足したハンマーで壊す）。
   // - quit：最後に、止まるか、もう消し切れなくなるまで置き直して「おわる」
-  function playOut(run) {
+  // clears：消し切った形（clear の state）を、順にためる配列
+  function playOut(run, clears) {
     var state = createFixed(run.mode, run.until && run.mode === 'normal' ? { items: { hammer: 99 } } : run.from, run.seed);
+    var note = function () { if (clears && state.phase === 'clear') clears.push(state); };
     var solve = function (count) {
       var stage = state.stage;
       var way = SOLUTION[state.boards[stage - 1].id].slice(0, count);
@@ -204,6 +216,7 @@
     while (run.until && state.phase !== run.until) {
       var stray = run.detours && run.detours[state.stage];
       if (state.phase === 'clear') {
+        note();
         state = act(state, { type: 'next' });
         turns = 0;
         continue;
@@ -214,11 +227,13 @@
     }
     while (run.solve && state.phase !== 'result' && state.stage < run.solve) {
       solve();
+      note();
       state = act(state, { type: 'next' });
     }
     if (run.moves) solve(run.moves);
     (run.then || []).forEach(function (m) { state = act(state, { type: 'move', id: m[0], to: { x: m[1], y: m[2] } }); });
     if (run.use) state = act(state, Object.assign({ type: 'item' }, run.use));
+    note();
     if (!run.quit) return state;
     for (var k = 0; state.phase === 'play'; k++) state = wander(state, k);
     return act(state, { type: 'giveUp' });
@@ -240,21 +255,29 @@
     throw new Error('見本の回で、置き直せるブロックがない');
   }
 
+  // 見本の回を、ふつうに遊んだのと同じ道で残す：面を消し切るたびに★とスコア、結果に着いたら（had = [かけら, 記録]）かけらと記録
+  function playedOut(run, had) {
+    var clears = [];
+    app.state = playOut(run, clears);
+    clears.forEach(function (state) { ui.saved.data.progress = Dopa.progress.addStars(ui.saved.data.progress, state).progress; });
+    if (had) ui.saved.arrive(app.state, had[0], had[1]);
+  }
+
   // 見本の状態を作る。知らない見本なら false
   function loadPreset(screen, preset) {
     for (var i = 0; i < PRESETS.length; i++) {
       if (PRESETS[i].screen !== screen || PRESETS[i].preset !== preset) continue;
       if (PRESETS[i].series) app.seriesKind = PRESETS[i].series;
-      if (PRESETS[i].run) app.state = playOut(PRESETS[i].run);
-      if (PRESETS[i].had) ui.saved.arrive(app.state, PRESETS[i].had[0], PRESETS[i].had[1]);
+      if (PRESETS[i].map) app.map = PRESETS[i].map;
+      if (PRESETS[i].marks) mark(PRESETS[i].map || PRESETS[i].run.mode, PRESETS[i].marks);
+      if (PRESETS[i].dopa) mark('dopa', PRESETS[i].dopa);
+      if (PRESETS[i].run) playedOut(PRESETS[i].run, PRESETS[i].had);
       if (PRESETS[i].saved) {
         var kept = PRESETS[i].saved;
         var old = ui.saved.data.progress;
         ui.saved.data.progress = Object.assign({}, old, { shards: kept[0], records: Object.assign({}, old.records, kept[2]) });
         ui.saved.data.startItems = kept[1] || [];
       }
-      if (PRESETS[i].map) app.map = PRESETS[i].map;
-      if (PRESETS[i].marks) mark(app.map, PRESETS[i].marks);
       if (PRESETS[i].left) {
         var left = playOut(PRESETS[i].left);
         ui.saved.data.runs[left.mode] = left;
@@ -266,11 +289,12 @@
     return false;
   }
 
-  // 1つめの島の★とスコアを入れる（見本だけ）
+  // 1つめの島の★とスコアを入れる（見本だけ）。shown：前にクリアしたときのスコア
   function mark(mode, marks) {
     var P = Dopa.progress;
-    var one = function (list) { var table = {}; table[mode] = [list]; return table; };
-    ui.saved.data.progress = Object.assign({}, ui.saved.data.progress, { stars: P.cleanStars(one(marks.stars)), scores: P.cleanScores(one(marks.scores)) });
+    var old = ui.saved.data.progress;
+    var put = function (clean, key) { var table = {}; table[mode] = [marks[key] || []]; return clean(Object.assign({}, old[key], table)); };
+    ui.saved.data.progress = Object.assign({}, old, { stars: put(P.cleanStars, 'stars'), scores: put(P.cleanScores, 'scores'), shown: put(P.cleanScores, 'shown') });
   }
 
   // ---- 画面 ----
@@ -456,90 +480,22 @@
   }
 
   function renderClear(root) {
-    if (!app.state) app.state = playOut(GREAT);
+    if (!app.state) playedOut(GREAT);
     renderPlay(root);
   }
 
   // ---- 全部クリアのお祝い ----
   // before：いままで出ていた画面（盤が片付くところを見せる）
   function renderFinale(root, before) {
-    if (!app.state) app.state = playOut(MIXED);
-    ui.finale.enter(root, Dopa.engine.view(app.state), { still: app.still, before: before, done: function () { show('result'); } });
+    if (!app.state) playedOut(MIXED, [1950]);
+    ui.finale.enter(root, Dopa.engine.view(app.state), { score: ui.saved.last.island.score, still: app.still, before: before, done: function () { show('result'); } });
   }
 
   // ---- 結果 ----
-  // ドパモードは、ひらがな・カタカナだけで、手数を出さない（D-018）
-  // 前の記録を超えた印。どれを超えたかは addRun の beats が決める
-  function beat(name) {
-    var last = ui.saved.last;
-    return last && last.beats.indexOf(name) >= 0 ? el('span', { class: 'beat', 'data-beat': name, 'data-nowrap': true, text: 'きろく こうしん！' }) : null;
-  }
-  var RESULT_WORDS = {
-    normal: { done: '面クリア！', until: '面まで いけたね！', praise: 'ぜんぶ消せたね、すごーい！', rest: ['面めは、あと', '個だったよ'], score: 'スコア', now: 'ここまで', best: '最高のれんぞく', unit: '個', shards: 'かけら', list: 'ステージへ', again: { half: 'セーブポイントから', first: 'はじめから' } },
-    dopa: { done: 'めん クリア！', until: 'めんまで いけたね！', praise: 'ぜんぶ けせたね、すごーい！', rest: ['めんめは、あと', 'こ だったよ'], score: 'スコア', now: 'ここまで', best: 'さいこう れんぞく', unit: 'こ', shards: 'かけら', list: 'ステージへ' },
-  };
-
-  // 面の並び。この回で消し切った面には★、途中で終わった面には「ここまで」、ほかは番号だけ
-  function stageList(v, w) {
-    var r = v.result;
-    var first = (r.cleared ? r.stages : r.stage - 1) - r.grades.length + 1; // grades の1つめの面（途中の面から始めた回は、1でない）
-    var list = [];
-    for (var stage = 1; stage <= r.stages; stage++) list.push(stageCell(stage, r.grades[stage - first], r, w));
-    return el('div', { class: 'stages', 'data-grades': true }, list);
-  }
-  function stageCell(stage, key, r, w) {
-    var grade = key && Dopa.config.rating.grades.filter(function (g) { return g.key === key; })[0];
-    var here = !r.cleared && stage === r.stage;
-    return el('div', { class: 'stage-cell' + (grade || here ? '' : ' far'), 'data-grade': key, 'data-stage-stars': grade ? grade.stars : null, 'data-crown': grade && grade.crown }, [
-      el('b', { text: String(stage) }),
-      grade ? kit.stars(grade.stars) : here ? el('span', { class: 'stage-word', 'data-nowrap': true, text: w.now }) : null,
-    ]);
-  }
-
+  // かけらと記録は、結果に着いたときに1回だけ足してある（src/ui/saved.js の last）
   function renderResult(root, before) {
-    if (!app.state) {
-      app.state = playOut(MIXED);
-      ui.saved.arrive(app.state, 1950);
-    }
-    var last = ui.saved.last; // かけらと記録は、結果に着いたときに1回だけ足してある（src/ui/saved.js）
-    var v = Dopa.engine.view(app.state);
-    var w = RESULT_WORDS[v.mode];
-    var back = v.result.restart; // 失敗した回を、どの面から始め直すか（通常だけ。ほかは null）
-    var openAt = app.still ? 0 : performance.now() + ui.timing().guard; // 盤の連打が、ボタンに届かないように
-    var on = function (fn) {
-      return function () { if (performance.now() >= openAt) fn(); };
-    };
-    var fact = function (cls, label, plus, value, more) {
-      return el('p', { class: 'fact ' + cls + (more ? ' beaten' : '') }, [el('span', { 'data-nowrap': true, text: label }), el('span', { 'data-nowrap': true }, [plus, el('b', { text: kit.number(value) }), w.unit]), more]);
-    };
-    // 1個も消さずに終わったら、かけらは出さない（「＋0」を見せない）
-    var shards = v.result.shards ? fact('result-shards', w.shards, '＋', v.result.shards) : null;
-    var growth = ui.growth.make(last, { mode: v.mode, still: app.still, from: shards, app: root });
-    root.setAttribute('data-phase', v.phase);
-    root.appendChild(
-      el('div', { class: 'screen result', 'data-mode': v.mode, 'data-cleared': v.result.cleared }, [
-        v.result.cleared ? ui.finale.dress() : null,
-        el('div', { class: 'result-head' }, [
-          el('h1', { 'data-nowrap': true, class: v.result.cleared ? null : 'until', text: v.result.cleared ? v.result.stages + w.done : v.result.stage + w.until }, v.result.cleared ? [ui.finale.crown()] : null),
-          el('p', { class: v.result.cleared ? 'result-word result-praise' : 'result-word', 'data-nowrap': true }, v.result.cleared ? [w.praise] : [v.result.stage + w.rest[0] + ' ', el('b', { text: String(v.result.blocksLeft) }), ' ' + w.rest[1]]),
-          beat('bestStage'),
-        ]),
-        el('div', { class: beat('bestScore') ? 'medal beaten' : 'medal' }, [
-          el('p', { class: 'medal-label', 'data-nowrap': true, text: w.score }),
-          el('p', { class: 'medal-number', 'data-nowrap': true, 'data-score': v.result.score, text: kit.number(v.result.score) }),
-          beat('bestScore'),
-        ]),
-        stageList(v, w),
-        el('div', { class: 'facts' }, [fact('result-streak', w.best, null, v.result.bestStreak, beat('bestStreak')), shards]),
-        growth.node,
-        el('div', { class: 'actions' }, [
-          el('button', { type: 'button', class: back ? null : 'primary', 'data-primary': !back, 'data-go': 'map', onclick: on(function () { toMap(v.mode); }) }, [el('span', { 'data-nowrap': true, text: w.list })]),
-          back ? el('button', { type: 'button', class: 'primary', 'data-primary': true, 'data-go': 'again', onclick: on(function () { start(v.mode, { island: v.island, stage: back }); }) }, [el('span', { 'data-nowrap': true, text: back > 1 ? w.again.half : w.again.first })]) : null,
-        ]),
-      ]),
-    );
-    if (v.result.cleared) ui.finale.fade(root, before);
-    growth.start();
+    if (!app.state) playedOut(MIXED, [1950]);
+    ui.result.render(root, { state: app.state, last: ui.saved.last, still: app.still, before: before, toMap: toMap, start: start });
   }
 
   // ---- 図鑑 ----
@@ -552,6 +508,7 @@
   function show(screen) {
     app.screen = screen;
     ui.play.leave();
+    ui.result.leave();
     ui.growth.stop();
     ui.finale.leave();
     ui.buzz.stop();

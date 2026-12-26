@@ -199,13 +199,13 @@
 
   // ドパモードは、ひらがな・カタカナだけ（企画書6節）。画面の言葉はここにまとめる
   var WORDS = {
-    normal: { stage: '面', left: 'ブロック', moves: 'あと', unit: '手', undo: 'もどす', list: 'ステージ', end: 'おわる', sure: 'もう1回で おわる', saved: 'セーブ！', here: 'この面で', count: '個', rest: 'あまった手数', safe: 'セーフ！', score: 'スコア', total: 'スコアの合計', next: 'タップで次へ', streak: 'れんぞく', shards: 'かけら', got: 'を もらったよ！', full: 'アイテムは まんたん！', stuck: '手数がなくなったよ。まだ いけるかも！', or: ' か ', pick: 'を えらんでね', items: 'アイテム',
+    normal: { stage: '面', left: 'ブロック', moves: 'あと', unit: '手', undo: 'もどす', list: 'ステージ', end: 'おわる', sure: 'もう1回で おわる', saved: 'セーブ！', here: 'この面で', count: '個', rest: 'あまった手数', safe: 'セーフ！', score: 'スコア', total: 'ステージの スコア', next: 'タップで次へ', streak: 'れんぞく', shards: 'かけら', got: 'を もらったよ！', full: 'アイテムは まんたん！', stuck: '手数がなくなったよ。まだ いけるかも！', or: ' か ', pick: 'を えらんでね', items: 'アイテム',
       warn: '消せない手が ふえてるよ！', // 余裕が少ない（弱い警告）
       warnHard: 'もう むだにできない！', // 強い警告。回数は言わない（下ごしらえが要る盤では、その数より早く終わるので）
       warnNone: 'もう ミスできない！',
       warnItem: ['0手で アイテム、＋', '手！'], // 手数だけでは、もう足りない。増えるのは、0手のときに使ったときだけ（D-053）
       over: 'ここまで！', overLeft: 'のこり ', overNeed: ['個 出すには、あと ', ' いるよ'], overItem: 'アイテムを つかっても とどかないよ', back: '1手もどす', result: 'けっかを見る' },
-    dopa: { stage: 'めん', left: 'ブロック', list: 'ステージ', here: 'この めんで', count: 'こ', score: 'スコア', total: 'スコア ぜんぶで', next: 'タップで つぎへ', streak: 'れんぞく', shards: 'かけら' },
+    dopa: { stage: 'めん', left: 'ブロック', list: 'ステージ', here: 'この めんで', count: 'こ', score: 'スコア', total: 'ステージの スコア', next: 'タップで つぎへ', streak: 'れんぞく', shards: 'かけら' },
   };
   function words() { return WORDS[view.mode]; }
 
@@ -1026,7 +1026,7 @@
       el('p', { class: 'card-shards', 'data-step': 'shards', 'data-nowrap': true }, [w.shards + ' ' + c.shards + ' ×' + c.multiplier + ' ＝ ', el('b', { text: String(c.gained) })]),
       gift ? el('p', { class: 'card-gift', 'data-step': 'shards', 'data-gift': gift.key, 'data-nowrap': true }, [kit.icon(gift.key), el('span', { text: gift.label + w.got })]) : null,
       full ? el('p', { class: 'card-gift', 'data-step': 'shards', 'data-nowrap': true, text: w.full }) : null,
-      el('p', { class: 'card-total', 'data-step': 'shards', 'data-nowrap': true }, [w.total + ' ', el('b', { text: kit.number(view.score.run) })]),
+      el('p', { class: 'card-total', 'data-step': 'shards', 'data-nowrap': true }, [w.total + ' ', el('b', { text: kit.number(Dopa.progress.addStars(ui.saved.data.progress, state).islandScore) })]),
       el('p', { class: 'card-tap', 'data-nowrap': true, text: w.next }),
     ]);
     dom.root.setAttribute('data-clear', c.grade);

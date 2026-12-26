@@ -1,54 +1,33 @@
-/* 結果。面ごとの評価の色（--g-soft・--g-ink）は play.css */
+/* 結果（src/ui/result.js）。丸・★・色は map.css と同じもの */
 #app[data-screen="result"] { position: relative; }
 .result { text-align: center; }
 /* 模型ができたときの演出（src/ui/party.js）の、光と虹（7）より手前。模型の札は、粒（8）より手前 */
 .result > * { position: relative; z-index: 8; }
 .result > .growth { z-index: 9; }
-.result h1 {
-  margin: 0;
-  font-size: min(10.5vw, 42px);
-  font-weight: 900;
-  line-height: 1.2;
-}
-.result .until { font-size: min(8.6vw, 34px); }
-.result-head { margin-top: auto; }
+.result > :first-child { margin-top: auto; }
+.result .until { margin: 0; font-size: min(8.6vw, 34px); font-weight: 900; line-height: 1.2; }
 .result-word { margin: 2px 0 0; font-size: 17px; font-weight: 700; }
 .result-word b { font-size: 24px; line-height: 1; color: var(--accent); }
-/* 回のスコア。この画面でいちばん目立つ数字 */
-.medal {
-  display: flex;
-  flex-direction: column;
-  align-items: center;
-  padding: 10px 12px 12px;
-  border-radius: 28px;
-  background: linear-gradient(180deg, #ffffff, #fff3c9);
-  box-shadow: inset 0 0 0 3px #ffc61a;
-}
-.medal p { margin: 0; }
-.medal-label { font-size: 17px; font-weight: 900; }
-.medal-number { color: var(--accent); font-size: min(19vw, 80px); font-weight: 900; line-height: 1.05; font-variant-numeric: tabular-nums; }
 
-/* 面の並び。5つずつ */
-.stages { display: flex; flex-wrap: wrap; justify-content: center; gap: 6px; }
-.stage-cell {
-  flex: none;
-  width: calc((100% - 24px) / 5);
-  min-height: 46px;
-  display: flex;
-  flex-direction: column;
-  align-items: center;
-  justify-content: center;
-  gap: 2px;
-  border-radius: 14px;
-  background: var(--g-soft, var(--accent-soft));
-  color: var(--g-ink, var(--accent-deep));
-  line-height: 1.25;
-  white-space: nowrap;
-}
-.stage-cell.far { background: transparent; color: var(--ink-weak); border: 2px dashed var(--line); }
-.stage-cell b { font-size: 17px; font-weight: 900; line-height: 1.1; font-variant-numeric: tabular-nums; }
-.stage-cell .stars { gap: 1px; font-size: 14px; }
-.stage-word { font-size: var(--fs-min); font-weight: 900; line-height: 1.2; }
+/* 「ステージの スコア」：名前、10面（5つずつ2段）、合計 */
+.r-name { display: flex; align-items: center; justify-content: center; margin: 0; font-size: var(--fs-head); font-weight: 900; line-height: 1.3; }
+h1.r-name { font-size: 32px; }
+h1.r-name .m-gold { width: 28px; }
+.r-grid { display: grid; grid-template-columns: repeat(5, 1fr); row-gap: 10px; margin: 10px 0 8px; }
+.r-stage { position: relative; display: flex; flex-direction: column; align-items: center; }
+.r-stage .m-stars { top: calc(100% + 3px); }
+.r-score { height: 18px; margin-top: 21px; font-size: 14px; font-weight: 900; line-height: 18px; color: var(--accent-deep); font-variant-numeric: tabular-nums; }
+/* 前より上がった面 */
+.up { position: absolute; left: min(50% + var(--ball) / 2 - 15px, 100% - 22px); top: -5px; width: 22px; border: 2px solid var(--canvas); border-radius: 50%; background: var(--warn); }
+.up svg { display: block; fill: #ffffff; }
+[data-up] .r-score { color: var(--warn); }
+.sum p { margin: 0; }
+.sum-label { display: flex; align-items: center; justify-content: center; gap: 8px; font-size: 15px; font-weight: 900; line-height: 1.4; }
+.sum-number { color: var(--accent); font-size: min(19vw, 80px); font-weight: 900; line-height: 1; font-variant-numeric: tabular-nums; }
+/* 数え上げの途中：まだの面は番号だけ、合計から下は場所だけを取っておく */
+.result .r-stage.wait .m-node { background: var(--surface); box-shadow: inset 0 0 0 2px var(--edge); color: var(--faint); }
+.wait .m-stars, .wait .up, .wait .r-score { visibility: hidden; }
+.sum.wait, [data-tally] .facts, [data-tally] .growth { opacity: 0; }
 
 /* 最高のれんぞくと、かけら */
 .facts { display: flex; gap: 8px; }
@@ -73,8 +52,6 @@
 
 /* きろく こうしん！ */
 .beat {
-  position: absolute;
-  top: -10px;
   padding: 0 8px;
   border: 2px solid #ffffff;
   border-radius: 999px;
@@ -85,10 +62,9 @@
   line-height: 18px;
   white-space: nowrap;
 }
-.medal .beat { top: -12px; left: 10px; font-size: 13px; line-height: 20px; }
-.result-head .beat { top: -15px; left: 50%; transform: translateX(-50%); }
+.result-head .beat { position: absolute; top: -15px; left: 50%; transform: translateX(-50%); }
 .fact { position: relative; }
-.fact .beat { top: -7px; line-height: 16px; }
+.fact .beat { position: absolute; top: -7px; line-height: 16px; }
 .screen .fact.beaten { padding-top: 13px; }
 
 /* 模型の伸び（src/ui/growth.js） */
@@ -163,6 +139,7 @@
 .grow-bits { position: absolute; left: 0; top: 0; width: 0; height: 0; pointer-events: none; }
 .grow-bit { position: absolute; left: -8px; top: -8px; width: 16px; height: 16px; border-radius: 30%; background: linear-gradient(150deg, var(--c-hi), var(--c) 60%, var(--c-lo)); }
 
+@media (min-width: 341px) and (max-width: 359px) { .growth .grow-next { font-size: var(--fs-min); } .growth .grow-next b { font-size: 22px; } }
 @media (max-width: 340px) {
   .grow-next { font-size: 13px; }
   .grow-next b { font-size: 23px; }
@@ -170,19 +147,31 @@
   .grow-gift { gap: 4px; font-size: var(--fs-min); }
 }
 
-/* 背の低い画面：スコアの札と面の並びを詰めて、模型の場所を作る */
+/* 失敗したとき（ボタンが2つ）：いちばん高い画面のほかは、合計を1行にして、模型の場所を作る */
+@media (max-height: 840px) {
+  .screen.result:has(.until) { --ball: 44px; gap: 6px; }
+  h2.r-name { font-size: 16px; line-height: 1.2; }
+  h2.r-name ~ .r-grid { row-gap: 3px; margin: 3px 0 2px; }
+  h2.r-name ~ .sum { display: flex; align-items: center; justify-content: center; gap: 12px; }
+  h2.r-name ~ .sum .sum-number { font-size: 46px; }
+  .result:has(.result-head .beat) { padding-top: 16px; }
+  .result:has(.until) .growth { --pic: min(21vw, 13.5vh); }
+}
+
+/* 背の低い画面：詰めて、模型の場所を作る */
 @media (max-height: 720px) {
   .result { gap: 8px; padding-top: 12px; padding-bottom: 12px; }
-  .medal { flex-direction: row; justify-content: center; gap: 10px; padding: 3px 10px 5px; border-radius: 22px; }
-  .medal.beaten { margin-top: 6px; padding-top: 9px; }
-  .medal .beat { left: 4px; font-size: var(--fs-min); line-height: 17px; }
-  .medal-label { font-size: 15px; }
-  .medal-number { font-size: min(17.5vw, 66px); }
-  .result h1 { font-size: min(9.4vw, 38px); }
+  .screen.result { --ball: 44px; }
+  .r-stage .m-stars { top: calc(100% + 2px); }
+  .r-score { height: 16px; margin-top: 19px; line-height: 16px; }
+  h1.r-name { font-size: 26px; }
+  h1.r-name .m-gold { width: 24px; }
+  .r-grid { row-gap: 5px; margin: 6px 0 4px; }
+  .sum-label { font-size: 14px; line-height: 1.3; }
+  .sum-number { font-size: min(17vw, 60px); }
   .result .until { font-size: min(8.2vw, 34px); }
   .result-word { margin: 0; font-size: 15px; line-height: 1.4; }
   .result-word b { font-size: 21px; }
-  .stage-cell { min-height: 42px; }
   .fact { padding: 3px 4px; line-height: 1.2; }
   .fact span + span { line-height: 25px; }
   .fact b { font-size: 24px; }
@@ -194,13 +183,24 @@
   .result .actions { gap: 6px; }
 }
 
+/* 失敗したとき（ボタンが2つ）は、丸と模型も小さくする */
+@media (max-height: 660px) {
+  .screen.result:has(.until) { --ball: 40px; gap: 4px; padding-top: 6px; padding-bottom: 6px; }
+  .result:has(.until) .m-stars { width: 40px; margin-left: -20px; }
+  .result:has(.until) .grow.finished { --pic: 50px; padding-top: 3px; padding-bottom: 5px; }
+  .result:has(.until) .beaten { padding-top: 6px; padding-bottom: 2px; }
+  .result:has(.result-head .beat) { padding-top: 13px; }
+  .result-head .beat { top: -12px; line-height: 13px; }
+  h2.r-name { font-size: 14px; }
+  h2.r-name ~ .r-grid { row-gap: 1px; margin: 2px 0 0; }
+  h2.r-name ~ .sum .sum-number { font-size: 40px; }
+}
+
 /* いちばん低い画面：れんぞくとかけらを1行ずつにする */
 @media (max-height: 600px) {
   .result { gap: 6px; padding-top: 8px; padding-bottom: 8px; }
   .fact { flex: 1 1 auto; flex-direction: row; justify-content: center; align-items: center; gap: 3px; font-size: var(--fs-min); }
   .grow.finished { --pic: 58px; padding-bottom: 8px; }
-  /* 模型ができたら、「ぜんぶ けせたね」は、できあがりの祝いにゆずる */
-  .result[data-mode="dopa"]:has(.finished) .result-praise { display: none; }
 }
 /* 幅も狭いと、ドパモードの長い言葉が1行に入らないので、言葉の下に数を置く（ボタンが1つなので、高さは入る） */
-@media (max-width: 340px) and (max-height: 600px) { [data-mode="dopa"] .fact { flex: 1; flex-direction: column; gap: 0; } }
+@media (max-width: 359px) and (max-height: 600px) { [data-mode="dopa"] .fact { flex: 1; flex-direction: column; gap: 0; } }

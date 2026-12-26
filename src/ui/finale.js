@@ -1,8 +1,8 @@
-// 全部クリアのお祝い（企画書6節。docs/api.md 9節の画面 finale）と、結果のお祝いの飾り。
+// 全部クリアのお祝い（企画書6節。docs/api.md 9節の画面 finale）。
 //
 // - 流れ：ため（盤が片付く）→ この回で消した面の数のメダルが、ドレミで1つずつ灯る → ばーん（字・虹・花火・紙ふぶき）→ あと2回の山とスコア → 結果。
 //   かけらと記録は、ここへ来る前に入っている（src/ui/saved.js）。ここは何も足さない
-// - 描くのは view.result の面の数・評価の並び・スコアだけ。時刻は ui.timing().finale
+// - 描くのは view.result の面の数・評価の並びと、ステージのスコア（addRun の island.score）だけ。時刻は ui.timing().finale
 // - 花火・虹・粒・光は party.js のもの（粒の数と光の回数の上限も同じ）。粒は、字・メダル・スコアの後ろを飛ぶ（z-index は finale.css）
 // - かんむり・メダル・紙ふぶきは自作の形
 (function () {
@@ -14,8 +14,8 @@
 
   // ドパモードは、ひらがなとカタカナだけ
   var WORDS = {
-    normal: { all: '面 ぜんぶ 消したよ！', score: 'スコア', more: 'つぎの ステージは つくっているよ', next: 'タップで次へ' },
-    dopa: { all: 'めん ぜんぶ けしたよ！', score: 'スコア', more: 'つぎの ステージは つくっているよ', next: 'タップで つぎへ' },
+    normal: { all: '面 ぜんぶ 消したよ！', score: ['ステージの', 'スコア'], more: 'つぎの ステージは つくっているよ', next: 'タップで次へ' },
+    dopa: { all: 'めん ぜんぶ けしたよ！', score: ['ステージの', 'スコア'], more: 'つぎの ステージは つくっているよ', next: 'タップで つぎへ' },
   };
   var CLEAR = 'クリア！';
 
@@ -52,7 +52,7 @@
 
   // ---- お祝い ----
   // 1行めはステージの名前。面の数がいくつでも、メダルは5つずつ並ぶ。
-  // o：{ still: 見本, before: いままで出ていた画面, done: 結果へ }
+  // o：{ score: ステージのスコア, still: 見本, before: いままで出ていた画面, done: 結果へ }
   function enter(root, view, o) {
     var r = view.result;
     var w = WORDS[view.mode];
@@ -73,11 +73,11 @@
       all: el('p', { class: 'fin-all', 'data-nowrap': true, text: r.stages + w.all }),
       row: el('div', { class: 'fin-medals' }, medals),
       medals: medals,
-      score: el('p', { class: 'fin-score' }, [el('span', { 'data-nowrap': true, text: w.score }), number]),
+      score: el('p', { class: 'fin-score' }, [el('span', {}, w.score.map(function (t) { return el('span', { 'data-nowrap': true, text: t }); })), number]),
       more: view.island === view.islands ? el('p', { class: 'fin-more', 'data-nowrap': true, 'data-more': true, text: w.more }) : null, // いまできている最後のステージ
       next: el('p', { class: 'fin-next', 'data-nowrap': true, text: w.next }),
       count: function (k) {
-        var n = Math.round(r.score * k);
+        var n = Math.round(o.score * k);
         number.textContent = kit.number(n);
         number.setAttribute('data-score', n);
       },
@@ -249,21 +249,7 @@
     p.scatter(list);
   }
 
-  // ---- 結果のお祝いの飾り ----
-  // 光のすじと、止まった紙ふぶき。いつも同じ形で、場所は取らない
-  function dress() {
-    var seed = 11;
-    var rnd = function () { return (seed = (seed * 16807) % 2147483647) / 2147483647; };
-    var bits = [];
-    for (var i = 0; i < 52; i++) {
-      var bit = el('span', { class: i % 6 === 5 ? 'dress-dot' : 'dress-bit', 'data-color': ['red', 'yellow', 'blue', 'green'][i % 4] });
-      var x = (i * 38.2 + rnd() * 9) % 97;
-      var y = Math.pow(rnd(), 1.5) * (x > 13 && x < 83 ? 5 : 84); // 字のある、まん中には置かない
-      bit.style.cssText = 'left:' + x.toFixed(1) + '%;top:' + y.toFixed(1) + '%;transform:rotate(' + Math.round(rnd() * 180) + 'deg) skewX(' + Math.round(rnd() * 30) + 'deg)';
-      bits.push(bit);
-    }
-    return el('div', { class: 'dress', 'aria-hidden': 'true', 'data-allow-overflow': true }, [el('div', { class: 'dress-rays' })].concat(bits));
-  }
+  // ---- 結果へ ----
   // お祝いから結果へ：お祝いの色が、すっと引く
   function fade(root, before) {
     var ms = ui.timing().finale.leave;
@@ -276,7 +262,6 @@
   ui.finale = {
     enter: enter,
     crown: crown,
-    dress: dress,
     fade: fade,
     // 画面を離れるとき：予約・演出の層・これから鳴る音を、全部やめる
     leave: function () {

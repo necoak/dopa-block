@@ -10,7 +10,7 @@
   var need = kit.need;
   var click = kit.click;
   var MODELS = Dopa.config.models;
-  var BIG = { clears: 999, bestStage: 8, bestStreak: 999, bestScore: { normal: 99999, dopa: 99999 } };
+  var BIG = { clears: 999, bestStage: 10, bestStreak: 999 }; // スコアは、どの面も9999
 
   // ---- 道具 ----
   function upTo(key) { // その模型ができるまでの、かけらの合計
@@ -23,7 +23,11 @@
   function had(shards, items, records) {
     var d = Dopa.save.empty();
     d.progress.shards = shards;
-    if (records) d.progress.records = JSON.parse(JSON.stringify(records));
+    if (records) {
+      Object.assign(d.progress.records, records);
+      var all = [Dopa.config.islands[0].normal.map(function () { return 9999; })];
+      d.progress.scores = Dopa.progress.cleanScores({ normal: all, dopa: all });
+    }
     d.startItems = items || [];
     return d;
   }
@@ -90,7 +94,10 @@
       if (got ? !gift || gift.getAttribute('data-unlock') !== String(got.choice || got.count) : gift) bad.push(m.label + ' でもらえるもの');
       if (got && got.choice && gift.textContent.indexOf(Dopa.config.items.filter(function (x) { return x.key === got.choice; })[0].labelKana) !== 0) bad.push(m.label + ' でもらえるものの名前');
     });
-    var numbers = { clears: r.clears, bestStage: r.bestStage, bestStreak: r.bestStreak, normal: r.bestScore.normal, dopa: r.bestScore.dopa, shards: v.shards };
+    var place = text('[data-record="bestStage"] dd');
+    if (place !== (r.bestStage ? 'ステージ ' + Math.ceil(r.bestStage / 10) + '・' + (((r.bestStage - 1) % 10) + 1) + 'めんめ' : 'まだ')) bad.push('いちばん さき が「' + place + '」');
+    var map = function (mode) { return Dopa.progress.map(ui.saved.data.progress, mode).islands.reduce(function (sum, i) { return sum + i.score; }, 0); }; // 一覧に出ているスコアの合計
+    var numbers = { clears: r.clears, bestStreak: r.bestStreak, normal: map('normal'), dopa: map('dopa'), shards: v.shards };
     Object.keys(numbers).forEach(function (k) {
       var got = text('[data-record="' + k + '"] dd');
       if (numbers[k] ? got.replace(/ .*$/, '') !== comma(numbers[k]) : got !== 'まだ') bad.push('記録 ' + k + ' が「' + got + '」');

@@ -35,9 +35,14 @@
       var seed = ui.params.seed;
       ui.params.seed = '7'; // 新しい回の盤を、毎回同じにする
       ui.motionOverride = 'reduce';
+      // 出そろった札を見せておく長さを待たない（その長さは selftest-play.js で見る）。1画面の上限の20秒に、余裕を残す
+      var T = ui.timing();
+      var seen = T.cardSeen;
+      T.cardSeen = { plain: 0, good: 0, close: 0, great: 0, best: 0 };
       try {
         return await fn(ctx);
       } finally {
+        T.cardSeen = seen;
         ui.params.seed = seed;
         ui.store.use();
       }
@@ -205,7 +210,7 @@
     need(at.runs[mode] === null && at.run === null, name + '：同じ書き込みで、途中の回が消えていない');
     need(at.progress.shards === before.shards + r.shards, name + '：かけらが ' + at.progress.shards + '（' + before.shards + '＋' + r.shards + ' のはず）');
     need(same(at.progress, want.progress), name + '：記録が違う');
-    need(at.progress.records.bestScore[mode] === Math.max(before.records.bestScore[mode], r.score), name + '：最高スコア');
+    need($('.sum [data-score]').getAttribute('data-score') === String(Dopa.progress.map(at.progress, mode).islands[0].score) && !kit.wrongResult(), name + '：ステージのスコア ' + kit.wrongResult());
     need(same(ui.saved.last, want), name + '：結果の画面に渡す答えが違う');
     var text = disk.text;
     ui.show('result');
@@ -217,10 +222,14 @@
     return want.progress;
   }
 
-  saving('結果に着くどの道でも、かけらは1回だけ足され、最高スコアはモードごとに残る', null, async function () {
+  saving('結果に着くどの道でも、かけらは1回だけ足され、ステージのスコアと印は1回だけ', null, async function () {
     var had = Dopa.save.empty();
     had.progress.shards = 40;
-    had.progress.records.bestScore = { normal: 5, dopa: 987654 }; // ドパモードの最高は、超えない数
+    // 前に1度クリアしている。通常はどの面も低く、ドパモードは超えない数
+    var ten = function (n) { return [[n, n, n, n, n, n, n, n, n, n]]; };
+    had.progress.stars = Dopa.progress.cleanStars({ normal: ten(1), dopa: ten(4) });
+    had.progress.scores = Dopa.progress.cleanScores({ normal: ten(5), dopa: ten(9999) });
+    had.progress.shown = had.progress.scores;
     var seen = [];
     var run = async function (name, mode, from, play) {
       var disk = openWith(from.v ? from : ui.app.createFixed(mode, from), had);
@@ -489,7 +498,7 @@
   }, { screen: 'title' });
 
   // ---- 済んだ面を、一覧から遊び直す（D-066。前の「結果の面のやり直し」に替わるもの） ----
-  saving('ドパモードの面を一覧から遊び直す：途中で閉じても続きから遊べ、かけらは前の回と遊び直しの分が1回ずつ、最高スコアは高いほうが残る', 'series-link', async function () {
+  saving('ドパモードの面を一覧から遊び直す：途中で閉じても続きから遊べ、かけらは前の回と遊び直しの分が1回ずつ、スコアは高いほうが残る', 'series-link', async function () {
     var had = Dopa.save.empty();
     had.progress.stars = Dopa.progress.cleanStars({ dopa: [[4, 4, 4, 4, 4, 4, 4, 4, 4]] });
     // 最後の面を消し切って結果に着く
@@ -524,11 +533,11 @@
       need(JSON.stringify(ui.app.state) === before && !kit.mismatch(), '遊び直しの続きが、閉じる前と違う');
       kit.tapBlock(openOne());
     }
-    // 途中で終わる：消した分だけ足される。最高スコアは下がらない
+    // 途中で終わる：消した分だけ足される。スコアは下がらない
     var second = Dopa.progress.addRun(first, Dopa.engine.apply(ui.app.state, { type: 'giveUp' }).state);
     kit.giveUp();
     need(second.gained > 0 && same(kept(disk).progress, second.progress) && keptRun(disk) === null, '遊び直しの分が、1回だけ足されていない');
-    need(kept(disk).progress.records.bestScore.dopa === Math.max(Dopa.engine.view(done).result.score, Dopa.engine.view(ui.app.state).result.score), '最高スコアが残らない');
+    need(same(kept(disk).progress.scores, first.scores) && Dopa.progress.view(first).scores.dopa === Dopa.engine.view(done).result.score, 'スコアが残らない');
     // 何もしないで終わっても、前の回の分を足し直さない
     await replay(1);
     kit.giveUp();

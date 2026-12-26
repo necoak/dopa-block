@@ -1,4 +1,4 @@
-/* 全部クリアのお祝い（src/ui/finale.js）と、結果のお祝いの飾り。評価の色（--g ほか）は play.css。
+/* 全部クリアのお祝い（src/ui/finale.js）。評価の色（--g ほか）は play.css。
    重なりは、空の色 → 光のすじ → 演出の層（party：7・8）→ 字・メダル・スコア（9）。粒は、読むものの前に来ない */
 #app[data-screen="finale"] {
   height: 100vh;
@@ -54,9 +54,9 @@
 
 /* 字。画面の幅いっぱい。濃いふちの外に、金色のふち */
 .fin-title { font-weight: 900; line-height: 1.04; text-align: center; white-space: nowrap; }
-.fin-line { display: flex; justify-content: center; font-size: min(calc(var(--w) * 0.175), 10vh); }
+.fin-line { display: flex; justify-content: center; font-size: min(calc(var(--w) * 0.175), 12vh); }
 .fin-line .gap { width: 0.25em; }
-.fin-line + .fin-line { font-size: min(calc(var(--w) * 0.228), 13vh); }
+.fin-line + .fin-line { font-size: min(calc(var(--w) * 0.228), 15vh); }
 .fin-line span {
   flex: none;
   color: #fff3a8;
@@ -103,7 +103,7 @@
 /* スコア。結果の札と同じ金色 */
 .fin-score {
   display: flex;
-  align-items: baseline;
+  align-items: center;
   justify-content: center;
   gap: 12px;
   padding: 0 20px 4px;
@@ -114,31 +114,7 @@
   font-size: 16px;
   font-weight: 900;
 }
+.fin-score span span { display: block; line-height: 1.25; white-space: nowrap; }
+@media (max-width: 340px) { .fin-score { padding: 0 14px 4px; gap: 8px; } }
 .fin-score b { color: var(--accent); font-size: min(15.5vw, 9.6vh, 66px); line-height: 1.15; font-variant-numeric: tabular-nums; }
 .fin-more, .fin-next { padding: 0 12px; border-radius: 999px; background: #3d1186; font-size: var(--fs-label); font-weight: 700; }
-
-/* ---- 結果：消し切った回だけの飾り ---- */
-.result[data-cleared] { position: relative; isolation: isolate; }
-.result[data-cleared] > .dress { position: absolute; inset: 0; z-index: 0; overflow: hidden; pointer-events: none; }
-.dress-rays {
-  position: absolute;
-  inset: 0 0 38%;
-  background: repeating-conic-gradient(from 5deg at 50% 34%, #ffe27a 0 10deg, #fff2bd 10deg 20deg);
-  -webkit-mask: linear-gradient(#000 45%, transparent);
-  mask: linear-gradient(#000 45%, transparent);
-}
-.dress-bit, .dress-dot { position: absolute; width: 13px; height: 8px; border-radius: 2px; background: var(--c); }
-.dress-dot { width: 9px; height: 9px; border-radius: 50%; }
-.result[data-cleared] h1 { position: relative; width: fit-content; margin: 0 auto; padding: 0 0.5em; color: #4a2a00; }
-/* 金色の帯 */
-.result[data-cleared] h1::before {
-  content: "";
-  position: absolute;
-  z-index: -1;
-  inset: 0.03em 0 0;
-  border-radius: 0.2em;
-  background: linear-gradient(180deg, #fff0a0, #ffc61a 55%, #ffab1a);
-  box-shadow: inset 0 0 0 2px #fff3c9, 0 0 0 2px #a86400;
-}
-.result h1 .crown { position: absolute; left: -0.42em; top: -0.5em; width: 1.15em; transform: rotate(-18deg); }
-@media (max-height: 600px) { .result h1 .crown { left: -0.68em; top: -0.32em; } }

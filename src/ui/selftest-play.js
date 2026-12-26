@@ -1290,7 +1290,11 @@
     if (normal && share('.tile-moves') !== (c.grade === 'close' ? null : c.movesShare)) bad.push('手数の棒 ' + share('.tile-moves'));
     if ((c.grade === 'close') !== Boolean($('.tile-badge'))) bad.push('「セーフ！」');
     if ($('.card-shards').textContent !== 'かけら ' + c.shards + ' ×' + c.multiplier + ' ＝ ' + c.gained) bad.push('かけらの計算 ' + $('.card-shards').textContent);
-    if ($('.card-total b').textContent !== view().score.run.toLocaleString('en-US')) bad.push('スコアの合計');
+    // いちばん下は、一覧と同じ、いまのステージのスコア。回のスコアは出さない
+    var kept = Dopa.progress.map(ui.saved.data.progress, view().mode).islands[view().island - 1];
+    var total = Dopa.progress.addStars(ui.saved.data.progress, ui.app.state);
+    if ($('.card-total').textContent !== 'ステージの スコア ' + total.islandScore.toLocaleString('en-US')) bad.push('ステージのスコア ' + $('.card-total').textContent);
+    if (ui.saved.data.runs[view().mode] && kept.score !== total.islandScore) bad.push('札のスコアが、残した数と違う');
     var gift = $('[data-gift]');
     if (c.item ? !gift || gift.getAttribute('data-gift') !== c.item || !gift.querySelector('.icon-' + c.item) || gift.textContent.indexOf(itemOf(c.item).label) !== 0 : gift) bad.push('もらったアイテム');
     if ($all('.card [data-step]').some(function (n) { return getComputedStyle(n).visibility !== 'visible'; })) bad.push('出ていない段がある');
@@ -1323,7 +1327,7 @@
     var held = view().items.reduce(function (sum, i) { return sum + i.left; }, 0);
     if (preset === 'dopa') return view().mode === 'dopa' && !$('[data-left]') && !$('[data-moves]') ? noKanji(ctx, 'dopa') : 'ドパモードに手数がある';
     if (c.grade !== (preset === 'item' ? 'best' : preset)) return '評価が違う: ' + c.grade;
-    if (preset === 'great' && view().score.run <= c.score) return '合計が、この面だけの点';
+    if (preset === 'great' && Dopa.progress.map(ui.saved.data.progress, 'normal').islands[0].score <= c.score) return '合計が、この面だけの点';
     if (preset === 'best' && (c.item || held !== Dopa.config.rules.maxItems || $('.card').textContent.indexOf('まんたん') < 0)) return 'アイテムが3つで、もらえない形でない';
     if (preset === 'item' && !c.item) return 'アイテムをもらっていない';
     if (preset === 'close' && (c.movesLeft !== 0 || $('.stat-moves.low'))) return '残り0手でないか、手数が赤い';
@@ -1484,6 +1488,7 @@
     }
     var r = Dopa.engine.view(ui.app.state).result;
     need(ui.app.screen === 'result' && r.cleared, '結果に着かない');
+    need(await until(function () { return !$('[data-tally]'); }, 3000), '数え上げが終わらない');
     need(r.score === score && r.shards === shards && r.grades.join() === grades.join(), '面ごとの数を足したものと、結果が違う');
     var bad = wrongResult();
     need(!bad, bad);
@@ -1765,21 +1770,40 @@
       var yell = $('.yell');
       need($('[data-show]') && $('[data-show]').getAttribute('data-show') === call.look && $('.spark'), n + '個めに、画面全体の演出がない');
       need(!call.rank || (yell && yell.textContent === call.text), n + '個めの、大きな字がない');
-      var top = $('[data-board]').getBoundingClientRect().top;
-      Array.prototype.forEach.call(box.childNodes, function (s) {
-        var r = s.getBoundingClientRect();
-        need(r.bottom <= top + 6, n + '個めの字が、盤に ' + (r.bottom - top).toFixed(1) + 'px 重なった');
-        need(r.left >= -6 && r.right <= window.innerWidth + 6, n + '個めの字が、画面からはみ出した');
-      });
       need(getComputedStyle(box).pointerEvents === 'none' && getComputedStyle($('.fx')).pointerEvents === 'none', '演出が指をさえぎる');
-      var num = $('[data-streak] b').getBoundingClientRect();
-      var word = box.childNodes[0].getBoundingClientRect();
-      if ($('.shout-side')) need(word.left >= $('[data-streak]').getBoundingClientRect().right, n + '個めの字が、数字に重なった'); // 低い画面：数字の右
-      else need(word.bottom <= num.top + num.height * 0.3, n + '個めの字が、数字に重なった');
-      // 上の帯（残り手数と「＋1」）を隠さない
-      var bar = $('.head').getBoundingClientRect();
-      Array.prototype.forEach.call(box.childNodes, function (s) { need(!crosses(s.getBoundingClientRect(), bar), n + '個めの字が、上の帯に重なった'); });
       need($('.fx .drop') && $('.fx .label'), 'しずくか、浮かぶ数がない');
+      // 字と数字の動きを、同じ時刻から少しずつ進めて、見えている字を始めから終わりまで全部見る。
+      // 時計で待って測ると、重いときに動きの別の所を見てしまう（H-035）
+      var letters = Array.prototype.slice.call(box.childNodes);
+      var streak = $('[data-streak]');
+      var anims = letters.map(function (s) { return s.dopaAnim; }).concat(streak.dopaAnim || []);
+      need(anims.length >= letters.length && anims.every(Boolean), n + '個めの字が動かない');
+      var before = anims.map(function (a) { return a.currentTime; });
+      var top = $('[data-board]').getBoundingClientRect().top;
+      var bar = $('.head').getBoundingClientRect();
+      var last = letters[letters.length - 1].dopaAnim.effect.getComputedTiming();
+      var seen = letters.map(function () { return 0; });
+      for (var ms = 0; ms <= last.endTime; ms += 10) {
+        anims.forEach(function (a) { a.currentTime = ms; });
+        var num = $('[data-streak] b').getBoundingClientRect();
+        var right = streak.getBoundingClientRect().right;
+        letters.forEach(function (s, i) {
+          var ink = Number(getComputedStyle(s).opacity);
+          if (!ink) return; // まだ出ていない・もう消えた
+          var r = s.getBoundingClientRect();
+          var at = n + '個めの字（' + ms + 'ms）が、';
+          need(r.bottom <= top + 6, at + '盤に ' + (r.bottom - top).toFixed(1) + 'px 重なった');
+          need(r.left >= -6 && r.right <= window.innerWidth + 6, at + '画面からはみ出した');
+          if ($('.shout-side')) need(r.left >= right, at + '数字に重なった'); // 低い画面：数字の右
+          else need(r.bottom <= num.top + num.height * 0.3, at + '数字に重なった');
+          var step = s.dopaAnim.effect.getComputedTiming().progress;
+          if (step < 0.4 || step > 0.8) return;
+          seen[i]++;
+          need(!crosses(r, bar), at + '上の帯に重なった'); // 止まって見えているあいだ、残り手数と「＋1」を隠さない
+        });
+      }
+      need(seen.every(function (k) { return k > 5; }), n + '個めの字が、見えている長さが短い');
+      anims.forEach(function (a, i) { a.currentTime = before[i]; });
     });
   });
 
@@ -2002,52 +2026,187 @@
   });
 
   // ---- 結果 ----
-  // 結果の画面が view.result のとおりか。おかしいところの文字列（なければ ''）
+  function comma(n) { return n.toLocaleString('en-US'); }
+  // 結果の画面が view.result と、残した数（一覧と同じ Dopa.progress.map）のとおりか。おかしいところの文字列（なければ ''）
   function wrongResult() {
     var v = Dopa.engine.view(ui.app.state);
     var r = v.result;
     var bad = [];
-    var score = $('.result [data-score]');
-    if (score.getAttribute('data-score') !== String(r.score) || score.textContent !== r.score.toLocaleString('en-US')) bad.push('スコア');
+    if ($('[data-tally], .result .wait')) return 'まだ数え上げている';
+    var box = $('[data-island-result="' + v.island + '"]');
+    if (!box) return '「ステージの スコア」がない';
+    var list = Dopa.progress.map(ui.saved.data.progress, v.mode).islands[v.island - 1];
+    var score = $('.sum [data-score]');
+    if (score.getAttribute('data-score') !== String(list.score) || score.textContent !== comma(list.score) || $('.sum-label').textContent.indexOf('ステージの スコア') !== 0) bad.push('合計');
     var size = parseFloat(getComputedStyle(score).fontSize);
-    if ($all('.result *').some(function (n) { return n !== score && parseFloat(getComputedStyle(n).fontSize) >= size; })) bad.push('スコアがいちばん大きい字でない');
-    if (r.shards ? !$('.result-shards') || $('.result-shards b').textContent !== r.shards.toLocaleString('en-US') : $('.result-shards')) bad.push('かけら');
+    if ($all('.result *').some(function (n) { return n !== score && parseFloat(getComputedStyle(n).fontSize) >= size; })) bad.push('合計がいちばん大きい字でない');
+    if (r.shards ? !$('.result-shards') || $('.result-shards b').textContent !== comma(r.shards) : $('.result-shards')) bad.push('かけら');
     if ($('.result-streak b').textContent !== String(r.bestStreak)) bad.push('最高のれんぞく');
-    var grades = $all('[data-grades] > [data-grade]');
-    if (grades.map(function (n) { return n.getAttribute('data-grade'); }).join() !== r.grades.join()) bad.push('評価の並び');
-    grades.forEach(function (n) {
-      var g = Dopa.config.rating.grades.filter(function (x) { return x.key === n.getAttribute('data-grade'); })[0];
-      if (n.getAttribute('data-stage-stars') !== String(g.stars) || n.querySelectorAll('.stars .on').length !== g.stars || n.hasAttribute('data-crown') !== Boolean(g.crown)) bad.push('★の数');
+    // 10面分。この回で遊んでいない面も、残っている最高の★とスコア。まだの面は番号だけ
+    var cells = $all('[data-result-stage]');
+    if (cells.length !== list.stages.length) bad.push('面の数');
+    cells.forEach(function (n, i) {
+      var s = list.stages[i];
+      var want = [i + 1, s.crown ? 4 : s.stars, s.score].join();
+      if (['data-result-stage', 'data-stars', 'data-score'].map(function (k) { return n.getAttribute(k); }).join() !== want) bad.push(i + 1 + '面めの数');
+      if (n.textContent !== String(i + 1) + (s.stars ? comma(s.score) : '') || n.querySelectorAll('.m-stars .on').length !== s.stars || Boolean(n.querySelector('.m-stars')) !== s.stars > 0) bad.push(i + 1 + '面めの見た目「' + n.textContent + '」★' + n.querySelectorAll('.m-stars .on').length);
+      var top = function (x) { return x.getBoundingClientRect().top; };
+      if (Math.abs(top(n) - top(cells[i - (i % 5)])) > 1) bad.push('5つずつでない');
+      if (s.stars && n.querySelector('.m-stars').getBoundingClientRect().bottom > top(n.querySelector('.r-score')) + 1) bad.push('★とスコアが重なる');
+      if (n.hasAttribute('data-up') !== Boolean(n.querySelector('.up'))) bad.push('上がった印');
     });
-    var cells = $all('[data-grades] > *');
-    if (cells.length !== r.stages || cells.some(function (n, i) { return n.querySelector('b').textContent !== String(i + 1); })) bad.push('面の並び');
-    var last = r.cleared ? r.stages : r.stage - 1; // 消し切った最後の面
-    if (cells.some(function (n, i) { return n.getAttribute('data-grade') !== (r.grades[i - last + r.grades.length] || null); })) bad.push('評価が、その面に付いていない');
-    // 並びは押せない。面は5つずつ2段
-    if ($('.stages button')) bad.push('面の並びが押せる');
-    if (cells.some(function (n, i) { return Math.abs(n.getBoundingClientRect().top - cells[i - (i % 5)].getBoundingClientRect().top) > 1; })) bad.push('5つずつでない');
+    if ($('.r-island button')) bad.push('面の並びが押せる');
+    if ($('.r-name').textContent !== v.islandLabel || box.hasAttribute('data-gold') !== list.gold || Boolean($('.r-name [data-gold-star]')) !== list.gold) bad.push('名前か、金の★');
+    if (box.hasAttribute('data-cleared') !== r.cleared || Boolean($('h1.until')) === r.cleared) bad.push('クリアしたかどうか');
+    if (!r.cleared && $('[data-up], [data-beat="island"]')) bad.push('失敗したのに、印がある');
     // 失敗（通常）：主ボタンが、始め直す面のとおりの言葉。クリア：主ボタンが「ステージへ」だけ
     var words = $all('.actions button').map(function (n) { return n.getAttribute('data-go') + (n.hasAttribute('data-primary') ? '*' : '') + n.textContent; }).join();
     var want = !r.cleared && v.mode === 'normal' ? 'mapステージへ,again*' + (r.stage > 5 ? 'セーブポイントから' : 'はじめから') : 'map*ステージへ';
     if (words !== want) bad.push('ボタンが ' + words);
-    if (/しっぱい|失敗|ミス|ざんねん|残念|負け|まけ/.test($('#app').textContent)) bad.push('責める言葉');
+    if (/しっぱい|失敗|ミス|ざんねん|残念|負け|まけ|＋0/.test($('#app').textContent)) bad.push('責める言葉か「＋0」');
     if (/しま|ちず/.test($('#app').textContent)) bad.push('使わない言葉');
     if (/手/.test($('#app').textContent)) bad.push('手数がある');
     return bad.concat(ui.fitProblems($('#app')), ui.nowrapProblems($('#app'))).join(' / ');
   }
-  ui.registerSelfTest('結果：数字と評価の並びが view のとおり。ドパモードは漢字も手数もない', function (ctx) {
+  // 印のある面の番号と、ステージの新記録の印
+  function marks() { return $all('[data-up]').map(function (n) { return n.getAttribute('data-result-stage'); }).concat($('[data-beat="island"]') ? ['新記録'] : []).join(); }
+  ui.registerSelfTest('結果：10面の★とスコア・合計・印が、残した数のとおり。ドパモードは漢字も手数もない', function (ctx) {
     var v = Dopa.engine.view(ui.app.state);
-    var stopped = /^miss/.test(ctx.params.preset);
+    var preset = ctx.params.preset;
+    var stopped = /^miss/.test(preset);
     if (v.phase !== 'result' || v.result.cleared === stopped) return '終わり方が違う';
     if (stopped) {
       if ($('h1').textContent.indexOf(String(v.result.stage)) !== 0 || $('.result-word b').textContent !== String(v.result.blocksLeft) || $('h1').textContent.indexOf('クリア') >= 0) return 'どこまで行ったか、残りの数が違う';
-      if (v.result.stage !== (ctx.params.preset === 'miss' ? 8 : 3) || v.result.reason === 'giveUp') return '失敗した面が違う: ' + v.result.stage + v.result.reason;
-    } else if ($('h1').textContent.indexOf(String(v.result.stages)) !== 0) return '面の数が違う';
-    if (ctx.params.preset === 'clear' && v.result.bestStreak < 100) return 'れんぞくが3桁でない';
+      if (v.result.stage !== (preset === 'miss' ? 8 : 3) || v.result.reason === 'giveUp') return '失敗した面が違う: ' + v.result.stage + v.result.reason;
+      if ($all('.beat').length > 1) return '「きろく こうしん！」が2か所にある';
+    }
+    if (marks() !== (preset === 'up' ? '3,6,8,新記録' : '')) return '印が ' + marks();
+    if (preset === 'gold' && (!$('[data-gold]') || v.result.bestStreak < 100 || Number($('.sum [data-score]').getAttribute('data-score')) < 10000)) return '金の★・3桁のれんぞく・5けたの合計でない';
+    if (preset === 'clear' && $('.beat')) return 'はじめてのクリアに印がある';
     var bad = wrongResult();
     if (bad) return bad;
     return v.mode === 'dopa' ? noKanji(ctx, 'dopa') : true;
   }, { screen: 'result' });
+
+  // ---- 「ステージの スコア」の数え上げと、印 ----
+  // 10面めまで済んだ回が着いた形で、結果を開く（動きあり）
+  function openTally() {
+    ui.motionOverride = 'normal';
+    ui.app.still = false;
+    ui.show('result');
+    return performance.now();
+  }
+  moving('「ステージの スコア」：1面めから順に数え上がり、合計が大きく出て、そのあと模型が伸びる。3秒以内で、音も振動も足さない', 'result', 'up', async function () {
+    var sounds = [];
+    var t = openTally();
+    var text = ui.saved.last && JSON.stringify(ui.saved.data);
+    ui.sound.spy = function (name) { sounds.push(name); };
+    var last = ui.saved.last.island;
+    need($all('.r-stage.wait').length === 10 && !$('.r-stage .up:not(.wait .up)') && getComputedStyle($('.sum')).opacity === '0' && getComputedStyle($('.growth')).opacity === '0', '始めから出ている');
+    var top = $('.sum').offsetTop;
+    var seen = [];
+    var up = 0;
+    var rising = false;
+    while ($('[data-tally]')) {
+      var on = $all('.r-stage').map(function (n) { return n.classList.contains('wait') ? 0 : 1; }).join('');
+      need(/^1*0*$/.test(on), '順に出ない ' + on);
+      var count = on.indexOf('0') < 0 ? 10 : on.indexOf('0');
+      need(count >= up, '出た面が消えた');
+      if (count > up) seen.push(up = count);
+      if (up) { var n = Number($all('.r-score')[up - 1].textContent.replace(',', '')); if (n > 0 && n < last.stages[up - 1].score) rising = true; }
+      if (!$('.sum.wait')) need(up === 10 && $all('.r-score').every(function (x, i) { return x.textContent === comma(last.stages[i].score); }), '合計が、面より先に出た');
+      need($('.sum').offsetTop === top && !sounds.length && !$('[data-growing]'), '並びが動いたか、音か伸びが先に来た');
+      need(performance.now() - t < 3200, '3秒で終わらない');
+      await sleep(10);
+    }
+    var ms = performance.now() - t;
+    need(ms < 3000 && ms > 1500 && rising && seen.length >= 8, Math.round(ms) + 'ms、出た順 ' + seen.join());
+    need($('[data-growing]') && getComputedStyle($('.growth')).opacity === '1' && getComputedStyle($('.facts')).opacity === '1', '続けて模型が伸びない');
+    need(!wrongResult() && marks() === '3,6,8,新記録' && JSON.stringify(ui.saved.data) === text, wrongResult() + marks());
+    click('[data-primary]'); // 出そろったら、すぐ押せる
+    need(ui.app.screen === 'map', '一覧へ行けない');
+    // 描き直しても、動きを減らす設定でも、同じ数と印。すぐ出そろう
+    ui.motionOverride = 'reduce';
+    ui.show('result');
+    need(!$('[data-tally]') && !wrongResult() && marks() === '3,6,8,新記録' && JSON.stringify(ui.saved.data) === text, '動きを減らす設定で、すぐ出そろわないか、描き直すと違う');
+    return { ok: true, detail: Math.round(ms) + 'ms' };
+  });
+
+  moving('「ステージの スコア」：途中でどこを押しても、全部がすぐ出そろい、その押しでも連打でも次へ進まない', 'result', 'gold', async function () {
+    var spots = ['[data-go="map"]', '.r-stage', '.r-name', '.result', '.growth', '.sum'];
+    var T = ui.timing().tally || {};
+    for (var i = 0; i < spots.length; i++) {
+      var t = openTally();
+      T = ui.timing().tally;
+      click(spots[i]);
+      need($('[data-tally]') && ui.app.screen === 'result', 'お祝いを送った連打で飛んだ');
+      var stop = [400, 700, 1100, 1500, T.sum + 60, T.sum + T.pop - 80][i];
+      while (performance.now() - t < stop) await sleep(5);
+      need($('[data-tally]'), stop + 'ms で、もう終わっている');
+      click(spots[i]);
+      need(ui.app.screen === 'result' && !wrongResult() && !$('.r-island').getAnimations({ subtree: true }).length && $('[data-growing]'), spots[i] + '：すぐ出そろわない ' + wrongResult());
+      click('[data-go="map"]');
+      need(ui.app.screen === 'result', '続けて押した分で進んだ');
+      await sleep(ui.timing().guard + 20);
+      need(!wrongResult(), 'あとから変わった');
+      click('[data-go="map"]');
+      need(ui.app.screen === 'map', '出そろったのに進まない');
+    }
+    // 数え上げの途中で離れても、続きが動かない
+    openTally();
+    await sleep(500);
+    var left = $('.result');
+    ui.show('title');
+    var html = left.innerHTML;
+    await sleep(T.sum + T.pop - 300);
+    need(ui.app.screen === 'title' && left.innerHTML === html, '離れたあとに動いた');
+    return { ok: true, detail: spots.length + 'か所' };
+  });
+
+  // 印は、保存から組み立てて確かめる：前にクリアしたとき（shown）とくらべる
+  moving('「ステージの スコア」の印：前のクリアより上がった面と新記録だけ。はじめて・同じ・失敗では付かない。開き直しても、2度足さない', 'result', 'dopa', function () {
+    ui.motionOverride = 'reduce';
+    var P = Dopa.progress;
+    var tens = function (n) { return [0, 0, 0, 0, 0, 0, 0, 0, 0, 0].map(function (x, i) { return n + i * 10; }); };
+    var with3 = function (list, n) { var out = list.slice(); out[2] = n; return out; };
+    var cases = [ // 名前、いまの最高、前のクリアの写し、クリアしたか、印
+      ['はじめて', tens(500), [], true, ''],
+      ['前と同じ', tens(500), tens(500), true, ''],
+      ['3面めだけ上', with3(tens(500), 900), tens(500), true, '3,新記録'],
+      ['先に失敗した回で上がった分も', tens(501), tens(500), true, '1,2,3,4,5,6,7,8,9,10,新記録'],
+      ['失敗', tens(501), tens(500), false, ''],
+    ];
+    ['normal', 'dopa'].forEach(function (mode) {
+      cases.forEach(function (c) {
+        if (mode === 'dopa' && !c[3]) return;
+        var table = function (list) { var t = {}; t[mode] = [list]; return t; };
+        var data = Dopa.save.empty();
+        data.progress.stars = P.cleanStars(table([3, 3, 3, 3, 3, 3, 3, 3, 3, 3]));
+        data.progress.scores = P.cleanScores(table(c[1]));
+        data.progress.shown = P.cleanScores(table(c[2]));
+        var state = ui.app.createFixed(mode, { stage: c[3] ? 10 : 4, items: { hammer: 99 } });
+        while (state.phase === 'play' && c[3]) {
+          var b = state.board.blocks[0];
+          state = Dopa.engine.apply(state, { type: 'item', item: 'hammer', x: b.x, y: b.y }).state;
+        }
+        state = Dopa.engine.apply(state, { type: c[3] ? 'next' : 'giveUp' }).state;
+        ui.saved.data = data;
+        data.runs[mode] = state;
+        ui.app.changed(state);
+        ui.app.still = false;
+        ui.show('result');
+        var name = mode + '・' + c[0] + '：';
+        need(marks() === c[4] && !wrongResult(), name + '印が「' + marks() + '」' + wrongResult());
+        var kept = JSON.stringify(data.progress);
+        ui.show('result');
+        ui.app.changed(state);
+        ui.show('result');
+        need(marks() === c[4] && JSON.stringify(ui.saved.data.progress) === kept, name + '描き直すと変わった');
+        need(JSON.stringify(data.progress.shown[mode][0]) === JSON.stringify(c[3] ? c[1] : c[2]), name + '次にくらべる相手が違う');
+      });
+    });
+    return { ok: true, detail: cases.length * 2 - 1 + '通り' };
+  });
 
   ['clear', 'miss', 'miss-front', 'dopa'].forEach(function (preset) {
     moving('結果：「ステージへ」1回で、そのモードの一覧へ。失敗なら、主ボタン1回で同じ半分の始めの面が、同じ盤・始めのアイテムで始まる（' + preset + '）', 'result', preset, async function () {
@@ -2077,6 +2236,10 @@
 
   moving('途中の面から始めた回でも、お祝いのメダルと結果の並びが、消した面のとおり（通常の6面めから）', 'result', 'all', async function () {
     ui.motionOverride = 'reduce';
+    ui.saved.data.progress = Dopa.save.empty().progress;
+    // 前の回で、前半の5面を済ませてある
+    ui.saved.data.progress.stars = Dopa.progress.cleanStars({ normal: [[1, 2, 3, 4, 1]], dopa: [] });
+    ui.saved.data.progress.scores = Dopa.progress.cleanScores({ normal: [[510, 520, 530, 540, 550]], dopa: [] });
     begin('normal', { stage: 6, items: FULL.items });
     for (var stage = 6; stage <= 10; stage++) {
       var id = ui.app.boards.normal[stage - 1];
@@ -2087,12 +2250,15 @@
     tapCell(1, 1);
     need(await until(function () { return ui.app.screen === 'finale'; }, 3000), 'お祝いが出ない');
     need($all('.fin-medal b').map(function (n) { return n.textContent; }).join() === '6,7,8,9,10', 'メダルの面');
+    var total = Dopa.engine.view(ui.app.state).result.score + 2650; // お祝いの数も、10面分
+    need(await until(function () { return $('.finale [data-score]').getAttribute('data-score') === String(total); }, 1500), 'お祝いのスコアが、ステージのスコアでない');
     await skipFinale();
-    need(!wrongResult() && $all('.stage-cell .stars').length === 5 && $all('.stage-cell.far').length === 5, '結果の並び: ' + wrongResult());
+    need(!wrongResult() && $all('.r-stage .m-stars').length === 10 && $('.sum [data-score]').getAttribute('data-score') === String(total), '結果の並び: ' + wrongResult());
   });
 
   moving('途中の面から始めた回でも、お祝いのメダルと結果の並びが、消した面のとおり（ドパモードの9面めから）', 'result', 'model', async function (ctx) {
     ui.motionOverride = 'reduce';
+    ui.saved.data.progress = Dopa.save.empty().progress;
     begin('dopa', { stage: 9 });
     tapOut();
     await skipCard();
@@ -2103,7 +2269,7 @@
     need($all('.fin-medal b').map(function (n) { return n.textContent; }).join() === '9,10', 'メダルの面');
     await skipFinale();
     var kanji = noKanji(ctx, 'dopa');
-    need(!wrongResult() && $all('.stage-cell .stars').length === 2 && kanji === true, '結果の並び: ' + wrongResult() + kanji);
+    need(!wrongResult() && $all('.r-stage .m-stars').length === 2 && kanji === true, '結果の並び: ' + wrongResult() + kanji);
   });
 
   // 保存の自己テスト（selftest-save.js）も使う道具

@@ -116,7 +116,9 @@
 .records { padding: 7px 12px 6px; border-radius: 18px; background: var(--surface); box-shadow: inset 0 0 0 2px var(--line); }
 .records h2 { margin: 0; font-size: var(--fs-label); font-weight: 900; line-height: 1.4; color: var(--accent-deep); }
 .records dl { margin: 0; display: grid; grid-template-columns: 5fr 6fr; column-gap: 14px; }
-.records .wide { grid-template-columns: 1fr; margin-top: 4px; padding-top: 4px; border-top: 2px solid var(--accent-soft); }
+.records :is(.long, .wide) { grid-template-columns: 1fr; }
+.record[data-record="bestStage"] b { font-size: 15px; }
+.records .wide { margin-top: 4px; padding-top: 4px; border-top: 2px solid var(--accent-soft); }
 .record { display: flex; align-items: baseline; justify-content: space-between; font-size: var(--fs-label); font-weight: 700; line-height: 25px; white-space: nowrap; }
 .record dd { margin: 0; }
 .record b { font-size: 18px; font-weight: 900; line-height: 1; color: var(--accent-deep); font-variant-numeric: tabular-nums; }
@@ -132,10 +134,17 @@
   .records { padding: 12px 16px 10px; }
   .record { font-size: 14px; line-height: 32px; }
 }
-@media (max-height: 600px) {
+@media (max-height: 720px) {
   .album { gap: 7px; padding-top: 8px; padding-bottom: 10px; }
-  .album h1 { font-size: 22px; }
+  .album h1 { font-size: 23px; }
   .toys { gap: 6px; }
+  .toy { padding-top: 4px; padding-bottom: 3px; }
+  .record { line-height: 23px; }
+}
+@media (max-height: 600px) {
+  .album { gap: 5px; padding-top: 5px; padding-bottom: 6px; }
+  .album h1 { font-size: 20px; }
+  .toys { gap: 5px; }
   .toy { gap: 1px; padding: 3px; }
-  .record { line-height: 22px; }
+  .record { line-height: 21px; }
 }

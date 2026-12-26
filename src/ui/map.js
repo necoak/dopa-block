@@ -26,7 +26,7 @@
       type: tap ? 'button' : null,
       class: 'm-node',
       'data-stage': s.stage,
-      'data-stars': s.crown ? s.stars + 1 : s.stars, // 保存の値（「さいこー！」は、★3つの次）
+      'data-stars': value(s),
       'data-open': s.open,
       'data-cleared': s.cleared,
       'data-now': same(at, now),
@@ -34,10 +34,18 @@
       onclick: tap,
     }, [
       s.save ? svg('m-save', '0 0 18 26', '<path class="f-pole" d="M16.500 0V26"/><path class="f-cloth" d="M15.800 1.500V14L0 7.800z"/>', { 'data-save': true, 'data-saved': s.open }) : null,
-      el('b', { text: String(s.stage) }),
-      s.cleared ? svg('m-stars', '0 0 66 26', [0, 1, 2].map(function (i) { return star(i < s.stars ? 'on' : 'off', i * 21, i === 1 ? 3 : 0); }).join('')) : null,
-    ]);
+    ].concat(face(s)));
   }
+  // 丸の中の番号と、下の小さな★（済んだ面だけ）。結果の「ステージの スコア」でも使う
+  function face(s) {
+    return [
+      el('b', { text: String(s.stage) }),
+      s.stars ? svg('m-stars', '0 0 66 26', [0, 1, 2].map(function (i) { return star(i < s.stars ? 'on' : 'off', i * 21, i === 1 ? 3 : 0); }).join('')) : null,
+    ];
+  }
+  function value(s) { return s.crown ? s.stars + 1 : s.stars; } // 保存の値（「さいこー！」は、★3つの次）
+  // 10面とも★3つのステージの名前に付く、金の★
+  function gold() { return svg('m-gold', '3 2 18 18', star('on', 0, 0), { 'data-gold-star': true }); }
 
   // o：{ mode, run: そのモードの途中の回か null, resume(run), start({ island, stage }), back(), still, pick: 見本で押しておく面 }
   function render(root, o) {
@@ -102,7 +110,7 @@
       return el('section', attrs, [
         el('div', { class: 'm-name' }, [
           name,
-          island.gold ? svg('m-gold', '3 2 18 18', star('on', 0, 0), { 'data-gold-star': true }) : null,
+          island.gold ? gold() : null,
           island.score ? el('p', { 'data-nowrap': true, 'data-island-score': island.score }, ['スコア ', el('b', { text: kit.number(island.score) })]) : null,
         ]),
       ].concat(halves));
@@ -131,5 +139,5 @@
     if (node.bottom + node.height / 2 > box.bottom) list.scrollTop += node.top + node.height / 2 - box.top - box.height / 2;
   }
 
-  ui.map = { render: render };
+  ui.map = { render: render, face: face, value: value, gold: gold };
 })();
