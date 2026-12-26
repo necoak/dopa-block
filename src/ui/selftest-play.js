@@ -1679,6 +1679,20 @@
     need(view().streak.now === 9 && $('[data-show]') && $('.yell'), '9個めの演出がない');
     click('[data-undo]');
     need(!$('[data-show]') && !$('.shout') && view().streak.now === 8, 'もどしても残っている');
+    // 節目は、花火があとから順に開く。もどしたあとに、続きが開かない
+    for (var k = 0; k < 2; k++) {
+      begin('normal', { stage: 3 });
+      solve('n006', [13, 18][k]);
+      need(view().streak.now === [10, 15][k] && $('[data-show]') && $('.spark'), [10, 15][k] + '個めの演出がない');
+      await sleep(120);
+      click('[data-undo]');
+      need(view().streak.now === [9, 14][k], 'もどせない');
+      var end = performance.now() + ui.timing().show.rise + ui.timing().show.rocket * 6 + 200;
+      while (performance.now() < end) {
+        need(!$('[data-show]') && !$('.spark'), [10, 15][k] + '個めをもどしたあとに、花火が開いた');
+        await sleep(20);
+      }
+    }
     lastOne('normal', 'best', {});
     need(await until(function () { return $('.card'); }, 2000), '札が出ない');
     need($('[data-show="best"] .yell') && $('[data-show] .bow'), '「さいこー！」の演出がない');

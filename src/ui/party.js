@@ -22,6 +22,12 @@
   var lights = []; // 画面全体の明るさが変わった時刻（この1秒の分）
   var said = -1e9; // 前に大きな字が盤に重なった時刻
   var seed = 1;
+  var round = 0; // clear のたびに増える。前の演出の予約（あとから開く花火など）が、消したあとに動かないように
+
+  function later(ms, fn) {
+    var mine = round;
+    at(ms, function () { if (mine === round) fn(); });
+  }
 
   function open(kind) {
     if (!layer) {
@@ -35,6 +41,10 @@
   function close() {
     if (layer && layer.root.parentNode) layer.root.parentNode.removeChild(layer.root);
     layer = null;
+  }
+  function clear() {
+    round++;
+    close();
   }
   // 終わった分を片付け、何も残っていなければ層ごと消す
   function drop(nodes) {
@@ -101,7 +111,7 @@
     });
     layer.mid.appendChild(bunch);
     while (layer.mid.childNodes.length > S.most) layer.mid.removeChild(layer.mid.firstChild);
-    if (!still) at(end, function () { drop(nodes); });
+    if (!still) later(end, function () { drop(nodes); });
   }
 
   // 画面のふちの点。k は0〜1（左上から時計回り）
@@ -161,7 +171,7 @@
       wave(p, colors[0], r * 2.6, 0.7);
     };
     if (still) burst();
-    else at(wait + S.rise, burst);
+    else later(wait + S.rise, burst);
   }
   // 画面の上下左右に開く花火の場所（盤と札のまん中は空ける）
   var SKY = [[0.17, 0.12], [0.85, 0.16], [0.12, 0.86], [0.88, 0.84], [0.5, 0.07], [0.06, 0.48], [0.94, 0.52]];
@@ -198,7 +208,7 @@
     if (p) node.style.cssText = 'left:' + (p.x - BASE / 2).toFixed(1) + 'px;top:' + (p.y - BASE / 2).toFixed(1) + 'px';
     layer.back.appendChild(node);
     var end = run(node, frames, opts, rest);
-    if (!still) at(end, function () { drop([node]); });
+    if (!still) later(end, function () { drop([node]); });
   }
   function reach(p) { // p から、いちばん遠い角まで
     return Math.sqrt(Math.pow(Math.max(p.x, size.w - p.x), 2) + Math.pow(Math.max(p.y, size.h - p.y), 2));
@@ -255,7 +265,7 @@
     node.style.cssText = 'top:' + box.y + 'px;height:' + box.h + 'px';
     layer.front.appendChild(node);
     var end = run(node, frames, opts, rest);
-    if (!still) at(end, function () { drop([node]); });
+    if (!still) later(end, function () { drop([node]); });
   }
   function hush() {
     if (layer && layer.front.firstChild) drop([layer.front.firstChild]);
@@ -343,7 +353,7 @@
       fireworks(o.spot, 7, LOOKS, ['star', 'heart']);
       if (still) return;
       shoutGrade('best', lines, o, lead);
-      at(S.encore, function () { // もうひと山
+      later(S.encore, function () { // もうひと山
         open('best');
         flash('rainbow', o.card);
         drift(0, S.many, ['star', 'dot', 'heart'], COLORS, S.float);
@@ -388,7 +398,7 @@
         { transform: held(0.7, 4), opacity: 1, offset: k(lead * 0.92) },
         { transform: held(1.12, 0), opacity: 0 },
       ], { duration: all });
-      at(lead, relief);
+      later(lead, relief);
     },
     good: function (o) {
       wave(o.spot, 'blue', reach(o.spot) * 1.7, 0.7);
@@ -403,7 +413,7 @@
   ui.party = {
     // プレイ画面に入ったとき
     enter: function (o) {
-      close();
+      clear();
       host = o.host;
       at = o.at;
       still = o.still;
@@ -411,10 +421,10 @@
       lights = [];
       said = -1e9;
     },
-    wake: function () { still = false; close(); },
+    wake: function () { still = false; clear(); },
     call: call,
     grade: grade,
     hush: hush, // 大きな字だけ消す（粒はそのまま飛び切る）
-    clear: close, // 全部消す
+    clear: clear, // 全部消し、まだ開いていない花火なども取りやめる
   };
 })();

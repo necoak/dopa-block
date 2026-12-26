@@ -2731,6 +2731,12 @@ var size = { w: 0, h: 0 };
 var lights = [];
 var said = -1e9;
 var seed = 1;
+var round = 0;
+
+function later(ms, fn) {
+var mine = round;
+at(ms, function () { if (mine === round) fn(); });
+}
 
 function open(kind) {
 if (!layer) {
@@ -2744,6 +2750,10 @@ layer.root.setAttribute('data-show', kind);
 function close() {
 if (layer && layer.root.parentNode) layer.root.parentNode.removeChild(layer.root);
 layer = null;
+}
+function clear() {
+round++;
+close();
 }
 
 function drop(nodes) {
@@ -2810,7 +2820,7 @@ return node;
 });
 layer.mid.appendChild(bunch);
 while (layer.mid.childNodes.length > S.most) layer.mid.removeChild(layer.mid.firstChild);
-if (!still) at(end, function () { drop(nodes); });
+if (!still) later(end, function () { drop(nodes); });
 }
 
 
@@ -2870,7 +2880,7 @@ scatter(list);
 wave(p, colors[0], r * 2.6, 0.7);
 };
 if (still) burst();
-else at(wait + S.rise, burst);
+else later(wait + S.rise, burst);
 }
 
 var SKY = [[0.17, 0.12], [0.85, 0.16], [0.12, 0.86], [0.88, 0.84], [0.5, 0.07], [0.06, 0.48], [0.94, 0.52]];
@@ -2907,7 +2917,7 @@ var node = el('span', { class: cls, 'data-color': color });
 if (p) node.style.cssText = 'left:' + (p.x - BASE / 2).toFixed(1) + 'px;top:' + (p.y - BASE / 2).toFixed(1) + 'px';
 layer.back.appendChild(node);
 var end = run(node, frames, opts, rest);
-if (!still) at(end, function () { drop([node]); });
+if (!still) later(end, function () { drop([node]); });
 }
 function reach(p) {
 return Math.sqrt(Math.pow(Math.max(p.x, size.w - p.x), 2) + Math.pow(Math.max(p.y, size.h - p.y), 2));
@@ -2964,7 +2974,7 @@ return line;
 node.style.cssText = 'top:' + box.y + 'px;height:' + box.h + 'px';
 layer.front.appendChild(node);
 var end = run(node, frames, opts, rest);
-if (!still) at(end, function () { drop([node]); });
+if (!still) later(end, function () { drop([node]); });
 }
 function hush() {
 if (layer && layer.front.firstChild) drop([layer.front.firstChild]);
@@ -3052,7 +3062,7 @@ spray(o.spot, S.many, ['star', 'heart', 'star', 'dot'], COLORS, 1.5);
 fireworks(o.spot, 7, LOOKS, ['star', 'heart']);
 if (still) return;
 shoutGrade('best', lines, o, lead);
-at(S.encore, function () {
+later(S.encore, function () {
 open('best');
 flash('rainbow', o.card);
 drift(0, S.many, ['star', 'dot', 'heart'], COLORS, S.float);
@@ -3097,7 +3107,7 @@ yell('close', lines, o.box, [
 { transform: held(0.7, 4), opacity: 1, offset: k(lead * 0.92) },
 { transform: held(1.12, 0), opacity: 0 },
 ], { duration: all });
-at(lead, relief);
+later(lead, relief);
 },
 good: function (o) {
 wave(o.spot, 'blue', reach(o.spot) * 1.7, 0.7);
@@ -3112,7 +3122,7 @@ spray(o.spot, S.few / 2, ['dot'], ['green', 'yellow'], 0.9);
 ui.party = {
 
 enter: function (o) {
-close();
+clear();
 host = o.host;
 at = o.at;
 still = o.still;
@@ -3120,11 +3130,11 @@ seed = 7;
 lights = [];
 said = -1e9;
 },
-wake: function () { still = false; close(); },
+wake: function () { still = false; clear(); },
 call: call,
 grade: grade,
 hush: hush,
-clear: close,
+clear: clear,
 };
 })();
 //# sourceURL=src/ui/party.js
