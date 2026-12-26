@@ -271,7 +271,7 @@
     kit.moving('結果：模型ができて、新記録も重なったとき（' + preset + '）、1画面に収まる', 'result', preset, function (ctx) {
       ui.motionOverride = 'reduce';
       var gain = Dopa.engine.view(ui.app.state).result.shards;
-      var low = { bestStage: 1, bestStreak: 1, bestScore: { normal: 1, dopa: 1 } };
+      var low = { bestStage: 1, bestStreak: 1 };
       var ones = [1, 1, 1, 1, 1, 1, 1, 1, 1, 1];
       var before = { normal: [ones], dopa: [ones] };
       var seen = 0;
@@ -280,7 +280,7 @@
         ui.saved.data.progress.shown = Dopa.progress.cleanScores(before); // 前のクリアより、どの面も上がっている
         var last = arrive(had, low);
         need(last.island.record === last.island.cleared, 'ステージの新記録でない');
-        need(last.beats.length === (Dopa.engine.view(ui.app.state).mode === 'normal' ? 3 : 1), '新記録が ' + last.beats.join());
+        need(last.beats.length === (Dopa.engine.view(ui.app.state).mode === 'normal' ? 2 : 0), '新記録が ' + last.beats.join());
         var bad = wrong() || onePage() || kit.wrongResult();
         need(!bad, had + '個から：' + bad);
         var kanji = kit.noKanji(ctx, Dopa.engine.view(ui.app.state).mode);

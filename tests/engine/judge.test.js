@@ -7,11 +7,11 @@
 
 const test = require('node:test');
 const assert = require('node:assert/strict');
-const { loadEngine } = require('../helpers/engine.js');
+const { loadEngine, loadPoolEngine } = require('../helpers/engine.js');
 const { data, freeze, plain } = require('../helpers/boards.js');
 const { clearable, scene } = require('../helpers/brute.js');
 
-const Dopa = loadEngine();
+const Dopa = loadPoolEngine(); // 材料の盤（通常200・ドパモード100）で確かめる
 const J = Dopa.judge;
 const B = Dopa.board;
 const NONE = { hammer: 0, bomb: 0, rocket: 0 };

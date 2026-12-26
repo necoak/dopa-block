@@ -1,8 +1,8 @@
 'use strict';
 // 積み上がり：かけらと模型、記録、★とスコアと地図（docs/api.md 8節・11.5節、企画書7節「かけらと模型」「保存」）。Dopa.progress。
 //
-// progress = { shards, records: { clears, bestStage, bestStreak, bestScore: { normal, dopa } }, stars, scores, shown }。
-// shards はこれまでのかけらの合計。記録は通常だけ。bestScore だけは、モードごとに残す。
+// progress = { shards, records: { clears, bestStage, bestStreak }, stars, scores, shown }。
+// shards はこれまでのかけらの合計。記録は通常だけ。
 // stars・scores・shown はどれも { normal, dopa } で、中は島の順に、面ごとの数 [[2, 3, 0, …], …]。0 はまだ。
 //   stars はいちばんよかった★（1〜3 ★の数、4 ★3つとかんむり）、scores はいちばんよかったスコア、
 //   shown は前にその島をクリアしたときの scores の写し（「上がった面」と新記録をくらべる相手）。
@@ -24,39 +24,36 @@
     });
   }
 
-  const copyRecords = (records) => Object.assign({}, records, { bestScore: Object.assign({}, records.bestScore) });
-
-  // その島より前の島の、面の数の合計（最高の面は、島をまたいだ通しの番号で残す）。前の形の回（島の番号がない）は0
-  const stagesBefore = (mode, island = 1) => Dopa.config.islands.slice(0, island - 1).reduce((sum, i) => sum + i[mode].length, 0);
+  // その島より前の島の、面の数の合計（最高の面は、島をまたいだ通しの番号で残す）
+  const stagesBefore = (mode, island) => Dopa.config.islands.slice(0, island - 1).reduce((sum, i) => sum + i[mode].length, 0);
 
   // 結果に着いた回を足す。{ progress, gained, steps, beats, island }。steps は、模型の伸びを作る順に並べたもの。
   // beats は、前の記録を超えたものの名前（はじめての記録、つまり前が0のものは入れない）。
-  // island は「しまの スコア」（islandResult。前の形の回では null）。
+  // island は「しまの スコア」（islandResult）。
   // 1つの回につき1回だけ呼ぶ（2度足さない守りは画面。docs/api.md 8節）。まだ結果でない回は、足さない
   function addRun(progress, state) {
     const { result, mode, island } = Dopa.engine.view(state);
     if (!result) return { progress, gained: 0, steps: [], beats: [], island: null };
     const shards = progress.shards + result.shards;
-    const records = copyRecords(progress.records);
+    const records = Object.assign({}, progress.records);
     const beats = [];
-    const keep = (box, key, value, name) => {
-      if (value <= box[key]) return;
-      if (box[key] > 0) beats.push(name);
-      box[key] = value;
+    const keep = (key, value) => {
+      if (value <= records[key]) return;
+      if (records[key] > 0) beats.push(key);
+      records[key] = value;
     };
     if (mode === 'normal') {
       if (result.cleared) records.clears += 1;
-      keep(records, 'bestStage', stagesBefore(mode, island) + result.stage, 'bestStage');
-      keep(records, 'bestStreak', result.bestStreak, 'bestStreak');
+      keep('bestStage', stagesBefore(mode, island) + result.stage);
+      keep('bestStreak', result.bestStreak);
     }
-    keep(records.bestScore, mode, result.score, 'bestScore');
     const before = modelsAt(progress.shards);
     const steps = modelsAt(shards)
       .map(({ key, need, have, done }, i) => ({ model: key, from: before[i].have, to: have, need, done }))
       .filter((s) => s.to > s.from);
     const next = Object.assign({}, progress, { shards, records });
-    const scored = island === undefined ? null : islandResult(progress, mode, island, result.cleared);
-    if (scored && result.cleared) next.shown = put(cleanScores(progress.shown), mode, island, () => scored.stages.map((s) => s.score));
+    const scored = islandResult(progress, mode, island, result.cleared);
+    if (result.cleared) next.shown = put(cleanScores(progress.shown), mode, island, () => scored.stages.map((s) => s.score));
     return { progress: next, gained: result.shards, steps, beats, island: scored };
   }
 
@@ -67,7 +64,7 @@
     const now = models.find((m) => !m.done);
     const scores = {};
     for (const [mode, list] of Object.entries(cleanScores(progress.scores))) scores[mode] = total(list.map(total));
-    return { shards: progress.shards, models, current: now ? now.key : null, records: copyRecords(progress.records), scores };
+    return { shards: progress.shards, models, current: now ? now.key : null, records: Object.assign({}, progress.records), scores };
   }
 
   // 通常の始めに選べるアイテム。{ count, choices }。choices の中から count 個（同じものを2つでもよい）
@@ -115,10 +112,10 @@
   // 面を消し切った回 state（clear）の★とスコアを残す。{ progress, stars, crown, better, score, scoreBetter, islandScore }。
   // stars・crown・score は、この面で取ったもの。islandScore は、足したあとの島のスコア。
   // ★とスコアは別々に、前より高いときだけ書きかえる（better・scoreBetter）ので、同じ state で何度呼んでも、残るものは同じ。
-  // clear でない回と、前の形の回（島の番号がない）では、何も変えない
+  // clear でない回では、何も変えない
   function addStars(progress, state) {
     const { mode, island, stage, clear } = Dopa.engine.view(state);
-    if (!clear || island === undefined) return { progress, stars: 0, crown: false, better: false, score: 0, scoreBetter: false, islandScore: 0 };
+    if (!clear) return { progress, stars: 0, crown: false, better: false, score: 0, scoreBetter: false, islandScore: 0 };
     const { stars: count, crown, score } = clear;
     const changes = {};
     // 面の数を value に上げる。上がったら、その表だけを変える

@@ -5,7 +5,7 @@
 
 const test = require('node:test');
 const assert = require('node:assert/strict');
-const { loadEngine } = require('../helpers/engine.js');
+const { loadEngine, loadPoolEngine } = require('../helpers/engine.js');
 const { freeze, plain } = require('../helpers/boards.js');
 
 const Dopa = loadEngine();
@@ -13,8 +13,7 @@ const P = Dopa.progress;
 const NAMES = ['house', 'dinosaur', 'rocket', 'castle', 'whale', 'robot'];
 const NEED = [300, 600, 1000, 1500, 2200, 3000];
 
-const NONE = { normal: 0, dopa: 0 };
-const progressOf = (shards, records) => freeze({ shards, records: { clears: 0, bestStage: 0, bestStreak: 0, bestScore: NONE, ...records } });
+const progressOf = (shards, records) => freeze({ shards, records: { clears: 0, bestStage: 0, bestStreak: 0, ...records } });
 
 // 結果に着いた回。かけらの数などは直に決める（回の中の数え方は engine.test.js が見る）
 function ended(shards, { mode = 'normal', reason = 'noMoves', stage = 3, best = 12, scores = [] } = {}) {
@@ -53,10 +52,7 @@ test('addRun：全部できたあとも合計は数え続ける。模型は伸�
 
 test('addRun：記録は通常だけ。クリア回数・最高の面・最高のれんぞく。下がらない', () => {
   const old = progressOf(0, { clears: 2, bestStage: 5, bestStreak: 20 });
-  const after = (options) => {
-    const { bestScore, ...rest } = plain(P.addRun(old, ended(10, options)).progress.records);
-    return rest;
-  };
+  const after = (options) => plain(P.addRun(old, ended(10, options)).progress.records);
   assert.deepEqual(after({ stage: 4, best: 19 }), { clears: 2, bestStage: 5, bestStreak: 20 });
   assert.deepEqual(after({ stage: 6, best: 21, reason: 'giveUp' }), { clears: 2, bestStage: 6, bestStreak: 21 });
   assert.deepEqual(after({ stage: 8, best: 9, reason: 'allClear' }), { clears: 3, bestStage: 8, bestStreak: 20 });
@@ -64,23 +60,37 @@ test('addRun：記録は通常だけ。クリア回数・最高の面・最高�
   assert.equal(P.addRun(old, ended(10, { mode: 'dopa' })).progress.shards, 10, 'かけらは両方のモードで入る');
 });
 
-test('addRun：最高のスコアはモードごと。途中で終わった回も入る。下がらない', () => {
-  const old = progressOf(0, { bestScore: { normal: 500, dopa: 300 } });
-  const after = (options) => plain(P.addRun(old, ended(10, options)).progress.records.bestScore);
-  assert.deepEqual(after({ scores: [200, 299] }), { normal: 500, dopa: 300 });
-  assert.deepEqual(after({ scores: [200, 301] }), { normal: 501, dopa: 300 });
-  assert.deepEqual(after({ scores: [200, 301], reason: 'allClear', mode: 'dopa' }), { normal: 500, dopa: 501 });
+test('最高のスコアは、モードごと・面ごとに addStars が残す。途中で終わった回でも、済んだ面の分は残る。addRun は変えない。下がらない', () => {
+  const at = (normal, dopa) => ({ normal: [[...normal, ...Array(8).fill(0)]], dopa: [[...dopa, ...Array(8).fill(0)]] });
+  const old = freeze({ ...plain(progressOf(0)), scores: at([200, 300], [100, 200]) });
+  // 1面めと2面めを、それぞれのスコアで消し切って、おわった回
+  const after = ({ scores, ...options }) => {
+    const states = scores.map((score, i) => {
+      const from = { stage: i + 1 };
+      const state = plain(Dopa.engine.create({ mode: options.mode || 'normal', from }));
+      const clear = freeze({ ...state, phase: 'clear', points: score, movesLeft: options.mode ? null : 0, board: { ...state.board, blocks: [] } });
+      assert.equal(Dopa.engine.view(clear).clear.score, score);
+      return clear;
+    });
+    const stars = states.reduce((progress, state) => freeze(plain(P.addStars(progress, state).progress)), old);
+    const end = plain(P.addRun(stars, ended(10, { ...options, scores })).progress);
+    assert.deepEqual(end.scores, plain(stars.scores));
+    return [end.scores, plain(P.view(end)).scores];
+  };
+  assert.deepEqual(after({ scores: [200, 299] }), [at([200, 300], [100, 200]), { normal: 500, dopa: 300 }]);
+  assert.deepEqual(after({ scores: [200, 301] }), [at([200, 301], [100, 200]), { normal: 501, dopa: 300 }]);
+  assert.deepEqual(after({ scores: [200, 301], reason: 'allClear', mode: 'dopa' }), [at([200, 300], [200, 301]), { normal: 500, dopa: 501 }]);
 });
 
-test('addRun の beats：前の記録を超えたものだけ。同じ数と、はじめての記録（前が0）は入れない。ドパモードはスコアだけ', () => {
-  const old = progressOf(0, { bestStage: 5, bestStreak: 20, bestScore: { normal: 500, dopa: 300 } });
+test('addRun の beats：前の記録を超えたものだけ。同じ数と、はじめての記録（前が0）は入れない。ドパモードはいつも空', () => {
+  const old = progressOf(0, { bestStage: 5, bestStreak: 20 });
   const beats = (from, options) => plain(P.addRun(from, ended(10, options)).beats);
-  assert.deepEqual(beats(old, { stage: 6, best: 21, scores: [501] }), ['bestStage', 'bestStreak', 'bestScore']);
+  assert.deepEqual(beats(old, { stage: 6, best: 21, scores: [501] }), ['bestStage', 'bestStreak']);
   assert.deepEqual(beats(old, { stage: 5, best: 20, scores: [500] }), []);
   assert.deepEqual(beats(old, { stage: 5, best: 21, scores: [499] }), ['bestStreak']);
-  assert.deepEqual(beats(old, { mode: 'dopa', stage: 5, best: 90, scores: [301] }), ['bestScore']);
+  assert.deepEqual(beats(old, { mode: 'dopa', stage: 5, best: 90, scores: [301] }), []);
   assert.deepEqual(beats(progressOf(0), { stage: 6, best: 21, scores: [501] }), []);
-  assert.deepEqual(beats(progressOf(0, { bestScore: { normal: 500, dopa: 0 } }), { mode: 'dopa', scores: [301] }), []);
+  assert.deepEqual(beats(progressOf(0, { bestStreak: 20 }), { stage: 6, best: 21 }), ['bestStreak'], '前が0の記録だけ、入れない');
 });
 
 test('addRun：実際に遊んだ回の、結果のかけらがそのまま入る。まだ結果でない回は足さない', () => {
@@ -95,8 +105,7 @@ test('addRun：実際に遊んだ回の、結果のかけらがそのまま入�
   const r = P.addRun(old, state);
   assert.equal(r.gained, shards);
   assert.equal(r.progress.shards, 5 + shards);
-  assert.deepEqual(plain(r.progress.records.bestScore), { normal: 0, dopa: Dopa.engine.view(state).result.score });
-  assert.ok(Dopa.engine.view(state).result.score > 0);
+  assert.deepEqual(plain(r.progress.records), plain(old.records), 'ドパモードでは、記録は変わらない');
 });
 
 test('view：6つの模型が表の順に並び、余りは次に入る。current はいま作っているもの、全部できたら null', () => {
@@ -108,7 +117,7 @@ test('view：6つの模型が表の順に並び、余りは次に入る。curren
   assert.deepEqual(have(9999), NEED);
   const current = [0, 299, 300, 900, 1900, 3400, 5600, 8599, 8600, 9999].map((shards) => P.view(progressOf(shards)).current);
   assert.deepEqual(current, ['house', 'house', ...NAMES.slice(1), 'robot', null, null]);
-  const records = { clears: 1, bestStage: 8, bestStreak: 40, bestScore: { normal: 5, dopa: 6 } };
+  const records = { clears: 1, bestStage: 8, bestStreak: 40 };
   const v = plain(P.view(progressOf(9999, records)));
   assert.equal(v.shards, 9999);
   assert.deepEqual(v.records, records);
@@ -128,9 +137,9 @@ test('startItems：きょうりゅうでバクダン、おしろでロケット�
 // ---- ★と地図（docs/stage-plan.md 3・4節、docs/api.md 11.5節） ----
 
 const ZERO = Array(10).fill(0);
-// 島2つの、作りものの世界。2つめの島は、面が3つで、いまの盤から借りる
+// 島2つの、作りものの世界。2つめの島は、面が3つで、材料の盤から借りる
 function twoIslands() {
-  const D = loadEngine();
+  const D = loadPoolEngine();
   const [one] = D.config.islands;
   D.config.islands.push({ key: 'second', label: 'つぎの しま', normal: one.normal.slice(0, 3), dopa: one.dopa.slice(0, 3) });
   D.boards.islands.push({ normal: ['n007', 'n030', 'n055'], dopa: ['d009', 'd010', 'd011'] });
@@ -181,14 +190,16 @@ test('addStars：面のいちばんよかった★だけを残す。低い★で
   assert.equal(dopa.progress.shards, 5);
 });
 
-test('addStars：clear でない回と、島の番号がない前の形の回では、何も変えない', () => {
+test('addStars：clear でない回では、何も変えない（遊んでいる途中・止まったところ・失敗・お祝いのあとの結果）', () => {
   const start = freeze(plain(Dopa.save.empty().progress));
   const none = { progress: plain(start), stars: 0, crown: false, better: false, score: 0, scoreBetter: false, islandScore: 0 };
   const clear = clearedAt(Dopa, { mode: 'normal', stage: 10, grade: 'best' });
   assert.deepEqual(plain(P.addStars(start, Dopa.engine.create({ island: 1 }))), none);
   assert.deepEqual(plain(P.addStars(start, Dopa.engine.apply(clear, { type: 'next' }).state)), none, 'お祝いのあとの result');
-  const { island, ...old } = clear;
-  assert.equal(P.addStars(start, freeze(old)).progress, start);
+  for (const phase of ['stuck', 'over', 'result']) {
+    const state = freeze({ ...plain(Dopa.engine.create({ from: { stage: 3 } })), phase, reason: phase === 'result' ? 'giveUp' : null, points: 500 });
+    assert.equal(P.addStars(start, state).progress, start, phase);
+  }
 });
 
 const openOf = (stages) => stages.filter((s) => s.open).map((s) => s.stage);
@@ -380,7 +391,7 @@ test('addRun の island：はじめてのクリアは印なし。次のクリア
   assert.deepEqual([run(endAt(10, 'allClear')).record, progress.records.clears], [false, 4]);
 });
 
-test('addRun の island：前のクリアで0だった面には up を付けない。金は10面とも★3つ。もう1つのモードの shown に触らない。前の形の回は null', () => {
+test('addRun の island：前のクリアで0だった面には up を付けない。金は10面とも★3つ。もう1つのモードの shown に触らない。まだ結果でない回は null', () => {
   const empty = plain(Dopa.save.empty().progress);
   const stars = { normal: [Array(10).fill(3)], dopa: [ZERO] };
   const old = freeze({ ...empty, stars, scores: { normal: [TEN], dopa: [TEN] }, shown: { normal: [[0, 200, ...ZERO.slice(2)]], dopa: [ZERO.map(() => 7)] } });
@@ -388,7 +399,7 @@ test('addRun の island：前のクリアで0だった面には up を付けな�
   assert.deepEqual([r.island.gold, r.island.record, r.island.stages.filter((s) => s.up)], [true, true, []]);
   assert.deepEqual(r.progress.shown, { normal: [TEN], dopa: [ZERO.map(() => 7)] });
   assert.deepEqual([r.progress.stars, r.progress.scores], [stars, plain(old.scores)], '★とスコアは addStars だけが変える');
-  const before = plain(P.addRun(old, ended(10, { reason: 'allClear' })));
+  const before = plain(P.addRun(old, Dopa.engine.create({ from: { stage: 10 } })));
   assert.deepEqual([before.island, before.progress.shown], [null, plain(old.shown)]);
   assert.equal(P.addRun(progressOf(0), endAt(10, 'allClear')).island.score, 0, 'スコアの項目がなくても例外を出さない');
 });

@@ -1,6 +1,6 @@
 // 残すもの（かけら・記録・★とスコア・音の設定・始めのアイテムの選び・途中の回）を1か所に持つ（docs/api.md 8節「画面とのつなぎ」・11.6節）。
 // 開いているあいだの正は saved.data（メモリの中）で、localStorage はその写し。書けなくても data は進む。
-// 途中の回はモードごとに1つ（data.runs）。data.run は前の形で、いつも null。
+// 途中の回はモードごとに1つ（data.runs）。
 // かけらを足すのは settle だけ。そのモードの途中の回があるときだけ足し、同時に消すので、同じ回を2度足さない。
 (function () {
   'use strict';
@@ -54,7 +54,6 @@
     saved.news = [];
     var runs = saved.data.runs;
     Object.keys(runs).forEach(function (mode) { if (runs[mode] && runs[mode].phase === 'result') runs[mode] = null; });
-    saved.data.run = null;
   };
 
   // タイトルの「つづきから」の回：最後に遊んだモードのもの。なければ、もう1つのモードのもの。どちらもなければ null

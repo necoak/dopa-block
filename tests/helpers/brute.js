@@ -57,7 +57,7 @@ function clearable(Dopa, start, moves, items, limit = 20000) {
   }
 }
 
-// 境目に近い場面 { board, moves, items }。通常の盤をでたらめに崩し、ブロックを抜いて、残りの手3まで・ブロック14個までにする。
+// 境目に近い場面 { board, moves, items }。通常の盤（材料の盤まで使うなら、loadPoolEngine の Dopa を渡す）をでたらめに崩し、ブロックを抜いて、残りの手3まで・ブロック14個までにする。
 // ときどき、でたらめに作った盤も混ぜる（入っている盤にない、解けない形も出る）
 const KITS = [{}, { hammer: 1 }, { bomb: 1 }, { rocket: 1 }, { hammer: 2 }, { hammer: 1, bomb: 1 }, { hammer: 1, rocket: 1 }, { bomb: 1, rocket: 1 }, { bomb: 2 }, { rocket: 2 }];
 function scene(Dopa, rng, kits = KITS) {

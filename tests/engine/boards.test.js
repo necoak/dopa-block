@@ -1,16 +1,18 @@
 'use strict';
-// 盤のデータ（src/engine/boards.js）と、盤の道具（tools/boards.mjs）のテスト（docs/api.md 2.5節・9.5節、docs/backlog.md T-201）。
-// 形・数・par・始めに出せる数は、300盤の全部を毎回確かめる。時間のかかる「下ごしらえの最少の数」は一部の盤だけで、
-// 全部は node tools/boards.mjs --check が解く。「盤探し」は時間がかかるので long.js に分けた（H-015）。期待値の数は企画書4・6節から写したもので、config からは読まない。
+// 盤のデータ（入っている盤 src/engine/boards.js と、材料の盤 tests/helpers/pool.js）と、盤の道具（tools/boards.mjs）のテスト
+// （docs/api.md 2.5節・9.5節・11.2節、docs/backlog.md T-201・T-505）。入っている盤は、材料の盤の一部。
+// 形・数・par・始めに出せる数は、材料の300盤の全部を毎回確かめる。時間のかかる「下ごしらえの最少の数」は、入っている盤の全部と、材料の一部だけで、
+// 材料の全部は node tools/boards.mjs --check --pool が解く。「盤探し」は時間がかかるので long.js に分けた（H-015）。期待値の数は企画書4・6節から写したもので、config からは読まない。
 
 const test = require('node:test');
 const assert = require('node:assert/strict');
 const fs = require('node:fs');
 const path = require('node:path');
-const { loadEngine, ENGINE_DIR } = require('../helpers/engine.js');
+const { loadEngine, loadPoolEngine, ENGINE_DIR, POOL_FILE } = require('../helpers/engine.js');
 const { data, freeze, plain, randomData } = require('../helpers/boards.js');
 
-const Dopa = loadEngine();
+const Dopa = loadPoolEngine();
+const game = freeze(plain(loadEngine().boards)); // ゲームに入っている盤
 const B = Dopa.board;
 const boards = freeze(plain(Dopa.boards));
 const ALL = [...boards.normal.map((b) => ['normal', b]), ...boards.dopa.map((b) => ['dopa', b])];
@@ -36,7 +38,38 @@ function putCount(board, moves) {
 }
 const openIds = (board) => board.blocks.filter((b) => B.reach(board, b.id).some((p) => p.exit)).map((b) => b.id);
 
-test('盤は300：通常200（企画書6節の表の面ごとに、4面と7面は合わせて50、ほかは25）、ドパモード100', () => {
+test('入っている盤は、島の面の数だけ（島1つにつき20）。どれも、ちょうど1つの面で使う。中身は材料の盤と同じ', async () => {
+  const { useBoards } = await tool;
+  for (const kind of ['normal', 'dopa']) {
+    const used = game.islands.flatMap((island) => island[kind]);
+    assert.equal(used.length, 10 * game.islands.length);
+    assert.deepEqual(game[kind].map((b) => b.id), [...used].sort());
+    for (const b of game[kind]) assert.deepEqual(b, boards[kind].find((d) => d.id === b.id), b.id);
+  }
+  assert.deepEqual([game.normal.length, game.dopa.length], [10, 10]);
+  // ファイルは、道具（--use）が書き出したまま。島の割り当てに知らない id があれば、例外
+  const { source } = useBoards(boards, game.islands);
+  assert.equal(fs.readFileSync(path.join(ENGINE_DIR, 'boards.js'), 'utf8'), source);
+  assert.throws(() => useBoards(boards, [{ normal: ['n999'], dopa: [] }]), /n999/);
+});
+
+test('入っている盤の全部が、使う面の条件（docs/api.md 11.2節）に合う。使わない盤・2つの面で使う盤・条件に合わない面の盤は、不合格になる', async () => {
+  const { checkAll, checkBoard } = await tool;
+  const Game = loadEngine();
+  const rows = checkAll(Game);
+  assert.equal(rows.length, 20);
+  for (const { data: b, problems } of rows) assert.deepEqual(problems, [], b.id);
+  const [island] = Game.boards.islands;
+  const [first] = Game.boards.normal;
+  island.normal[8] = 'n004'; // 9面め（下ごしらえ0）にも n004（1面め。下ごしらえ1）
+  assert.deepEqual(checkBoard(Game, 'normal', first), ['使っている面が 2つ（1つ）']);
+  island.normal[0] = 'n130';
+  assert.deepEqual(checkBoard(Game, 'normal', first), ['下ごしらえ 1手の面がない']);
+  island.normal[8] = 'n130';
+  assert.deepEqual(checkBoard(Game, 'normal', first), ['使っている面が 0つ（1つ）', 'この大きさと色の数の面がない']);
+});
+
+test('材料の盤は300：通常200（4面と7面の形は同じで50、ほかは25）、ドパモード100。ゲームには入らない', () => {
   const count = {};
   for (const [kind, b] of ALL) count[kind + ' ' + shapeOf(b)] = (count[kind + ' ' + shapeOf(b)] || 0) + 1;
   // 8面は下ごしらえ4〜5手
@@ -94,7 +127,7 @@ test('島の面ごとの盤：config.islands と同じ順・同じ数で、そ�
   for (const easy of [five, nine]) for (const hard of [eight, ten]) assert.ok(easy.blocks.length < hard.blocks.length && open(easy) > open(hard));
 });
 
-test('試作の6面は、id も中身も変えない（docs/backlog.md T-201 の2。画面の見本と自己テストが名前で使う）', async () => {
+test('試作の6面（島の始めの3面）は、id も中身も変えない（docs/backlog.md T-201 の2。画面の見本と自己テストが名前で使う）', async () => {
   const { packBoard } = await tool;
   const kept = [
     'n004 561 rl13bt22yr33 b3312y0021r0121b0412r4012b1311b4411b2111y4311y3521y2211r2411b0212b3221b1521',
@@ -140,9 +173,9 @@ test('始めの盤の感じ：通常のブロックは 5×6 が12個、6×7 が1
   for (const [key, list] of Object.entries(big)) assert.ok(list.reduce((a, n) => a + n, 0) / list.length >= 2, key);
 });
 
-test('盤の条件：形ごとに2盤ずつ、道具の --check と同じ確かめ方で合格する', async () => {
-  const { checkAll } = await tool;
-  const rows = checkAll(Dopa, { normal: someOf('normal'), dopa: someOf('dopa') });
+test('材料の盤の条件：形ごとに2盤ずつ、道具の --check --pool と同じ確かめ方で合格する', async () => {
+  const { checkAll, checkBoard, poolStages } = await tool;
+  const rows = checkAll(Dopa, { normal: someOf('normal'), dopa: someOf('dopa') }, (kind, b) => checkBoard(Dopa, kind, b, poolStages(kind)));
   assert.ok(rows.length >= 16 && rows.length === SOME.length);
   for (const { data: b, problems } of rows) assert.deepEqual(problems, [], b.id);
 });
@@ -265,7 +298,7 @@ test('findSetups：max 手以内にない、limit で打ち切ったときは、
 // ---- 物差しの点検：だめな盤は、不合格になる ----
 
 test('わざと1マスずらした盤は、不合格になる', async () => {
-  const { checkBoard } = await tool;
+  const { checkBoard, poolStages } = await tool;
   for (const [kind, b] of SOME) {
     const seen = [];
     b.blocks.forEach((_, i) => {
@@ -273,7 +306,7 @@ test('わざと1マスずらした盤は、不合格になる', async () => {
         const moved = plain(b);
         moved.blocks[i][1] += dx;
         moved.blocks[i][2] += dy;
-        if (B.problems(moved).length) seen.push(checkBoard(Dopa, kind, moved).length);
+        if (B.problems(moved).length) seen.push(checkBoard(Dopa, kind, moved, poolStages(kind)).length);
       }
     });
     assert.ok(seen.length > 0 && seen.every((n) => n > 0), `${b.id}：重なり・はみ出しを見逃した`);
@@ -281,7 +314,7 @@ test('わざと1マスずらした盤は、不合格になる', async () => {
 });
 
 test('解けない盤・下ごしらえの数のちがう盤・par のちがう盤は、不合格になる', async () => {
-  const { checkBoard, findSetups, clearsAll } = await tool;
+  const { checkBoard, findSetups, clearsAll, poolStages } = await tool;
   // すき間がなく、どの出口の前にも違う色がいるので、何も動かず何も出ない盤
   const colorAt = (x, y) => (y === 0 || x === 4 ? 'blue' : x === 0 && y >= 4 ? 'yellow' : 'red');
   const cells = Array.from({ length: 30 }, (_, i) => [colorAt(i % 5, Math.floor(i / 5)), i % 5, Math.floor(i / 5), 1, 1]);
@@ -290,12 +323,12 @@ test('解けない盤・下ごしらえの数のちがう盤・par のちがう�
   assert.equal(findSetups(Dopa, B.fromData(locked), { max: 5 }), null);
   assert.equal(clearsAll(Dopa, B.fromData(locked)), false);
   for (const [kind, b] of [['normal', locked], ['dopa', { ...locked, setups: 0, par: null }]]) {
-    const problems = checkBoard(Dopa, kind, b);
+    const problems = checkBoard(Dopa, kind, b, poolStages(kind));
     for (const why of [/では解けない/, /始めに出せるブロックが 0個/]) assert.ok(problems.some((p) => why.test(p)), `${why} が ${problems}`);
   }
   for (const b of someOf('normal').filter((v) => v.setups)) {
     const count = b.blocks.length;
-    const fails = (change, why) => assert.ok(checkBoard(Dopa, 'normal', { ...b, ...change }).some((p) => why.test(p)), `${b.id} ${JSON.stringify(change)}`);
+    const fails = (change, why) => assert.ok(checkBoard(Dopa, 'normal', { ...b, ...change }, poolStages('normal')).some((p) => why.test(p)), `${b.id} ${JSON.stringify(change)}`);
     fails({ setups: b.setups - 1, par: count + b.setups - 1 }, /では解けない/);
     fails({ setups: b.setups + 1, par: count + b.setups + 1 }, /なのに、下ごしらえ/);
     fails({ setups: undefined }, /では解けない/);
@@ -304,7 +337,8 @@ test('解けない盤・下ごしらえの数のちがう盤・par のちがう�
 });
 
 test('ドパモードの条件：個数・始めに出せる数・3個以上の割合・setups・par が合わないと、不合格になる', async () => {
-  const { checkBoard } = await tool;
+  const tools = await tool;
+  const checkBoard = (D, kind, b) => tools.checkBoard(D, kind, b, tools.poolStages(kind));
   const small = data(5, 6, [['red', 'top', 0, 2], ['blue', 'left', 4, 2], ['yellow', 'right', 0, 2]], [
     ['red', 3, 3, 1, 1],
     ['blue', 1, 1, 1, 1],
@@ -321,13 +355,14 @@ test('ドパモードの条件：個数・始めに出せる数・3個以上の�
 });
 
 test('checkAll：id の形と重なり、同じ盤（反転・色の入れ替え）を見る', async () => {
-  const { checkAll } = await tool;
-  const [one, other] = boards.dopa;
-  const rows = checkAll(Dopa, { normal: [], dopa: [one, { ...other, id: one.id }, { ...one, id: 'x1' }] });
+  const { checkAll, checkBoard, poolStages } = await tool;
+  const [one, other] = game.dopa;
+  const rows = checkAll(Dopa, { normal: [], dopa: [one, { ...other, id: one.id }, { ...one, id: 'x1' }] }, (kind, b) => checkBoard(Dopa, kind, b, poolStages(kind)));
   assert.deepEqual(rows.map((r) => r.problems), [[], ['id が重なっている'], ['id の形が正しくない', `左右の反転と色の入れ替えで ${one.id} と同じ盤`]]);
 });
 
-test('盤を解く計算が src/ に入っていない', () => {
+test('盤を解く計算と、材料の盤が src/ に入っていない', () => {
+  assert.ok(!POOL_FILE.startsWith(path.dirname(ENGINE_DIR)));
   for (const name of fs.readdirSync(ENGINE_DIR).filter((n) => n.endsWith('.js'))) {
     const code = fs.readFileSync(path.join(ENGINE_DIR, name), 'utf8');
     assert.ok(!/openBlocks|clearsAll|findSetups|findFrontSetups|randomOrders/.test(code), name);

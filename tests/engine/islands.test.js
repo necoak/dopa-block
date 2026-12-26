@@ -5,11 +5,11 @@
 
 const test = require('node:test');
 const assert = require('node:assert/strict');
-const { loadEngine } = require('../helpers/engine.js');
+const { loadPoolEngine } = require('../helpers/engine.js');
 const { startMovesOf } = require('../helpers/design.js');
 const { freeze, plain } = require('../helpers/boards.js');
 
-const Dopa = loadEngine();
+const Dopa = loadPoolEngine(); // from.boards で、材料の盤の n079 も使う
 const E = Dopa.engine;
 const tool = import('../../tools/boards.mjs');
 
@@ -53,7 +53,7 @@ test('stage：ドパモードはどの面でも効く。通常は半分の始め
   }
   for (const mode of ['normal', 'dopa']) {
     for (const stage of [0, 11, 16, -1, -4, 1.5, '6', NaN, Infinity, null, undefined]) assert.equal(viewOf({ mode, stage }).stage, 1, mode + String(stage));
-    assert.equal(E.create({ mode, stage: 6 }).stage, 1, '前の形の回では効かない');
+    assert.equal(E.create({ mode, stage: 6 }).stage, 6, 'island を省いても効く');
   }
   for (const island of [0, 2, -1, 1.5, '1', null]) {
     const v = viewOf({ island, mode: 'dopa', stage: 4 });
@@ -74,13 +74,14 @@ test('from.boards：名前を書いた面だけ、島の盤の代わりにその
   assert.throws(() => start({ mode: 'dopa', from: { boards: ['n004'] } }), /n004/);
 });
 
-test('view：島の番号・名前・できている島の数が増える。island を省いた回には、島の項目も★もない', () => {
+test('view：島の番号・名前・できている島の数。island を省いた回は、島1の回と同じ', () => {
   const v = viewOf({ mode: 'dopa' });
   assert.deepEqual([v.island, v.islandLabel, v.islands, v.stage, v.stages], [1, 'ステージ 1', 1, 1, 10]);
-  const old = E.create({ seed: 1 });
-  assert.equal(old.stages, 8);
-  assert.ok(!('island' in old));
-  for (const key of ['island', 'islandLabel', 'islands']) assert.ok(!(key in E.view(old)), key);
+  for (const mode of ['normal', 'dopa']) {
+    const usual = E.create({ seed: 1, mode });
+    assert.deepEqual(plain(usual), plain(start({ seed: 1, mode })));
+    assert.deepEqual([usual.island, usual.stages, E.view(usual).islandLabel], [1, 10, 'ステージ 1']);
+  }
 });
 
 test('通常：解き方どおりに指すと、10面を消し切って result（cleared: true）に着く。アイテムとれんぞくは持ち越し、手数は面ごと', async () => {
@@ -239,16 +240,16 @@ test('view.result.restart：通常で失敗したら、その半分の始め（1
     assert.deepEqual([dopa.cleared, dopa.restart], [false, null]);
   }
   assert.deepEqual([...seen].sort(), ['over', 'play', 'stuck']);
-  // 前の形の回には、項目がない
-  for (const mode of ['normal', 'dopa']) assert.ok(!('restart' in E.view(E.apply(E.create({ mode }), { type: 'giveUp' }).state).result));
+  // island を省いた回も同じ
+  for (const [mode, want] of [['normal', 1], ['dopa', null]]) assert.equal(E.view(E.apply(E.create({ mode }), { type: 'giveUp' }).state).result.restart, want);
 });
 
-test('stageStarted の save：前の形の回と、ドパモードの6面めには付かない', async () => {
+test('stageStarted の save：通常の6面めに入ったときだけ。ほかの面と、ドパモードの6面めには付かない', async () => {
   const next = async (options) => step(await solve(freeze(E.create(options))), { type: 'next' }).events;
   const at = { stage: 5 };
-  const [normal, dopa, old] = [await next({ island: 1, from: at }), await next({ island: 1, mode: 'dopa', stage: 5 }), await next({ from: at })];
-  assert.deepEqual([normal, dopa, old].map(([e, ...rest]) => [e.type, e.stage, e.save, 'save' in e, rest.length]), [
-    ['stageStarted', 6, true, true, 0], ['stageStarted', 6, undefined, false, 0], ['stageStarted', 6, undefined, false, 0],
+  const [normal, dopa, other] = [await next({ island: 1, from: at }), await next({ island: 1, mode: 'dopa', stage: 5 }), await next({ island: 1, from: { stage: 4 } })];
+  assert.deepEqual([normal, dopa, other].map(([e, ...rest]) => [e.type, e.stage, e.save, 'save' in e, rest.length]), [
+    ['stageStarted', 6, true, true, 0], ['stageStarted', 6, undefined, false, 0], ['stageStarted', 5, undefined, false, 0],
   ]);
 });
 

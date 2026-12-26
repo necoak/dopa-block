@@ -164,8 +164,8 @@
     return { moves, setups, cleared: !now.blocks.length, bestStreak };
   }
 
-  // 1回のプレイを、始めから結果まで。必ず Dopa.engine.apply を通す。island は島の番号（省くと前の形の回）、
-  // stage は始める面（省くと1）。
+  // 1回のプレイを、始めから結果まで。必ず Dopa.engine.apply を通す。island は島の番号、stage は始める面
+  // （どちらも省くと1）。
   // ended は終わり方（runEnded の reason。置き直しの上限で打ち切ったら 'unfinished'）。
   // log は面ごとの記録：{ stage, setups（置き直した数）, stuck（手数がなくなって止まった回数）,
   // left（残った手数）, grade（評価）, combo（連発）, score（面のスコア） }。うしろの4つは、消し切れなかった面では null

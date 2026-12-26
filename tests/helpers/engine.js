@@ -9,23 +9,35 @@ const vm = require('node:vm');
 
 const ROOT = path.join(__dirname, '..', '..');
 const ENGINE_DIR = path.join(ROOT, 'src', 'engine');
+const POOL_FILE = path.join(__dirname, 'pool.js');
 
 function engineFiles() {
   const order = JSON.parse(fs.readFileSync(path.join(ENGINE_DIR, 'order.json'), 'utf8'));
   return order.map((name) => path.join(ENGINE_DIR, name));
 }
 
-// エンジンを読み込んで globalThis.Dopa を返す。呼ぶたびに新しいコンテキストを作る
-function loadEngine() {
+function run(files) {
   const sandbox = { console };
   sandbox.globalThis = sandbox;
   const context = vm.createContext(sandbox);
-  for (const file of engineFiles()) {
+  for (const file of files) {
     const code = fs.readFileSync(file, 'utf8');
     vm.runInContext(code, context, { filename: path.relative(ROOT, file) });
   }
   if (!sandbox.Dopa) throw new Error('エンジンを読み込んでも globalThis.Dopa がありません');
   return sandbox.Dopa;
+}
+
+// エンジンを読み込んで globalThis.Dopa を返す。呼ぶたびに新しいコンテキストを作る
+const loadEngine = () => run(engineFiles());
+
+// 材料の盤（300。tools/boards.mjs の先頭）も入れたエンジン。盤をたくさん使うテストと、盤の道具が使う。
+// 島の割り当てはゲームと同じなので、材料の盤で遊ぶには、create の from.boards に id を書く
+function loadPoolEngine() {
+  const { islands } = loadEngine().boards;
+  const Dopa = run(engineFiles().concat(POOL_FILE));
+  Dopa.boards.islands = islands;
+  return Dopa;
 }
 
 // config だけを、このテストの世界（realm）の素のオブジェクトとして返す。
@@ -35,4 +47,4 @@ function loadConfig() {
   return structuredClone(loadEngine().config);
 }
 
-module.exports = { loadEngine, loadConfig, engineFiles, ROOT, ENGINE_DIR };
+module.exports = { loadEngine, loadPoolEngine, loadConfig, engineFiles, ROOT, ENGINE_DIR, POOL_FILE };

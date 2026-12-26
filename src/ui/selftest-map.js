@@ -427,7 +427,7 @@
     var got = view().clear;
     var at = JSON.parse(disk.writes[18]);
     var before = JSON.parse(disk.writes[17]);
-    need(disk.writes.length === 19 && before.runs.normal.phase === 'play' && before.progress.stars.normal[0][2] === 0 && at.runs.normal.phase === 'clear' && at.run === null, '1回で書いていない');
+    need(disk.writes.length === 19 && before.runs.normal.phase === 'play' && before.progress.stars.normal[0][2] === 0 && at.runs.normal.phase === 'clear' && !('run' in at), '1回で書いていない');
     need(at.progress.stars.normal[0][2] === got.stars + (got.crown ? 1 : 0) && at.progress.scores.normal[0][2] === got.score && at.progress.shards === 0, '★かスコアが違う');
     kit.reopen();
     need(kit.kept(disk).progress.stars.normal[0].join() === [2, 2, at.progress.stars.normal[0][2]].concat(many(7, 0)).join(), '閉じると違う');

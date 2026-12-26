@@ -1,15 +1,15 @@
 'use strict';
 // 自動プレイ Dopa.sim（docs/api.md 9.5節、docs/backlog.md T-205）と、tools/sim.mjs の引数のテスト。
-// 不変条件（I1〜I6）そのものは node tools/sim.mjs が測る。ここは、測る側が約束どおりに遊んでいるか。
+// 不変条件（I1〜I7）そのものは node tools/sim.mjs が測る。ここは、測る側が約束どおりに遊んでいるか。
 
 const test = require('node:test');
 const assert = require('node:assert/strict');
 const path = require('node:path');
 const { spawnSync } = require('node:child_process');
-const { loadEngine, ROOT } = require('../helpers/engine.js');
+const { loadPoolEngine, ROOT } = require('../helpers/engine.js');
 const { data, plain } = require('../helpers/boards.js');
 
-const Dopa = loadEngine();
+const Dopa = loadPoolEngine(); // 盤1つのテストは、材料の盤でもする。通しの回は、ゲームと同じ島の10面
 const S = Dopa.sim;
 const B = Dopa.board;
 
@@ -140,14 +140,14 @@ test('playOne：結果はエンジンの数のまま。アイテムは止まっ�
     assert.equal(row.log.reduce((sum, s) => sum + s.setups, 0), list.filter((a) => a.action.type === 'move' && !a.events.some((e) => e.type === 'blockOut')).length);
     const rated = list.flatMap((a) => a.events.filter((e) => e.type === 'stageRated')).map((e) => [e.stage, e.movesLeft, e.grade, e.combo, e.score]);
     assert.deepEqual(row.log.filter((s) => s.grade !== null).map((s) => [s.stage, s.left, s.grade, s.combo, s.score]), rated);
-    assert.equal(rated.length, row.cleared ? 8 : row.stage - 1);
+    assert.equal(rated.length, row.cleared ? 10 : row.stage - 1);
   }
   assert.ok(items > 3 && ends > 3, `アイテム ${items}回、おわる ${ends}回`);
 });
 
 test('random：ドパモードでは、でたらめのタップだけ（出られないブロックも押す）で消し切る。アイテムも引くのも使わない', () => {
   const { row, list } = actionsOf({ seed: 2, mode: 'dopa', player: 'random' });
-  assert.deepEqual([row.cleared, row.ended, row.stage, row.movesLeft], [true, 'allClear', 5, null]);
+  assert.deepEqual([row.cleared, row.ended, row.stage, row.movesLeft], [true, 'allClear', 10, null]);
   assert.deepEqual([...new Set(list.map((a) => a.action.type))].sort(), ['next', 'tap']);
   assert.ok(list.some((a) => a.events[0].type === 'tapBlocked'));
 });

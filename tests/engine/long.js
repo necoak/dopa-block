@@ -12,20 +12,20 @@ const fs = require('node:fs');
 const os = require('node:os');
 const path = require('node:path');
 const vm = require('node:vm');
-const { loadEngine } = require('../helpers/engine.js');
+const { loadPoolEngine } = require('../helpers/engine.js');
 const { plain } = require('../helpers/boards.js');
 const { clearable, scene } = require('../helpers/brute.js');
 
-const Dopa = loadEngine();
+const Dopa = loadPoolEngine(); // 材料の盤（通常200・ドパモード100）で確かめる
 const tool = import('../../tools/boards.mjs');
 
-test('盤探し：分け方・並べる数・回す順がちがっても、途中で止めて続けても、同じ boards.js になる。回していない分があれば足りないと言う', async () => {
+test('盤探し：分け方・並べる数・回す順がちがっても、途中で止めて続けても、同じファイルになる。回していない分があれば足りないと言う', async () => {
   const { searchPart, mergeParts } = await tool;
   const root = fs.mkdtempSync(path.join(os.tmpdir(), 'dopa-boards-test-'));
   const base = { fill: [0.75, 0.9], tries: 3000, minBlocks: 12 };
   const sets = [
-    { name: 'テスト通常', key: 'tn', kind: 'normal', stage: 0, keep: ['n004'], count: 4, ...base, minFlow: 0.4 },
-    { name: 'テストドパ', key: 'td', kind: 'dopa', stage: 0, keep: ['d006'], count: 3, ...base, tries: 6000, minFlow: 0.8 },
+    { name: 'テスト通常', key: 'tn', kind: 'normal', w: 5, h: 6, colors: 3, setups: [1, 1], keep: ['n004'], count: 4, ...base, minFlow: 0.4 },
+    { name: 'テストドパ', key: 'td', kind: 'dopa', w: 5, h: 6, colors: 3, setups: [0, 0], keep: ['d006'], count: 3, ...base, tries: 6000, minFlow: 0.8 },
   ];
   const run = (folder, set, part, of, workers) => searchPart({ set, seed: 1, part, of, work: path.join(root, folder), workers });
   const merged = (folder) => mergeParts(Dopa, { sets, seed: 1, work: path.join(root, folder) });
@@ -80,7 +80,7 @@ test('判定：200盤を、ちょうど足りる手数で解き方どおりに�
 
 test('判定：下ごしらえの数は、上限を外せば findSetups といつも同じ（200盤と、途中の場面1,000以上）', async () => {
   const { findSetups } = await tool;
-  const other = loadEngine();
+  const other = loadPoolEngine();
   other.config.judge.boards = Infinity;
   const setupsOf = (board) => other.judge.need(board) - board.blocks.length;
   const rng = Dopa.rng.create('judge-setups');

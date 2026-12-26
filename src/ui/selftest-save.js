@@ -207,7 +207,7 @@
     var want = Dopa.progress.addRun(last, ui.app.state);
     need(disk.writes.length === writes + 1, name + '：結果に着く操作で ' + (disk.writes.length - writes) + '回書いた');
     var at = JSON.parse(disk.writes[disk.writes.length - 1]);
-    need(at.runs[mode] === null && at.run === null, name + '：同じ書き込みで、途中の回が消えていない');
+    need(at.runs[mode] === null && !('run' in at), name + '：同じ書き込みで、途中の回が消えていない');
     need(at.progress.shards === before.shards + r.shards, name + '：かけらが ' + at.progress.shards + '（' + before.shards + '＋' + r.shards + ' のはず）');
     need(same(at.progress, want.progress), name + '：記録が違う');
     need($('.sum [data-score]').getAttribute('data-score') === String(Dopa.progress.map(at.progress, mode).islands[0].score) && !kit.wrongResult(), name + '：ステージのスコア ' + kit.wrongResult());
@@ -384,7 +384,7 @@
       reopen();
       need(ui.app.screen === 'title' && $('[data-primary]'), c[0] + '：タイトルが出ない');
       need(Boolean($('[data-resume]')) === c[3], c[0] + '：「つづきから」が' + (c[3] ? '出ない' : '出た'));
-      need(ui.saved.data.run === null && !ui.saved.data.runs.dopa && Boolean(ui.saved.data.runs.normal) === c[3], c[0] + '：途中の回の残り方が違う');
+      need(!('run' in ui.saved.data) && !ui.saved.data.runs.dopa && Boolean(ui.saved.data.runs.normal) === c[3], c[0] + '：途中の回の残り方が違う');
       need(ui.saved.data.progress.shards === c[2], c[0] + '：かけらが ' + ui.saved.data.progress.shards);
       need(disk.reads === 1 && !disk.writes.length && disk.text === c[1], c[0] + '：開いただけで書いたか、何度も読んだ');
       if (c[3]) return;
@@ -512,7 +512,7 @@
     var done = ui.app.state;
     var first = Dopa.progress.addRun(rated, done).progress;
     need(first.shards > 0 && same(kept(disk).progress, first) && disk.writes.length === writes + 1, '1回めの結果が違う');
-    var replay = async function (stage) {
+    var playFrom = async function (stage) {
       await kit.sleep(ui.timing().guard + 30);
       writes = disk.writes.length;
       click('[data-go="map"]');
@@ -523,7 +523,7 @@
       need(disk.writes.length === writes + 1 && same(keptRun(disk), ui.app.state) && same(kept(disk).progress, ui.saved.data.progress), '遊び直しを始めたことが残っていない');
     };
     // 1手も指さずに閉じても、少し遊んで閉じても、続きから
-    await replay(3);
+    await playFrom(3);
     need(same(kept(disk).progress, first), '遊び直しただけで、かけらか記録が変わった');
     for (var i = 0; i < 2; i++) {
       var before = JSON.stringify(ui.app.state);
@@ -539,11 +539,11 @@
     need(second.gained > 0 && same(kept(disk).progress, second.progress) && keptRun(disk) === null, '遊び直しの分が、1回だけ足されていない');
     need(same(kept(disk).progress.scores, first.scores) && Dopa.progress.view(first).scores.dopa === Dopa.engine.view(done).result.score, 'スコアが残らない');
     // 何もしないで終わっても、前の回の分を足し直さない
-    await replay(1);
+    await playFrom(1);
     kit.giveUp();
     need(kept(disk).progress.shards === second.progress.shards && keptRun(disk) === null && ui.saved.last.gained === 0, '何も消していないのに、かけらが増えた');
     // 遊び直しの途中で閉じて、新しく始める：遊び直しで消した分だけ足される
-    await replay(1);
+    await playFrom(1);
     kit.tapBlock(openOne());
     var third = Dopa.progress.addRun(second.progress, Dopa.engine.apply(ui.app.state, { type: 'giveUp' }).state);
     reopen();

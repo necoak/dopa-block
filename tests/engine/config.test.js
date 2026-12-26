@@ -25,10 +25,9 @@ test('企画書3節「盤」：ブロックは 1×1、1×2、2×1、2×2、1×3�
   assert.deepEqual(config.shapes, [[1, 1], [1, 2], [2, 1], [2, 2], [1, 3], [3, 1]]);
 });
 
-test('企画書3節・4節「盤の用意」：出口の幅は2〜3、盤は通常200とドパモード100、始めに出せる数・ブロックの数・でたらめな順の条件が表と同じ', () => {
+test('企画書3節・4節「盤の用意」：出口の幅は2〜3、始めに出せる数・ブロックの数・でたらめな順の条件が表と同じ', () => {
   assert.deepEqual(config.boardGen, {
     exitLen: [2, 3],
-    count: { normal: 200, dopa: 100 },
     maxTinyShare: 0.4, // 1×1 は全体の4割まで
     normal: { minOpen: 2 },
     // 12個以上、始めに4個以上、20回、3個以上ある場面が8割以上
@@ -62,31 +61,15 @@ test('企画書6節「クリア不能」「手数の警告」：余裕3までで
   assert.deepEqual(config.warn, { spare: [5, 2] });
 });
 
-test('企画書6節「通常の8面」：盤の大きさ・色の数・下ごしらえの最少の数', () => {
-  const table = [
-    // 横, 縦, 色, 下ごしらえ
-    [5, 6, 3, 1, 1],
-    [5, 6, 4, 2, 2],
-    [6, 7, 3, 3, 3],
-    [6, 7, 4, 4, 4],
-    [5, 6, 3, 0, 0],
-    [6, 7, 4, 3, 3],
-    [6, 7, 4, 4, 4],
-    [6, 8, 4, 4, 5],
-  ];
-  assert.deepEqual(config.runs.normal.stages.map((s) => [s.w, s.h, s.colors, ...s.setups]), table);
+test('企画書6節「持ち手数」・7節「アイテム」：最短手数に掛ける倍率が企画書の式と同じ、始めはハンマー1つ。面の数と条件は、モードには持たない', () => {
   assert.equal(config.runs.normal.label, '通常');
-});
-
-test('企画書6節「持ち手数」・7節「アイテム」：最短手数に掛ける倍率が企画書の式と同じ、始めはハンマー1つ', () => {
+  assert.deepEqual(Object.keys(config.runs.normal), ['label', 'movesRate', 'startItems']);
   assert.equal(config.runs.normal.movesRate, RATE.num / RATE.den, `企画書の倍率 ${RATE.text} と config が違う`);
   assert.deepEqual(config.runs.normal.startItems, ['hammer']);
 });
 
-test('企画書6節「ドパモード」：5面とも 5×6・3色で下ごしらえは0、アイテムは無限、6秒で誘う', () => {
-  assert.equal(config.runs.dopa.label, 'ドパモード');
-  assert.deepEqual(config.runs.dopa.stages.map((s) => [s.w, s.h, s.colors, ...s.setups]), Array.from({ length: 5 }, () => [5, 6, 3, 0, 0]));
-  assert.equal(config.runs.dopa.infiniteItems, true);
+test('企画書6節「ドパモード」：アイテムは無限、6秒で誘う', () => {
+  assert.deepEqual(config.runs.dopa, { label: 'ドパモード', infiniteItems: true });
   assert.equal(config.hint.idleMs, 6000);
 });
 

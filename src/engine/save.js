@@ -2,9 +2,9 @@
 // 保存の形（docs/api.md 8節・11.6節、企画書7節「保存」）。Dopa.save。
 //
 // ここは文字列を作る・読むところまで。localStorage には触らない（読み書きは画面の storage.js）。
-// data = { format, progress: { shards, records, stars, scores, shown }, sound, startItems, runs: { normal, dopa }, mode, run }。
+// data = { format, progress: { shards, records, stars, scores, shown }, sound, startItems, runs: { normal, dopa }, mode }。
 // startItems は、タイトルで選んだ始めのアイテムの key（まだ選んでいなければ []）。runs は、途中の回（Dopa.engine の state）か null を
-// モードごとに1つ。mode は、最後に遊んだモードか null。run は、前の形（8面・5面）の途中の回（T-505 で消す）。
+// モードごとに1つ。mode は、最後に遊んだモードか null。
 //
 // parse は、どんな文字列でも例外を投げない。途中の回だけが読めないときは、その回だけを捨てて、かけらと記録と★とスコアを残す。
 // 遊べない形の回を渡すと画面が止まるので、回の中身は、始めの盤と照らして確かめる。
@@ -14,23 +14,27 @@
 
   const FORMAT = 2; // 保存の形の版。形を変えたら上げる
   const OLD_FORMAT = 1; // ステージ制の前の形。かけら・音・始めのアイテムだけを引き継ぐ（docs/stage-plan.md 8節。D-062・D-071）
-  const OLD_RUN = { from: 4, to: 5 }; // その途中の回の state の版（v）と、島の番号のほかは同じ形の、いまの版
+  // その途中の回：state の版（v）、局面、かけらの数の上限（docs/api.md 11.8節）。
+  // stage は、いちばん大きい盤のマスの数。run は、全部の面のマスの数の合計 × いちばん大きい倍率4（通常は8面で306マス、ドパモードは5面で150マス）
+  const OLD_RUN = {
+    v: 4,
+    phases: ['play', 'stuck', 'over', 'clear', 'result'],
+    most: { normal: { run: 1224, stage: 48 }, dopa: { run: 600, stage: 30 } },
+  };
 
   const isObject = (value) => value !== null && typeof value === 'object' && !Array.isArray(value);
   const isCount = (value) => Number.isSafeInteger(value) && value >= 0;
   const has = (object, key) => Object.prototype.hasOwnProperty.call(object, key);
 
   function empty() {
-    const bestScore = {};
-    for (const mode of Object.keys(Dopa.config.runs)) bestScore[mode] = 0;
-    const records = { clears: 0, bestStage: 0, bestStreak: 0, bestScore };
+    const records = { clears: 0, bestStage: 0, bestStreak: 0 };
     const { cleanStars, cleanScores } = Dopa.progress;
     const progress = { shards: 0, records, stars: cleanStars(null), scores: cleanScores(null), shown: cleanScores(null) };
-    return { format: FORMAT, progress, sound: true, startItems: [], runs: { normal: null, dopa: null }, mode: null, run: null };
+    return { format: FORMAT, progress, sound: true, startItems: [], runs: { normal: null, dopa: null }, mode: null };
   }
 
-  function serialize({ progress, sound, startItems, runs, mode, run }) {
-    return JSON.stringify({ format: FORMAT, progress, sound, startItems, runs, mode, run });
+  function serialize({ progress, sound, startItems, runs, mode }) {
+    return JSON.stringify({ format: FORMAT, progress, sound, startItems, runs, mode });
   }
 
   // -------------------------------------------------------------------------
@@ -41,14 +45,6 @@
     if (typeof like === 'number') return isCount(value);
     if (isObject(like)) return isObject(value) && Object.keys(like).every((key) => isLike(value[key], like[key]));
     return like === null ? value === null : typeof value === typeof like;
-  }
-
-  // 面に割り当てた盤 { id, flip, colors }。colors は、全部の色の並べ替えか、null（名前を書いた盤。入れ替えない）
-  function isPlan(plan, mode) {
-    const names = Array.from(Dopa.config.colors, (c) => c.key);
-    if (!isObject(plan) || typeof plan.flip !== 'boolean' || !Dopa.boards[mode].some((data) => data.id === plan.id)) return false;
-    const isAll = (list) => list.length === names.length && names.every((name) => list.includes(name));
-    return plan.colors === null || (isObject(plan.colors) && isAll(Object.keys(plan.colors)) && isAll(Object.values(plan.colors)));
   }
 
   // 始めの盤 first から、ブロックが動いたか減っただけの盤か（重ならず、はみ出さない）
@@ -100,22 +96,20 @@
 
   const isMode = (value) => typeof value === 'string' && has(Dopa.config.runs, value);
 
-  // 島の面に割り当てた盤のままか（盤を入れ替えた版で、前の回が合わなくなったら捨てる）
-  const isSamePlan = (plan, want) => plan.id === want.id && plan.flip === want.flip && plan.colors === want.colors;
+  // その面に割り当てた盤 { id, flip, colors } のままか（盤を入れ替えた版で、前の回が合わなくなったら捨てる）
+  const isSamePlan = (plan, want) => isObject(plan) && plan.id === want.id && plan.flip === want.flip && plan.colors === want.colors;
 
   // 続けて遊べる回か
   function isRun(run) {
     if (!isObject(run) || !isMode(run.mode)) return false;
-    const onIsland = has(run, 'island'); // 前の形の回には、島の番号がない
-    if (onIsland && !(isCount(run.island) && run.island >= 1 && run.island <= Dopa.config.islands.length)) return false;
-    const like = Dopa.engine.create({ seed: 1, mode: run.mode, island: onIsland ? run.island : undefined });
+    if (!isCount(run.island) || run.island < 1 || run.island > Dopa.config.islands.length) return false;
+    const like = Dopa.engine.create({ seed: 1, mode: run.mode, island: run.island });
     const kept = ['movesUsed', 'movesLeft', 'streak', 'combo', 'points', 'shards'];
     const same = ['seed', 'rng', 'phase', 'stage', 'stages', 'items', 'usedItem', 'saved', ...kept];
     if (run.v !== like.v || !same.every((key) => isLike(run[key], like[key]))) return false;
     if (run.stages !== like.stages || run.stage < 1 || run.stage > run.stages) return false;
-    if (!Array.isArray(run.boards) || run.boards.length !== run.stages || !run.boards.every((plan) => isPlan(plan, run.mode))) return false;
-    if (onIsland && !run.boards.every((plan, i) => isSamePlan(plan, like.boards[i]))) return false;
-    const plan = run.boards[run.stage - 1];
+    if (!Array.isArray(run.boards) || run.boards.length !== run.stages || !run.boards.every((plan, i) => isSamePlan(plan, like.boards[i]))) return false;
+    const plan = like.boards[run.stage - 1];
     const first = Dopa.board.fromData(Dopa.boards[run.mode].find((data) => data.id === plan.id), plan);
     if (!isBoardFrom(run.board, first) || !isRated(run.rated, run.stage) || !isPhaseRight(run)) return false;
     // 取り消しの控え。アイテムで over になった回だけは、使う前の局面と控えも入っている（前の版の回にはない）
@@ -143,10 +137,13 @@
   }
 
   // 前の形（format 1）の途中の回 run で消した分のかけら（D-071(3)）。前の版の画面が「おわる」で足していた数と同じ：
-  // いまの面の分は等倍で入り、消し切った面の分はもう run に入っている。結果に着いた回と、前の版が読めなかった回は、足していなかったので0。
+  // いまの面の分は等倍で入り、消し切った面の分はもう run に入っている。結果に着いた回は、足していなかったので0。
+  // その回の盤はもう入っていないので、盤は見ずに、版・型・数の範囲だけを確かめる（おかしければ0。D-072(1)）。
   // 回は残さず、書くときは format 2 になるので、2度は足さない
   function oldRunShards(run) {
-    if (!isObject(run) || run.v !== OLD_RUN.from || has(run, 'island') || !isRun(Object.assign({}, run, { v: OLD_RUN.to }))) return 0;
+    if (!isObject(run) || run.v !== OLD_RUN.v || !isMode(run.mode) || !OLD_RUN.phases.includes(run.phase) || !isObject(run.shards)) return 0;
+    const most = OLD_RUN.most[run.mode];
+    if (!Object.keys(most).every((key) => isCount(run.shards[key]) && run.shards[key] <= most[key])) return 0;
     if (run.phase === 'result') return 0;
     return run.shards.run + (run.phase === 'clear' ? 0 : run.shards.stage);
   }
@@ -157,13 +154,10 @@
     return Array.isArray(list) && list.length <= rules.maxItems && list.every((key) => items.some((item) => item.key === key));
   }
 
-  // 記録を to に写す。読めないものは、始めの0のまま（bestScore は、中のモードごとに見る）
+  // 記録を to に写す。読めないものは、始めの0のまま
   function readCounts(to, from) {
     if (!isObject(from)) return;
-    for (const key of Object.keys(to)) {
-      if (isObject(to[key])) readCounts(to[key], from[key]);
-      else if (isCount(from[key])) to[key] = from[key];
-    }
+    for (const key of Object.keys(to)) if (isCount(from[key])) to[key] = from[key];
   }
 
   // { data, broken }。まだ保存がない（null）なら、broken にしない
@@ -185,10 +179,9 @@
     data.progress.stars = Dopa.progress.cleanStars(stars);
     data.progress.scores = Dopa.progress.cleanScores(scores);
     data.progress.shown = Dopa.progress.cleanScores(shown);
-    if (isRun(saved.run)) data.run = saved.run;
     for (const mode of Object.keys(data.runs)) {
       const run = isObject(saved.runs) ? saved.runs[mode] : null;
-      if (isRun(run) && run.mode === mode && has(run, 'island')) data.runs[mode] = run;
+      if (isRun(run) && run.mode === mode) data.runs[mode] = run;
     }
     if (isMode(saved.mode)) data.mode = saved.mode;
     return { data, broken: false };

@@ -46,6 +46,17 @@ function randomData(Dopa, rng, { w, h, colors, fill }) {
   }
 }
 
+// 材料の盤（loadPoolEngine）から、島1の面の順に、大きさと色の数が同じ盤をでたらめに選んだ id の並び。同じ盤は2度出ない。
+// create の from.boards に渡すと、決まった10面のほかの盤でも遊べる
+function drawIds(Dopa, mode, seed) {
+  const rng = Dopa.rng.create('draw ' + mode + seed);
+  const ids = [];
+  for (const { w, h, colors } of Dopa.config.islands[0][mode]) {
+    ids.push(rng.pick(Dopa.boards[mode].filter((d) => d.w === w && d.h === h && d.exits.length === colors && !ids.includes(d.id))).id);
+  }
+  return ids;
+}
+
 // いま出せる操作を、でたらめに1つ選んで具体的にする（動けないブロックなどは断られることもある）
 function randomAction(Dopa, rng, state) {
   const { board } = Dopa.engine.view(state);
@@ -60,4 +71,4 @@ function randomAction(Dopa, rng, state) {
   return action;
 }
 
-module.exports = { data, freeze, plain, randomData, randomAction };
+module.exports = { data, freeze, plain, randomData, randomAction, drawIds };
