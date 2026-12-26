@@ -372,21 +372,25 @@ test('でたらめに遊んでも、変わるのは1個だけで、れんぞく�
     seen[key] = (seen[key] || 0) + 1;
   };
   for (const mode of ['normal', 'dopa']) {
-    for (let seed = 1; seed <= (mode === 'normal' ? 100 : 60); seed += 1) {
+    for (let seed = 1; seed <= (mode === 'normal' ? 140 : 60); seed += 1) {
       const rng = Dopa.rng.create('engine-count:' + mode + seed);
       // 半分は、残り少ない手数で始める（止まるところを見る）。61からは、アイテムなし（もう届かないところを見る）
-      const from = seed > 60 ? { movesLeft: 16, items: {} } : seed % 2 ? { movesLeft: 9, items: { hammer: 1, bomb: 1, rocket: 1 } } : undefined;
+      const from = seed > 100 ? { stage: 3, movesLeft: 6 + (seed % 8), items: { hammer: 1, bomb: 1, rocket: 0 } } : seed > 60 ? { movesLeft: 16, items: {} } : seed % 2 ? { movesLeft: 9, items: { hammer: 1, bomb: 1, rocket: 1 } } : undefined;
       let s = start({ seed, mode, from });
       const first = plain(E.view(s));
       const fresh = { combo: { now: 0, best: 0, outs: 0 }, points: 0, cells: 0, usedItem: false, saved: false };
       let want = { ...fresh, left: first.moves.left, used: 0, now: 0, best: 0, run: 0, score: 0, grades: [], items: first.items.map((i) => i.left) };
       const parNow = () => identify(mode, E.view(s).board).data.par;
       let par = parNow();
-      let back = null; // 1手前の { want, board }
+      let back = null; // もどすと帰る場面 { want, view, back, item }。back は、そのとき帰れた場面。アイテムのあとは、over になったときだけ
       for (let i = 0; i < 200 && E.actions(s).length; i += 1) {
         let go = randomAction(rng, s);
         // でたらめだけでは続けて出ないので、6割は出せるものを出す。やめるのは、たまに
         if (E.view(s).phase === 'play' && rng.chance(0.6)) go = findMove(s, true) || go;
+        // 101からは、アイテムを早めに使い、「ここまで！」になったら、だいたいもどす
+        const item = seed > 100 && E.actions(s).find((a) => a.type === 'item' && a.item !== 'rocket');
+        if (item && rng.chance(0.25)) go = { ...plain(item), x: rng.int(E.view(s).board.w), y: rng.int(E.view(s).board.h) };
+        if (seed > 100 && E.view(s).phase === 'over' && E.view(s).canUndo && rng.chance(0.8)) go = { type: 'undo' };
         if (mode === 'dopa' && go.type === 'move' && rng.chance(0.5)) go = { type: 'tap', id: go.id };
         if (go.type === 'giveUp' && (seed % 3 || E.view(s).phase === 'play') && rng.chance(0.9)) continue;
         const before = plain(E.view(s));
@@ -423,7 +427,7 @@ test('でたらめに遊んでも、変わるのは1個だけで、れんぞく�
             want.combo.now = 0;
           }
           want.best = Math.max(want.best, want.now);
-          back = { want: old, board: before.board };
+          back = { want: old, view: before, back: null };
         }
         if (go.type === 'item') {
           assert.equal(outs.length, 0, 'アイテムのあとに、ほかのブロックは出ない');
@@ -432,16 +436,19 @@ test('でたらめに遊んでも、変わるのは1個だけで、れんぞく�
           if (before.phase === 'stuck') changes.push([3, 'item']);
           want.usedItem = true;
           want.saved = want.saved || before.phase === 'stuck';
-          back = null;
+          back = v.phase === 'over' ? { want: old, view: before, back, item: true } : null;
         }
         want.cells += cellsOf(gone);
         if (go.type === 'undo') {
           assert.equal(before.canUndo, true);
           assert.equal(list[0], 'undone');
-          assert.deepEqual(v.board, back.board);
+          assert.deepEqual({ ...v, canUndo: null }, { ...back.view, canUndo: null }, '1手前の画面と全部同じ');
+          const delta = back.want.left - want.left;
+          assert.equal(delta, !back.item ? 1 : back.view.phase === 'stuck' ? -3 : 0);
+          if (back.item) count('undoItem' + delta);
           want = back.want;
-          changes.push([1, 'undo']);
-          back = null;
+          changes.push([delta, 'undo']);
+          back = back.back;
         }
         if (go.type === 'next' && v.phase === 'play') {
           par = parNow();
@@ -485,7 +492,8 @@ test('でたらめに遊んでも、変わるのは1個だけで、れんぞく�
         if (mode === 'normal' && v.blocksLeft > 0 && want.left === 0 && v.phase !== 'result') assert.ok(['stuck', 'over'].includes(v.phase));
         else assert.notEqual(v.phase, 'stuck');
         for (const [phase, type] of [['stuck', 'stuck'], ['over', 'hopeless']]) {
-          assert.equal(v.phase === phase, list.at(-1) === type, phase);
+          // アイテムをもどして stuck に帰ったときは、stuck の知らせは出さない（undone と movesChanged だけ）
+          assert.equal(v.phase === phase && go.type !== 'undo', list.at(-1) === type, phase);
           if (v.phase === phase) count(phase);
         }
         if (v.phase === 'over') assert.ok(v.moves.need > want.left && v.moves.need >= v.blocksLeft && events.at(-1).need === v.moves.need);
@@ -510,7 +518,7 @@ test('でたらめに遊んでも、変わるのは1個だけで、れんぞく�
       }
     }
   }
-  for (const [key, least] of Object.entries({ move: 2000, tap: 300, item: 100, undo: 100, next: 100, broken: 100, rated: 100, stuck: 20, over: 20, low1: 20, low2: 20, noMoves: 3, hopeless: 5, giveUp: 5 })) {
+  for (const [key, least] of Object.entries({ move: 2000, tap: 300, item: 100, undo: 100, undoItem0: 5, 'undoItem-3': 3, next: 100, broken: 100, rated: 100, stuck: 20, over: 20, low1: 20, low2: 20, noMoves: 3, hopeless: 5, giveUp: 5 })) {
     assert.ok(seen[key] >= least, `${key}：${JSON.stringify(seen)}`);
   }
 });
@@ -848,20 +856,65 @@ test('over：move でなったら、何度でも1手もどして遊べる（盤�
   assert.ok(v.shards.stage > 0);
 });
 
-test('over：アイテムを使って届かなくなったら、もどせない（おわるだけ）。使ったアイテムの event は、いつもどおり出る', async () => {
-  // 残り9個・手数2・バクダン1つ。いちばん少ししか当たらないところに使う
-  const { state } = await lastBlocks(9, 2, { bomb: 1 });
-  const { board } = E.view(state);
+// アイテムのねらい先を、当たる数の少ない順に
+function aimsOf(board, item, dir) {
   const aims = [];
-  for (let y = 0; y < board.h; y += 1) for (let x = 0; x < board.w; x += 1) aims.push({ x, y, n: Dopa.board.targets(board, 'bomb', { x, y }).length });
-  const { x, y } = aims.filter((a) => a.n).sort((a, b) => a.n - b.n)[0];
-  const r = step(state, { type: 'item', item: 'bomb', x, y });
-  const v = plain(E.view(r.state));
-  assert.match(types(r.events).join(' '), /^itemUsed( blockBroken)+ hopeless$/);
-  assert.deepEqual([v.phase, v.canUndo, v.moves.left, r.events.at(-1).canUndo, r.events.at(-1).items.length], ['over', false, 2, false, 0]);
-  assert.ok(v.moves.need >= v.blocksLeft && v.moves.need > 2);
-  rejected(r.state, { type: 'undo' }, 'noUndo');
-  assert.deepEqual(plain(E.actions(r.state)), [{ type: 'giveUp' }]);
+  for (let y = 0; y < board.h; y += 1) for (let x = 0; x < board.w; x += 1) aims.push({ x, y, n: Dopa.board.targets(board, item, { x, y, dir }).length });
+  return aims.filter((a) => a.n).sort((a, b) => a.n - b.n);
+}
+
+test('over：アイテムでなったら、使う前にもどせる（アイテムも返り、state が使う前と全部同じ）。何度でもでき、別のアイテムも選べて、その前の1手もまたもどせる（D-053）', async () => {
+  // play から：残り12個・手数2で1個出して、残り11個・手数1。0手になってから両方をうまく使えば届くが、いま使うと、どちらでも届かない
+  const { state, rest } = await lastBlocks(12, 2, { hammer: 1, bomb: 1 });
+  const before = step(state, rest[0]).state;
+  assert.deepEqual([E.view(before).phase, E.view(before).canUndo], ['play', true]);
+  let now = before;
+  for (const item of ['bomb', 'hammer', 'bomb']) {
+    const { x, y } = aimsOf(E.view(now).board, item)[0];
+    const r = step(now, { type: 'item', item, x, y });
+    const v = plain(E.view(r.state));
+    assert.match(types(r.events).join(' '), /^itemUsed( blockBroken)+ hopeless$/);
+    assert.deepEqual([v.phase, v.canUndo, v.moves.left, r.events.at(-1).canUndo], ['over', true, 1, true]);
+    assert.deepEqual([r.state.items[item], r.events.at(-1).items.length], [0, 1]);
+    assert.deepEqual(plain(E.actions(r.state)), [{ type: 'undo' }, { type: 'giveUp' }]);
+    rejected(r.state, { type: 'item', item: 'bomb', x, y }, 'phase');
+    const back = step(r.state, { type: 'undo' });
+    assert.deepEqual(plain(back.events), [{ type: 'undone' }, { type: 'movesChanged', left: 1, delta: 0, reason: 'undo' }]);
+    assert.deepEqual(plain(back.state), plain(before));
+    assert.equal(E.view(step(r.state, { type: 'giveUp' }).state).result.reason, 'hopeless');
+    now = back.state;
+  }
+  // 使う前にもどせた1手も、またもどせる。続けて遊べる
+  const first = step(now, { type: 'undo' });
+  assert.deepEqual(plain(first.state), { ...plain(state), history: [] });
+  rejected(first.state, { type: 'undo' }, 'noUndo');
+  assert.equal(E.view(step(now, rest[1]).state).phase, 'stuck');
+  // 1手も指さずに使ったときは、アイテムだけがもどる
+  const only = step(step(patch(before, { history: [] }), { type: 'item', item: 'bomb', ...aimsOf(E.view(before).board, 'bomb')[0] }).state, { type: 'undo' }).state;
+  assert.deepEqual([only.items.bomb, only.phase], [1, 'play']);
+  rejected(only, { type: 'undo' }, 'noUndo');
+});
+
+test('over：stuck で使ってなったら、stuck にもどる（増えた3手・使った印・助かった印も、もとのまま）。そこから、届くアイテムも、その前の1手をもどすのも選べる', async () => {
+  for (const n of [9, 10, 11]) {
+    const { state, rest } = await lastBlocks(n + 1, 1, { hammer: 1, bomb: 1 });
+    const s = step(state, rest[0]).state;
+    assert.deepEqual([s.phase, s.usedItem, s.saved], ['stuck', false, false]);
+    const tries = ['bomb', 'hammer'].flatMap((item) => aimsOf(E.view(s).board, item).map(({ x, y }) => ({ type: 'item', item, x, y })));
+    const [miss, bomb, hammer] = [['over', 'bomb'], ['play', 'bomb'], ['play', 'hammer']].map(([phase, item]) => tries.find((go) => go.item === item && step(s, go).state.phase === phase));
+    const over = step(s, miss).state;
+    assert.deepEqual([over.movesLeft, over.usedItem, over.saved, E.view(over).canUndo], [3, true, true, true]);
+    const back = step(over, { type: 'undo' });
+    assert.deepEqual(plain(back.events), [{ type: 'undone' }, { type: 'movesChanged', left: 0, delta: -3, reason: 'undo' }]);
+    assert.deepEqual(plain(back.state), plain(s));
+    assert.deepEqual(plain(E.view(back.state)), plain(E.view(s)));
+    assert.deepEqual(plain(step(back.state, { type: 'undo' }).state), { ...plain(state), history: [] }, '止まる前の1手ももどせる');
+    for (const hit of [bomb, hammer]) {
+      const saved = step(back.state, hit).state;
+      assert.deepEqual([saved.phase, saved.movesLeft, saved.saved], ['play', 3, true]);
+      rejected(saved, { type: 'undo' }, 'noUndo');
+    }
+  }
 });
 
 test('手数の警告：出さずに置いて余裕が5以下になるたびに出る（6→5 で出て、7→6 では出ない。3→2 から強い）。出した手・アイテム・もどすでは出ない', () => {
@@ -955,7 +1008,7 @@ test('もどす：盤・手数・つかった手数・かけら・れんぞく�
   }
 });
 
-test('もどす：0手になった最後の1手も戻せる。アイテムのあと・次の面・ドパモードでは使えない', async () => {
+test('もどす：0手になった最後の1手も戻せる。（over にならなかった）アイテムのあと・次の面・ドパモードでは使えない', async () => {
   const s = fixed('normal', { movesLeft: 1 });
   const back = step(step(s, findMove(s, true)).state, { type: 'undo' }).state;
   assert.deepEqual([E.view(back).phase, E.view(back).moves.left, E.view(back).moves.used], ['play', 1, 0]);

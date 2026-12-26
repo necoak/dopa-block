@@ -105,11 +105,17 @@
     const plan = run.boards[run.stage - 1];
     const first = Dopa.board.fromData(Dopa.boards[run.mode].find((data) => data.id === plan.id), plan);
     if (!isBoardFrom(run.board, first) || !isRated(run.rated, run.stage) || !isPhaseRight(run)) return false;
-    return (
-      Array.isArray(run.history) &&
-      run.history.length <= Dopa.config.rules.undoDepth &&
-      run.history.every((h) => isObject(h) && kept.every((key) => isLike(h[key], like[key])) && isBoardFrom(h.board, first))
-    );
+    // 取り消しの控え。アイテムで over になった回だけは、使う前の局面と控えも入っている（前の版の回にはない）
+    const used = ['items', 'usedItem', 'saved', 'phase'];
+    const isItem = (h) => used.concat('history').some((key) => has(h, key));
+    const isBefore = (h) =>
+      run.phase === 'over' && used.every((key) => isLike(h[key], like[key])) && ['play', 'stuck'].includes(h.phase) &&
+      isPhaseRight(Object.assign({}, run, h)) && isHistory(h.history) && !h.history.some(isItem);
+    const isHistory = (list) =>
+      Array.isArray(list) &&
+      list.length <= Dopa.config.rules.undoDepth &&
+      list.every((h) => isObject(h) && kept.every((key) => isLike(h[key], like[key])) && isBoardFrom(h.board, first) && (!isItem(h) || isBefore(h)));
+    return isHistory(run.history);
   }
 
   // -------------------------------------------------------------------------

@@ -96,6 +96,61 @@ test('over の回：書いて読んでも、同じ局面・同じ操作（もど
   for (const [name, value] of Object.entries(bad)) assert.deepEqual(parsed(JSON.stringify(dataOf(value))), { data: dataOf(null), broken: false }, name);
 });
 
+// 残り n 個だけを残し、手数と持ち物を直に決めた通常の3面め（1手指したあとの場面。取り消しの控えが1つある）
+function few(n, movesLeft, items) {
+  const s = plain(E.create({ seed: 4, from: { stage: 3 } }));
+  const { blocks } = s.board;
+  return go({ ...s, board: { ...s.board, blocks: blocks.slice(0, n) }, movesLeft: movesLeft + 1, items: { hammer: 0, bomb: 0, rocket: 0, ...items } }, false);
+}
+// アイテムを、いちばん当たらない所に使う
+function miss(state, item) {
+  const { board } = state;
+  const aims = board.blocks.map(({ x, y }) => ({ x, y, n: Dopa.board.targets(board, item, { x, y }).length })).sort((a, b) => a.n - b.n);
+  return E.apply(state, { type: 'item', item, x: aims[0].x, y: aims[0].y }).state;
+}
+
+test('アイテムで over になった回：閉じて開いても、使う前（play・stuck）にもどせる。控えがおかしければ、回だけを捨てる（D-053）', () => {
+  const cases = [few(5, 2, { hammer: 1 }), few(9, 0, { hammer: 1, bomb: 1 })];
+  assert.deepEqual(cases.map((s) => s.phase), ['play', 'stuck']);
+  const overs = [miss(cases[0], 'hammer'), miss(cases[1], 'bomb')];
+  overs.forEach((over, i) => {
+    assert.deepEqual([over.phase, over.v, E.view(over).canUndo], ['over', 4, true]);
+    const back = reload(over);
+    assert.deepEqual(plain(back), plain(over));
+    const undone = E.apply(back, { type: 'undo' }).state;
+    assert.deepEqual(plain(undone), plain(E.apply(over, { type: 'undo' }).state));
+    assert.deepEqual([undone.phase, plain(undone.items), undone.history.length], [cases[i].phase, cases[i].items, 1]);
+    assert.deepEqual(plain(reload(undone)), plain(undone));
+  });
+  const run = plain(overs[0]);
+  const [kept] = run.history;
+  const { items, usedItem, saved, phase, history, ...old } = kept;
+  const read = (value) => parsed(JSON.stringify(dataOf(value))).data.run;
+  // 前の版の回：控えがない（もどせない）・move の控え（もどせる）
+  for (const list of [[], [old]]) assert.deepEqual(read({ ...run, history: list }), { ...run, history: list });
+  const bad = {
+    'アイテムがない': { ...kept, items: undefined }, 'アイテムが足りない': { ...kept, items: { hammer: 1 } }, 'アイテムが負': { ...kept, items: { ...items, bomb: -1 } },
+    '印がない': { ...kept, usedItem: undefined }, '印が文字': { ...kept, saved: 'x' },
+    '局面がない': { ...kept, phase: undefined }, 'over にもどる': { ...kept, phase: 'over' }, 'clear にもどる': { ...kept, phase: 'clear' }, '手数があるのに stuck': { ...kept, phase: 'stuck' },
+    '手数0の play': { ...kept, movesLeft: 0 }, '消し切った盤': { ...kept, board: { ...kept.board, blocks: [] } },
+    '中の控えがない': { ...kept, history: undefined }, '中の控えがおかしい': { ...kept, history: [{}] }, '中の控えが深い': { ...kept, history: [kept] },
+    '中の控えだけ': { ...old, history }, '局面だけ': { ...old, phase },
+  };
+  for (const [name, value] of Object.entries(bad)) assert.equal(read({ ...run, history: [value] }), null, name);
+  assert.equal(read({ ...plain(cases[0]), history: [kept] }), null, 'アイテムの控えがあるのは over だけ');
+});
+
+test('前の版（de962be）で書いた over の回も、そのまま読める。アイテムでなった回は、もどせないまま', () => {
+  for (const [name, text] of Object.entries(require('./saved-before-item-undo.json'))) {
+    const { data, broken } = parsed(text);
+    assert.deepEqual([broken, data], [false, JSON.parse(text)], name);
+    assert.deepEqual([data.run.phase, E.view(data.run).canUndo], [name === 'play' ? 'play' : 'over', name !== 'overByItem'], name);
+    const { events } = E.apply(data.run, { type: 'undo' });
+    assert.equal(events[0].type, name === 'overByItem' ? 'rejected' : 'undone');
+    if (name === 'overByMove') assert.deepEqual(plain(events[1]), { type: 'movesChanged', left: data.run.movesLeft + 1, delta: 1, reason: 'undo' });
+  }
+});
+
 test('判定が入る前の版（057d67d）で書いた途中の回も、そのまま読める。もう不能でも stuck のまま開き、次の1手から判定する', () => {
   for (const [name, text] of Object.entries(require('./saved-before-judge.json'))) {
     const { data, broken } = parsed(text);

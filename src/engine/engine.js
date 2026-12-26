@@ -87,7 +87,7 @@
       usedItem: false, // この面でアイテムを使ったか
       saved: false, // この面で、手数が0で止まってからアイテムで助かったか
       gift: null, // clear のあいだ、評価でもらったアイテム
-      history: [], // 取り消しのための控え（1手前の盤と数）。多くても rules.undoDepth 個
+      history: [], // 取り消しのための控え（MOVE_KEEPS か ITEM_KEEPS）。多くても rules.undoDepth 個
     };
   }
 
@@ -285,14 +285,16 @@
     return { state: next, events };
   }
 
+  // 取り消しの控えに入れるもの。move で変わるものと、over になったアイテムで変わるもの（使う前の控えも、いっしょに戻す）
+  const MOVE_KEEPS = ['board', 'movesUsed', 'movesLeft', 'streak', 'combo', 'points', 'shards'];
+  const ITEM_KEEPS = MOVE_KEEPS.concat('items', 'usedItem', 'saved', 'phase', 'history');
+  const keep = (state, keys) => Object.fromEntries(keys.map((key) => [key, state[key]]));
+
   function doMove(state, action) {
     const result = Dopa.board.move(state.board, action.id, action.to);
     if (result.error) return reject(state, result.error);
     const changes = { movesUsed: state.movesUsed + 1 };
-    if (countsMoves(state)) {
-      const { board, movesUsed, movesLeft, streak, combo, points, shards } = state;
-      changes.history = state.history.concat({ board, movesUsed, movesLeft, streak, combo, points, shards }).slice(-Dopa.config.rules.undoDepth);
-    }
+    if (countsMoves(state)) changes.history = state.history.concat(keep(state, MOVE_KEEPS)).slice(-Dopa.config.rules.undoDepth);
     return finish(state, result, changes);
   }
 
@@ -313,18 +315,20 @@
     const items = Object.assign({}, state.items);
     if (!isInfinite(state)) items[item] -= 1;
     const stuck = state.phase === 'stuck';
-    const next = advance(state, result, { items, phase: 'play', history: [], usedItem: true, saved: state.saved || stuck }); // アイテムのあとは取り消せない
+    const next = advance(state, result, { items, phase: 'play', history: [keep(state, ITEM_KEEPS)], usedItem: true, saved: state.saved || stuck });
     const used = { type: 'itemUsed', item, x, y, dir: kind.dirs ? action.dir : null, left: leftOf(next, item) };
     const events = [used].concat(Array.from(result.steps));
     if (stuck) changeMoves(next, events, kind.stuckMoves, 'item');
-    return settle(next, events);
+    settle(next, events);
+    if (next.phase !== 'over') next.history = []; // アイテムを取り消せるのは、それで「ここまで！」になったときだけ（D-053）
+    return { state: next, events };
   }
 
-  // 直前の1手（move）を、手数ごと戻す
+  // 直前の1手（move）か、over になったアイテムを、手数ごと戻す。アイテムの控えには、使う前の局面と控えも入っている
   function doUndo(state) {
     if (!state.history.length) return reject(state, 'noUndo');
     const before = state.history[state.history.length - 1];
-    const next = Object.assign({}, state, before, { phase: 'play', history: state.history.slice(0, -1) });
+    const next = Object.assign({}, state, { phase: 'play', history: state.history.slice(0, -1) }, before);
     const delta = before.movesLeft - state.movesLeft;
     return { state: next, events: [{ type: 'undone' }, { type: 'movesChanged', left: next.movesLeft, delta, reason: 'undo' }] };
   }
