@@ -486,6 +486,15 @@ Dopa.progress.startItems(progress) -> { count, choices: [key…] }      // 通�
 
 別のタブで同じゲームを開いたときは守らない（あとで書いたほうが残る）。
 
+画面だけが覚え、保存しないもの【M3】（`Dopa.ui.saved`。`data` の外にあり、ページを開き直すと消える）：
+
+| 名前 | 中身 |
+| --- | --- |
+| `news` | 続きがあるのに新しく始めて閉じた回の、かけらでできた模型の `key` の配列。結果の画面を通らず、まだ見ていないもの。タイトルと図鑑が「できたよ！」と見せる。図鑑を開くか、タイトルで見せたあと次の回を始めると空になる（D-056） |
+| `unsaved` | さいごの書き込みに失敗していれば `true`。かけらが1個以上あるとき、タイトルに「ここでは とじると きえるよ」を出す |
+
+音の設定（`sound`）は、振動の入切も兼ねる【M4】。形は変えない（振動だけの設定は持たない。D-058）。
+
 クリア不能と保存【6回め】：`over` もほかの局面と同じに書き、続きから開くと、同じ「ここまで！」の札（もどせるなら、もどすも）が出る。`state` に足す項目はなく、`STATE_VERSION` は4のまま（前の版の途中の回も読める）。ただし、アイテムで `over` になった回だけは、`run.history` の控えに `items`・`usedItem`・`saved`・`phase`・`history` も入る（D-053）。これらのない控えと、空の `history`（前の版）も読む。`over` でない回の控えにこれらがあるか、中身がおかしければ、`run` だけを捨てる。`parse` は、`over` の回を、通常・ブロックが残っている・消し切っていない面のときだけ通す（本当に不能かは計算し直さない）。前の版で書いた回は、もう不能でも `play`・`stuck` のまま開き、次の1手で判定される。
 
 ## 9. 画面の約束（tools/shot.mjs と e2e と品質ゲートが読む）
@@ -563,6 +572,14 @@ Dopa.progress.startItems(progress) -> { count, choices: [key…] }      // 通�
 | `Dopa.ui.party.show(kind, draw)` | 画面全体の演出の層（`[data-show]`。値は `kind`）を開き、`draw(tools)` を1回呼ぶ。`tools` は、ほめ言葉と評価の演出と同じ花火・虹・粒・光の道具（`fireworks`・`bow`・`spray`・`scatter`・`wave`・`flash` と、`size`・`colors` など）で、粒の数と光の回数の上限も同じものがかかる。先に `party.enter` が要る。動きを減らす設定では、層も作らず `draw` も呼ばない |
 | `Dopa.ui.sound.hush()` | お祝いの音（`medal`・`fanfare`）だけを、これから鳴る分ごと、すっと消す（0.25秒）。ほかの音はそのまま。お祝いの音が鳴っていなければ何もしない。`finale` を離れるときに呼ぶ |
 
+振動【M4】（UI の内部の約束で、エンジンには関係しない。場面と長さは D-058、数は `src/ui/timing.js`）：
+
+| 口 | 中身 |
+| --- | --- |
+| `Dopa.ui.buzz(key)` | 場面 `key`（`out`・`big`・`last`・`hammer`・`bomb`・`rocket`・`over`・`finale`）の振動を1回出す。音なし（`ui.sound.on` が `false`）、動きを減らす設定、見本、`navigator.vibrate` のない端末では何もしない。例外を投げない |
+| `Dopa.ui.buzz.stop()` | いまの振動と、これからの分をやめる（お祝いを飛ばした・音を切った・画面を離れた） |
+| `Dopa.ui.buzz.send` | 端末に渡すただ1つの所（`navigator.vibrate` を呼ぶ）。自己テストが差し替えて数える |
+
 回の外の画面の目印【M3】：
 
 | 目印 | 中身 |
@@ -577,6 +594,9 @@ Dopa.progress.startItems(progress) -> { count, choices: [key…] }      // 通�
 | `[data-beat]` | 新記録の印。値は `addRun` の `beats` の1つ |
 | `[data-unlock]` | 模型ができて、もらえるもの。値は `models[].unlock` の `choice` か `count` |
 | `[data-shards]` | 6つとも完成したあとの、かけらの合計 |
+| `[data-new]` | 閉じた回でできて、まだ見ていない模型がある（`ui.saved.news`）。タイトルの図鑑の札（`[data-go="album"]`）と、図鑑のその模型の枠に付く。値はない |
+| `[data-state]` | 図鑑の模型の枠。`done`（できた）・`now`（いま作っている）・`far`（まだ） |
+| `[data-record]` | 図鑑の記録の1行。値は `clears`・`bestStage`・`bestStreak`・`normal`・`dopa`（モードごとの最高のスコア）・`shards`（かけらの合計）。0なら「まだ」と出す |
 | `#app[data-growing]` | 結果の、模型の伸びを見せているあいだだけ |
 
 見本の名前は企画書9節「画面一覧」の表。そのほかに、`play` の `rocket`・`streak`・`call`・`call-big`・`blocked`、`result` の `dopa-stop`（ドパモードを3面めで「おわる」。遊び直せる面と、まだの面）がある。【6回め】で `play:warn`・`play:over`・`play:over-item`・`finale`・`finale:dopa` を足す。
