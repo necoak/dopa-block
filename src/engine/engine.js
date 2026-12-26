@@ -38,6 +38,12 @@
   // 回の面の並び。島の回なら、その島の10面。島の番号がなければ、前の形（8面・5面）
   const stagesOf = (mode, island) => (island === undefined ? Dopa.config.runs[mode].stages : Dopa.config.islands[island - 1][mode]);
 
+  // その面の入っている半分の、始めの面（1か、セーブポイント。docs/api.md 11.1節）
+  const halfStart = (stage) => Dopa.util.groupStart(stage, Dopa.config.halfStages);
+
+  // セーブポイントか。通常の島の回の、1面めでない半分の始め
+  const isSavePoint = ({ mode, island, stage }) => island !== undefined && mode === 'normal' && stage > 1 && halfStart(stage) === stage;
+
   // 1〜max の番号。範囲の外は1
   const numberIn = (value, max) => (Number.isInteger(value) && value >= 1 && value <= max ? value : 1);
 
@@ -132,7 +138,7 @@
   }
 
   // options: { seed, mode, island, stage, startItems, progress, from: { stage, movesLeft, items, boards } }。
-  // island は島の番号（省くと前の形の回）。stage は始める面で、島の回のドパモードだけ（通常はいつも1面めから）。
+  // island は島の番号（省くと前の形の回）。stage は島の回の始める面で、通常は半分の始めだけ（ほかは1面めから）。
   // 着いた島・面かどうかは見ない（docs/api.md 11.4節）
   function create(options) {
     const { seed, mode: asked, from: given, island: islandAsked, stage: stageAsked, startItems: chosen, progress } = options || {};
@@ -140,7 +146,8 @@
     const mode = typeof asked === 'string' && has(Dopa.config.runs, asked) ? asked : 'normal';
     const island = islandAsked === undefined ? undefined : numberIn(islandAsked, Dopa.config.islands.length);
     const stages = stagesOf(mode, island).length;
-    const first = island !== undefined && mode === 'dopa' ? numberIn(stageAsked, stages) : 1;
+    const wanted = island === undefined ? 1 : numberIn(stageAsked, stages);
+    const first = mode === 'dopa' || halfStart(wanted) === wanted ? wanted : 1;
     const stage = Dopa.util.clamp(Number.isInteger(from.stage) ? from.stage : first, 1, stages);
     const number = Dopa.rng.toSeed(seed === undefined ? 1 : seed);
     const rng = Dopa.rng.create(number);
@@ -384,7 +391,8 @@
   // 次の面へ。手数の残りは持ち越さない。れんぞくは続く
   function doNext(state) {
     if (state.stage >= state.stages) return endRun(state, 'allClear', state.shards);
-    return startStage(state, state.stage + 1, { shards: { stage: 0, run: state.shards.run } });
+    const { state: next, events } = startStage(state, state.stage + 1, { shards: { stage: 0, run: state.shards.run } });
+    return { state: next, events: isSavePoint(next) ? events.map((e) => Object.assign({}, e, { save: true })) : events };
   }
 
   // 結果から、着いた面を選んで遊び直す（ドパモードだけ。企画書6節「面を選んでやり直す」。D-043）。
@@ -499,7 +507,10 @@
             }
           : null,
     };
-    return island === undefined ? out : Object.assign(out, { island, islandLabel: islands[island - 1].label, islands: islands.length });
+    if (island === undefined) return out;
+    // 失敗したとき、始め直す面。失敗のないドパモードと、クリアした回は null
+    if (out.result) out.result.restart = mode === 'normal' && !out.result.cleared ? halfStart(stage) : null;
+    return Object.assign(out, { island, islandLabel: islands[island - 1].label, islands: islands.length });
   }
 
   Dopa.engine = { create, apply, view, actions, replay };

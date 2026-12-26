@@ -2,18 +2,19 @@
 // 保存の形（docs/api.md 8節・11.6節、企画書7節「保存」）。Dopa.save。
 //
 // ここは文字列を作る・読むところまで。localStorage には触らない（読み書きは画面の storage.js）。
-// data = { format, progress: { shards, records, stars }, sound, startItems, runs: { normal, dopa }, mode, run }。
+// data = { format, progress: { shards, records, stars, scores, shown }, sound, startItems, runs: { normal, dopa }, mode, run }。
 // startItems は、タイトルで選んだ始めのアイテムの key（まだ選んでいなければ []）。runs は、途中の回（Dopa.engine の state）か null を
 // モードごとに1つ。mode は、最後に遊んだモードか null。run は、前の形（8面・5面）の途中の回（T-505 で消す）。
 //
-// parse は、どんな文字列でも例外を投げない。途中の回だけが読めないときは、その回だけを捨てて、かけらと記録と★を残す。
+// parse は、どんな文字列でも例外を投げない。途中の回だけが読めないときは、その回だけを捨てて、かけらと記録と★とスコアを残す。
 // 遊べない形の回を渡すと画面が止まるので、回の中身は、始めの盤と照らして確かめる。
 
 (function (global) {
   const Dopa = (global.Dopa = global.Dopa || {});
 
   const FORMAT = 2; // 保存の形の版。形を変えたら上げる
-  const OLD_FORMAT = 1; // ステージ制の前の形。かけら・音・始めのアイテムだけを引き継ぐ（docs/stage-plan.md 8節）
+  const OLD_FORMAT = 1; // ステージ制の前の形。かけら・音・始めのアイテムだけを引き継ぐ（docs/stage-plan.md 8節。D-062・D-071）
+  const OLD_RUN = { from: 4, to: 5 }; // その途中の回の state の版（v）と、島の番号のほかは同じ形の、いまの版
 
   const isObject = (value) => value !== null && typeof value === 'object' && !Array.isArray(value);
   const isCount = (value) => Number.isSafeInteger(value) && value >= 0;
@@ -23,8 +24,9 @@
     const bestScore = {};
     for (const mode of Object.keys(Dopa.config.runs)) bestScore[mode] = 0;
     const records = { clears: 0, bestStage: 0, bestStreak: 0, bestScore };
-    const stars = Dopa.progress.cleanStars(null);
-    return { format: FORMAT, progress: { shards: 0, records, stars }, sound: true, startItems: [], runs: { normal: null, dopa: null }, mode: null, run: null };
+    const { cleanStars, cleanScores } = Dopa.progress;
+    const progress = { shards: 0, records, stars: cleanStars(null), scores: cleanScores(null), shown: cleanScores(null) };
+    return { format: FORMAT, progress, sound: true, startItems: [], runs: { normal: null, dopa: null }, mode: null, run: null };
   }
 
   function serialize({ progress, sound, startItems, runs, mode, run }) {
@@ -140,6 +142,15 @@
     }
   }
 
+  // 前の形（format 1）の途中の回 run で消した分のかけら（D-071(3)）。前の版の画面が「おわる」で足していた数と同じ：
+  // いまの面の分は等倍で入り、消し切った面の分はもう run に入っている。結果に着いた回と、前の版が読めなかった回は、足していなかったので0。
+  // 回は残さず、書くときは format 2 になるので、2度は足さない
+  function oldRunShards(run) {
+    if (!isObject(run) || run.v !== OLD_RUN.from || has(run, 'island') || !isRun(Object.assign({}, run, { v: OLD_RUN.to }))) return 0;
+    if (run.phase === 'result') return 0;
+    return run.shards.run + (run.phase === 'clear' ? 0 : run.shards.stage);
+  }
+
   // 選んだ始めのアイテム。いま選べるものかは見ない（画面がそろえる。docs/api.md 8節）
   function isStartItems(list) {
     const { items, rules } = Dopa.config;
@@ -161,13 +172,19 @@
     if (text === null || text === undefined) return { data, broken: false };
     const saved = read(text);
     if (!isObject(saved) || ![FORMAT, OLD_FORMAT].includes(saved.format) || !isObject(saved.progress) || !isCount(saved.progress.shards)) return { data, broken: true };
-    const { shards, records, stars } = saved.progress;
+    const { shards, records, stars, scores, shown } = saved.progress;
     data.progress.shards = shards;
     if (typeof saved.sound === 'boolean') data.sound = saved.sound;
     if (isStartItems(saved.startItems)) data.startItems = saved.startItems;
-    if (saved.format === OLD_FORMAT) return { data, broken: false };
+    if (saved.format === OLD_FORMAT) {
+      const added = shards + oldRunShards(saved.run);
+      if (isCount(added)) data.progress.shards = added;
+      return { data, broken: false };
+    }
     readCounts(data.progress.records, records);
     data.progress.stars = Dopa.progress.cleanStars(stars);
+    data.progress.scores = Dopa.progress.cleanScores(scores);
+    data.progress.shown = Dopa.progress.cleanScores(shown);
     if (isRun(saved.run)) data.run = saved.run;
     for (const mode of Object.keys(data.runs)) {
       const run = isObject(saved.runs) ? saved.runs[mode] : null;

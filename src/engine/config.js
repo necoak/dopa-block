@@ -157,6 +157,9 @@
     },
   ];
 
+  // 半分の面の数（docs/stage-plan.md 3節「前半と後半」。D-068）。通常で始められるのは、半分の始め（1面めと、セーブポイントの6面め）だけ
+  const halfStages = 5;
+
   // ドパモードの誘い（企画書6節「ドパモードの盤とタップ」）
   const hint = {
     idleMs: 6000, // 何も消えないままこの時間がたったら、アイテムのボタンがはねる
@@ -212,6 +215,7 @@
     warn,
     runs,
     islands,
+    halfStages,
     hint,
     rating,
     score,

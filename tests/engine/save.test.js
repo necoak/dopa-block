@@ -1,5 +1,5 @@
 'use strict';
-// 保存の形 Dopa.save（docs/api.md 8節・11.6節、企画書7節「保存」、docs/backlog.md T-205・T-502）のテスト
+// 保存の形 Dopa.save（docs/api.md 8節・11.6節、企画書7節「保存」、docs/backlog.md T-205・T-502・T-510）のテスト
 // 途中の回の確かめ方は、前の形の回（data.run。T-505 まで）と島の回（data.runs）で同じ。1か所ずつ壊すテストは、両方を回す
 
 const test = require('node:test');
@@ -14,8 +14,8 @@ const NONE = { normal: 0, dopa: 0 };
 const ZERO = Array(10).fill(0);
 const STARS = { normal: [ZERO], dopa: [ZERO] }; // できている島は1つ
 const RUNS = { normal: null, dopa: null };
-const EMPTY = { format: 2, progress: { shards: 0, records: { clears: 0, bestStage: 0, bestStreak: 0, bestScore: NONE }, stars: STARS }, sound: true, startItems: [], runs: RUNS, mode: null, run: null };
-const PROGRESS = { shards: 1234, records: { clears: 3, bestStage: 8, bestStreak: 31, bestScore: { normal: 23456, dopa: 5678 } }, stars: { normal: [[4, 3, 2, 1, 0, 0, 0, 0, 0, 0]], dopa: [[4, 4, 4, 4, 4, 4, 4, 4, 4, 4]] } };
+const EMPTY = { format: 2, progress: { shards: 0, records: { clears: 0, bestStage: 0, bestStreak: 0, bestScore: NONE }, stars: STARS, scores: STARS, shown: STARS }, sound: true, startItems: [], runs: RUNS, mode: null, run: null };
+const PROGRESS = { shards: 1234, records: { clears: 3, bestStage: 8, bestStreak: 31, bestScore: { normal: 23456, dopa: 5678 } }, stars: { normal: [[4, 3, 2, 1, 0, 0, 0, 0, 0, 0]], dopa: [[4, 4, 4, 4, 4, 4, 4, 4, 4, 4]] }, scores: { normal: [[900, 800, 700, 600, 0, 0, 0, 0, 0, 0]], dopa: [[1, 2, 3, 4, 5, 6, 7, 8, 9, 10]] }, shown: { normal: [ZERO], dopa: [[1, 2, 3, 4, 5, 6, 7, 8, 9, 9]] } };
 // 途中の回 value を、置く場所に入れた保存。at は 'normal'・'dopa'（島の回）か、null（前の形の回）
 const dataAt = (at, value) => ({ format: 2, progress: PROGRESS, sound: false, startItems: ['bomb'], runs: { ...RUNS, ...(at && { [at]: value }) }, mode: 'dopa', run: at ? null : value });
 const placeOf = (state) => (state && state.island ? state.mode : null);
@@ -155,14 +155,16 @@ test('アイテムで over になった回：閉じて開いても、使う前�
   assert.equal(read({ ...plain(cases[0]), history: [kept] }), null, 'アイテムの控えがあるのは over だけ');
 });
 
-test('ステージ制の前の保存（format 1）：かけら・音・始めのアイテムだけを引き継ぐ。記録・★・途中の回は始めの値（D-062）', () => {
+test('ステージ制の前の保存（format 1）：かけら・音・始めのアイテムだけを引き継ぎ、途中の回で消した分のかけらを足す。記録・★・途中の回は始めの値（D-062・D-071）', () => {
   // 本物の、前の版が書いた保存（どれも途中の回と記録つき）
   const olds = { ...require('./saved-before-item-undo.json'), ...require('./saved-before-judge.json') };
   assert.ok(Object.keys(olds).length >= 5);
+  // その途中の回（どれも1つも消し切っていない）で消したマスの数
+  const swept = { play: 4, overByMove: 2, overByItem: 6, stuck: 3, dopa: 10 };
   for (const [name, text] of Object.entries(olds)) {
     const old = JSON.parse(text);
     assert.ok(old.format === 1 && old.run && old.progress.shards === 120 && old.progress.records.bestStreak === 7, name);
-    assert.deepEqual(parsed(text), { data: { ...EMPTY, progress: { ...EMPTY.progress, shards: 120 }, sound: old.sound, startItems: old.startItems }, broken: false }, name);
+    assert.deepEqual(parsed(text), { data: { ...EMPTY, progress: { ...EMPTY.progress, shards: 120 + swept[name] }, sound: old.sound, startItems: old.startItems }, broken: false }, name);
   }
   const quiet = parsed(JSON.stringify({ format: 1, progress: { shards: 77 }, sound: false, startItems: ['bomb', 'bomb'] }));
   assert.deepEqual(quiet, { data: { ...EMPTY, progress: { ...EMPTY.progress, shards: 77 }, sound: false, startItems: ['bomb', 'bomb'] }, broken: false });
@@ -208,7 +210,7 @@ test('読めない保存は、例外を投げずに empty と broken: true。ま
 
 test('記録や音だけが読めないときは、そこだけ始めの値にして、かけらは残す。bestScore がなくても読める', () => {
   const r = parsed(JSON.stringify({ format: 2, progress: { shards: 77, records: { clears: -1, bestStage: 4 } }, sound: 'x' }));
-  assert.deepEqual(r, { data: { ...EMPTY, progress: { shards: 77, records: { clears: 0, bestStage: 4, bestStreak: 0, bestScore: NONE }, stars: STARS } }, broken: false });
+  assert.deepEqual(r, { data: { ...EMPTY, progress: { shards: 77, records: { clears: 0, bestStage: 4, bestStreak: 0, bestScore: NONE }, stars: STARS, scores: STARS, shown: STARS } }, broken: false });
   assert.equal(parsed(JSON.stringify({ format: 2, progress: { shards: 77 } })).data.progress.shards, 77);
   const scores = (bestScore) => parsed(JSON.stringify({ ...dataOf(null), progress: { ...PROGRESS, records: { ...PROGRESS.records, bestScore } } })).data.progress;
   for (const [saved, want] of [[undefined, NONE], [null, NONE], [7, NONE], [{ normal: 5 }, { normal: 5, dopa: 0 }], [{ normal: 'x', dopa: 6 }, { normal: 0, dopa: 6 }]]) {
@@ -355,4 +357,95 @@ test('★の配列が短い・長い・中身がおかしいときは、そこ�
   same({ normal: '4444', dopa: [dopa] }, { normal: [ZERO] }, '文字');
   same({ dopa: [dopa] }, { normal: [ZERO] }, 'モードがない');
   for (const stars of [undefined, null, 5, 'x', []]) same(stars, STARS, String(stars));
+});
+
+// ---- 前の版の途中の回のかけら（D-071(3)） ----
+
+// 前の版（format 1、state の版4）の保存。前の形の回と、いまの前の形の回は、版の番号のほかは同じ
+const oldText = (state, shards = 1000) => JSON.stringify({ format: 1, progress: { shards, records: PROGRESS.records }, sound: true, startItems: [], run: state && { ...plain(state), v: 4 } });
+const oldShards = (state, shards) => parsed(oldText(state, shards)).data.progress.shards;
+// 前の版の画面（saved.js の begin）が、残っていた回を閉じて足していた数
+function closed(state) {
+  let now = state;
+  if (now.phase === 'result') return 0; // 前の版は、結果に着いた回を、もう足したものとして捨てていた
+  if (now.phase === 'clear') now = E.apply(now, { type: 'next' }).state;
+  if (now.phase !== 'result') now = E.apply(now, { type: 'giveUp' }).state;
+  return E.view(now).result.shards;
+}
+
+test('format 1 の途中の回：どの局面からでも、前の版が「おわる」で足していた数と同じだけ足す。回は捨てる。2度は足さない（D-071）', () => {
+  const seen = new Set();
+  let most = 0;
+  for (const mode of ['normal', 'dopa']) {
+    for (let seed = 1; seed <= 8; seed += 1) {
+      const from = mode === 'dopa' || seed % 2 ? {} : { stage: 3, movesLeft: 2, items: { hammer: 1, bomb: 1, rocket: 1 } };
+      for (const state of journey(seed, mode, 300, from).states) {
+        const want = closed(state);
+        const text = oldText(state);
+        const { data, broken } = parsed(text);
+        assert.deepEqual([data, broken], [{ ...EMPTY, progress: { ...EMPTY.progress, shards: 1000 + want } }, false]);
+        assert.equal(parsed(text).data.progress.shards, 1000 + want, '書く前にもう1度読んでも同じ');
+        assert.deepEqual(parsed(S.serialize(data)), { data, broken: false }, '書いて読み直しても同じ');
+        seen.add(mode + ' ' + state.phase);
+        most = Math.max(most, want);
+      }
+    }
+  }
+  for (const at of ['normal play', 'normal stuck', 'normal over', 'normal result', 'dopa play', 'dopa clear', 'dopa result']) assert.ok(seen.has(at), at + ' を1度も見ていない');
+  assert.ok(most > 300, '倍率の付いた分が入った回を見ていない');
+});
+
+test('format 1 の途中の回：消し切ったところ・手数ちょうど・最後の面でも、面の分を2度数えない', () => {
+  // 残り1個を出して消し切る。いまの面の分は、もう倍率つきで run に入っている
+  for (const stage of [3, 8]) {
+    const s = plain(E.create({ seed: 4, from: { stage } }));
+    const open = s.board.blocks.find((b) => Array.from(Dopa.board.reach(s.board, b.id)).some((p) => p.exit));
+    const state = go({ ...s, board: { ...s.board, blocks: [open] }, shards: { stage: 20, run: 50 } }, true);
+    assert.equal(state.phase, 'clear');
+    const { gained } = E.view(state).clear;
+    assert.ok(gained >= state.shards.stage);
+    assert.deepEqual([oldShards(state), closed(state)], [1000 + 50 + gained, 50 + gained]);
+  }
+});
+
+test('format 1 の途中の回がおかしければ、足さない。かけらはそのまま残る', () => {
+  const run = plain(journey(3, 'normal', 40).states[40]);
+  assert.ok(closed(run) > 0 && oldShards(run) === 1000 + closed(run));
+  const read = (value) => parsed(JSON.stringify({ ...JSON.parse(oldText(null)), run: value }));
+  const bad = {
+    ない: undefined, 数字: 5, 文字: 'x', 並び: [], 空のもの: {}, 前の前の版: { ...run, v: 3 }, いまの版: { ...run, v: 5 }, 版がない: { ...run, v: undefined },
+    かけらがない: { ...run, v: 4, shards: undefined }, かけらが負: { ...run, v: 4, shards: { stage: -5, run: 9 } }, かけらが小数: { ...run, v: 4, shards: { stage: 1.5, run: 9 } },
+    かけらが文字: { ...run, v: 4, shards: { stage: 3, run: '9' } }, 大きすぎる: { ...run, v: 4, shards: { stage: 1, run: Number.MAX_SAFE_INTEGER } },
+    盤がない: { ...run, v: 4, board: null }, 知らないモード: { ...run, v: 4, mode: 'hard' }, 知らない局面: { ...run, v: 4, phase: 'reel' },
+    島の回: { ...plain(E.create({ island: 1 })), v: 4, shards: { stage: 5, run: 5 } },
+  };
+  for (const [name, value] of Object.entries(bad)) assert.deepEqual(read(value), { data: { ...EMPTY, progress: { ...EMPTY.progress, shards: 1000 } }, broken: false }, name);
+  // いまの形（format 2）の途中の回は、足さずに残す
+  assert.equal(parsed(S.serialize(dataOf(run))).data.progress.shards, PROGRESS.shards);
+});
+
+// ---- スコアとセーブポイント（D-068・D-069） ----
+
+test('scores・shown がない format 2（T-502 の形）も、おかしいものも読める。だめなところだけ0。★とかけらは残る', () => {
+  const read = (more) => parsed(JSON.stringify({ ...dataOf(null), progress: { ...PROGRESS, ...more } }));
+  for (const key of ['scores', 'shown']) {
+    const same = (value, want, name) => assert.deepEqual(read({ [key]: value }), { data: { ...dataOf(null), progress: { ...PROGRESS, [key]: want } }, broken: false }, key + ' ' + name);
+    for (const value of [undefined, null, 5, 'x', [], {}]) same(value, STARS, String(value));
+    same({ normal: [[10, 20]], dopa: [[...ZERO, 5]] }, { normal: [[10, 20, ...ZERO.slice(2)]], dopa: [ZERO] }, '長さ');
+    same({ normal: [[-1, 1.5, '3', null, {}, 1e300, 123456, true]], dopa: 'x' }, { normal: [[0, 0, 0, 0, 0, 0, 123456, 0, 0, 0]], dopa: [ZERO] }, '中身');
+  }
+  const { scores, shown, ...before } = PROGRESS;
+  assert.deepEqual(parsed(JSON.stringify({ ...dataOf(null), progress: before })), { data: { ...dataOf(null), progress: { ...before, scores: STARS, shown: STARS } }, broken: false });
+});
+
+test('6面めから始めた通常の回も、書いて読むと同じ形で残り、続けて遊べる', () => {
+  let state = E.create({ seed: 8, island: 1, stage: 6 });
+  assert.deepEqual([state.v, state.stage], [5, 6]);
+  for (let i = 0; i < 12; i += 1) {
+    assert.deepEqual(plain(reload(state)), plain(state));
+    const next = go(state, true) || go(state, false);
+    assert.deepEqual(plain(go(reload(state), true) || go(reload(state), false)), plain(next));
+    state = next;
+  }
+  assert.equal(E.view(E.apply(reload(state), { type: 'giveUp' }).state).result.restart, 6);
 });

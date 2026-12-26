@@ -164,15 +164,16 @@
     return { moves, setups, cleared: !now.blocks.length, bestStreak };
   }
 
-  // 1回のプレイを、始めから結果まで。必ず Dopa.engine.apply を通す。island は島の番号（省くと前の形の回）。
+  // 1回のプレイを、始めから結果まで。必ず Dopa.engine.apply を通す。island は島の番号（省くと前の形の回）、
+  // stage は始める面（省くと1）。
   // ended は終わり方（runEnded の reason。置き直しの上限で打ち切ったら 'unfinished'）。
   // log は面ごとの記録：{ stage, setups（置き直した数）, stuck（手数がなくなって止まった回数）,
   // left（残った手数）, grade（評価）, combo（連発）, score（面のスコア） }。うしろの4つは、消し切れなかった面では null
-  function playOne({ seed, mode, player, island }) {
+  function playOne({ seed, mode, player, island, stage }) {
     const { engine } = Dopa;
     const rng = rngOf(seed);
     const log = [];
-    let state = engine.create({ seed, mode, island });
+    let state = engine.create({ seed, mode, island, stage });
     let seen;
     let unfinished = false;
     const enter = () => {
@@ -235,8 +236,8 @@
   }
 
   // シード seedFrom から n 回
-  function many({ n, mode, player, island, seedFrom = 1 }) {
-    return Array.from({ length: n }, (_, i) => playOne({ seed: seedFrom + i, mode, player, island }));
+  function many({ n, mode, player, island, stage, seedFrom = 1 }) {
+    return Array.from({ length: n }, (_, i) => playOne({ seed: seedFrom + i, mode, player, island, stage }));
   }
 
   // まとめ。gradeShares は、評価がそれぞれ何割出たか（消し切った面の全部で数える）

@@ -1,5 +1,5 @@
 'use strict';
-// 島の回（docs/stage-plan.md 3・4節、docs/api.md 11.4節、docs/backlog.md T-501）のテスト。
+// 島の回（docs/stage-plan.md 3・4節、docs/api.md 11.4節、docs/backlog.md T-501・T-510）のテスト。
 // 島の番号を渡した create と、島を通して遊ぶこと、★。1手ごとの規則は engine.test.js が見る。
 // 面ごとの盤の id は、docs/backlog.md「島1の盤」の表から写したもの
 
@@ -46,18 +46,22 @@ test('create({ island })：シードがちがっても、同じ10面・同じ盤
   }
 });
 
-test('stage：ドパモードだけ効く。通常はいつも1面め。範囲の外の island・stage は1', () => {
+test('stage：ドパモードはどの面でも効く。通常は半分の始め（1と6）だけで、ほかは1面め（D-068）。範囲の外の island・stage は1', () => {
   for (let stage = 1; stage <= 10; stage += 1) {
     assert.equal(viewOf({ mode: 'dopa', stage }).stage, stage);
-    assert.equal(viewOf({ mode: 'normal', stage }).stage, 1);
+    assert.equal(viewOf({ mode: 'normal', stage }).stage, stage === 6 ? 6 : 1);
   }
-  for (const stage of [0, 11, -1, 1.5, '3', null, undefined]) assert.equal(viewOf({ mode: 'dopa', stage }).stage, 1, String(stage));
+  for (const mode of ['normal', 'dopa']) {
+    for (const stage of [0, 11, 16, -1, -4, 1.5, '6', NaN, Infinity, null, undefined]) assert.equal(viewOf({ mode, stage }).stage, 1, mode + String(stage));
+    assert.equal(E.create({ mode, stage: 6 }).stage, 1, '前の形の回では効かない');
+  }
   for (const island of [0, 2, -1, 1.5, '1', null]) {
     const v = viewOf({ island, mode: 'dopa', stage: 4 });
     assert.deepEqual([v.island, v.stage, v.stages], [1, 4, 10], String(island));
   }
   // 見本の from.stage は、どちらのモードでも効き、stage より先に見る
   assert.equal(viewOf({ mode: 'normal', from: { stage: 7 } }).stage, 7);
+  assert.equal(viewOf({ mode: 'normal', stage: 6, from: { stage: 2 } }).stage, 2);
   assert.equal(viewOf({ mode: 'dopa', stage: 2, from: { stage: 7 } }).stage, 7);
 });
 
@@ -107,7 +111,7 @@ test('通常：解き方どおりに指すと、10面を消し切って result�
     streak = now.now;
     const r = step(s, { type: 'next' });
     s = r.state;
-    if (stage < 10) assert.deepEqual(r.events, [{ type: 'stageStarted', stage: stage + 1, stages: 10, moves: E.view(s).moves.start }]);
+    if (stage < 10) assert.deepEqual(r.events, [{ type: 'stageStarted', stage: stage + 1, stages: 10, moves: E.view(s).moves.start, ...(stage === 5 && { save: true }) }], '「セーブ！」は6面めに入ったときだけ');
   }
   const { phase, result } = plain(E.view(s));
   assert.deepEqual([phase, result.cleared, result.reason, result.stage, result.stages, result.movesUsed, result.grades.length], ['result', true, 'allClear', 10, 10, used, 10]);
@@ -181,4 +185,76 @@ test('自動プレイの island：島の10面を、始めから結果まで。�
   }
   assert.ok(rows.some((r) => r.cleared));
   assert.deepEqual([Dopa.sim.playOne({ seed: 1, mode: 'dopa', player: 'random', island: 1 })].map((r) => [r.cleared, r.log.length]), [[true, 10]]);
+});
+
+// ---- セーブポイント（docs/stage-plan.md 3節「前半と後半」、D-068、T-510） ----
+
+// 島の面を、解き方どおりに指して消し切る
+async function solve(state) {
+  const { findSetups, findFrontSetups } = await tool;
+  const { board } = plain(E.view(state));
+  const { setups } = findSetups(Dopa, board, { max: 5 });
+  const { moves } = findFrontSetups(Dopa, board, setups) || findSetups(Dopa, board, { max: setups });
+  return moves.reduce((s, { id, to }) => step(s, { type: 'move', id, to }).state, state);
+}
+
+test('通常の6面めから：島の6面めの盤・手数で、アイテムは始めの数、れんぞくもスコアも0。10面めまで消し切ると、クリアで評価は5つ', async () => {
+  const progress = { shards: 8600 }; // 模型が全部できている（アイテムを2つ選べる）
+  const chosen = viewOf({ stage: 6, startItems: ['bomb', 'rocket'], progress });
+  assert.deepEqual(chosen.items.map((i) => i.left), [0, 1, 1]);
+  let s = start({ seed: 9, stage: 6 });
+  const v = plain(E.view(s));
+  assertBoard(v, NORMAL[5]);
+  assert.deepEqual([v.moves.left, v.moves.used, v.items.map((i) => i.left)], [startMovesOf(dataOf(NORMAL[5]).par), 0, [1, 0, 0]]);
+  assert.deepEqual([v.streak, v.score, v.shards], [{ now: 0, best: 0 }, { stage: 0, run: 0 }, { stage: 0, run: 0 }]);
+  for (let stage = 6; stage <= 10; stage += 1) {
+    assert.equal(E.view(s).stage, stage);
+    const r = step(await solve(s), { type: 'next' });
+    s = r.state;
+    assert.ok(!r.events.some((e) => 'save' in e), 'セーブポイントを通っていない');
+  }
+  const { result } = plain(E.view(s));
+  assert.deepEqual([result.cleared, result.reason, result.stage, result.grades.length, result.restart], [true, 'allClear', 10, 5, null]);
+});
+
+test('view.result.restart：通常で失敗したら、その半分の始め（1か6）。おわる・手数0・「ここまで！」のどれでも。クリアとドパモードは null', async () => {
+  const nudge = (state) => {
+    for (const { id } of state.board.blocks) {
+      const p = plain(Dopa.board.reach(state.board, id)).find((q) => q.exit || q.steps > 0);
+      if (p) return step(state, { type: 'move', id, to: { x: p.x, y: p.y } }).state;
+    }
+    throw new Error('動かせない');
+  };
+  const seen = new Set();
+  for (let stage = 1; stage <= 10; stage += 1) {
+    const ends = [start({ from: { stage } }), nudge(start({ from: { stage, movesLeft: 2, items: {} } })), nudge(start({ from: { stage, movesLeft: 1, items: { hammer: 1, bomb: 1, rocket: 1 } } }))];
+    if (stage >= 6) ends.push({ ...plain(start({ stage: 6 })), ...plain(start({ from: { stage } })) });
+    for (const state of ends) {
+      assert.ok(!E.view(state).result);
+      seen.add(state.phase);
+      const { result } = E.view(step(state, { type: 'giveUp' }).state);
+      assert.deepEqual([result.cleared, result.stage, result.restart], [false, stage, stage <= 5 ? 1 : 6], `${stage}面め ${state.phase}`);
+    }
+    const dopa = E.view(step(start({ mode: 'dopa', stage }), { type: 'giveUp' }).state).result;
+    assert.deepEqual([dopa.cleared, dopa.restart], [false, null]);
+  }
+  assert.deepEqual([...seen].sort(), ['over', 'play', 'stuck']);
+  // 前の形の回には、項目がない
+  for (const mode of ['normal', 'dopa']) assert.ok(!('restart' in E.view(E.apply(E.create({ mode }), { type: 'giveUp' }).state).result));
+});
+
+test('stageStarted の save：前の形の回と、ドパモードの6面めには付かない', async () => {
+  const next = async (options) => step(await solve(freeze(E.create(options))), { type: 'next' }).events;
+  const at = { stage: 5 };
+  const [normal, dopa, old] = [await next({ island: 1, from: at }), await next({ island: 1, mode: 'dopa', stage: 5 }), await next({ from: at })];
+  assert.deepEqual([normal, dopa, old].map(([e, ...rest]) => [e.type, e.stage, e.save, 'save' in e, rest.length]), [
+    ['stageStarted', 6, true, true, 0], ['stageStarted', 6, undefined, false, 0], ['stageStarted', 6, undefined, false, 0],
+  ]);
+});
+
+test('自動プレイの stage：通常の6面めから始められる。省くと1面めから', () => {
+  const row = (options) => plain(Dopa.sim.playOne({ seed: 4, mode: 'normal', player: 'greedy', island: 1, ...options }));
+  assert.deepEqual([row({ stage: 6 }).log[0].stage, row({}).log[0].stage, row({ stage: 7 }).log[0].stage], [6, 1, 1]);
+  assert.deepEqual(row({ stage: 1 }), row({}));
+  assert.deepEqual(plain(Dopa.sim.many({ n: 2, mode: 'normal', player: 'greedy', island: 1, stage: 6, seedFrom: 4 }))[0], row({ stage: 6 }));
 });

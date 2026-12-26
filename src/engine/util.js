@@ -38,6 +38,11 @@
     return out;
   };
 
+  // 1から数えて size 個ずつに分けたとき、n の入っている組の始めの番号（size が5なら、1〜5は1、6〜10は6）
+  util.groupStart = function (n, size) {
+    return n - ((n - 1) % size);
+  };
+
   // JSON にできる素の値だけの深いコピー（docs/api.md 1節）。
   util.clone = function (value) {
     if (value === null || typeof value !== 'object') return value;

@@ -111,6 +111,13 @@ test('ステージ制 5・6節と「島1の盤」の表：できている島は1
   assert.deepEqual(start.dopa, Array.from({ length: 10 }, () => ({ w: 5, h: 6, colors: 3, setups: [0, 0], walls: [0, 0] })));
 });
 
+test('ステージ制 3節（D-068）：島は前半5面・後半5面。どの島のどちらのモードも、半分ずつにちょうど分かれる', () => {
+  assert.equal(config.halfStages, 5);
+  for (const island of config.islands) {
+    for (const mode of ['normal', 'dopa']) assert.deepEqual([island[mode].length % config.halfStages, island[mode].length / config.halfStages], [0, 2], island.key + ' ' + mode);
+  }
+});
+
 test('ステージ制 4節：評価ごとの★の数。かんむりは「さいこー！」だけ', () => {
   assert.deepEqual(config.rating.grades.map((g) => [g.label, g.stars, g.crown]), [
     ['さいこー！', 3, true], ['すごーい！', 3, undefined], ['ギリギリ！', 2, undefined], ['いいね！', 2, undefined], ['クリア！', 1, undefined],
@@ -139,7 +146,7 @@ test('企画書7節「保存」：キーは dopablock.v1', () => {
 
 test('見本のゲームと試作（trial）の値が残っていない', () => {
   assert.deepEqual(Object.keys(config).sort(), [
-    'boardGen', 'colors', 'hint', 'islands', 'items', 'judge', 'models', 'rating', 'rules', 'runs', 'score', 'shapes', 'storage', 'version', 'warn',
+    'boardGen', 'colors', 'halfStages', 'hint', 'islands', 'items', 'judge', 'models', 'rating', 'rules', 'runs', 'score', 'shapes', 'storage', 'version', 'warn',
   ]);
   assert.deepEqual(Object.keys(config.storage), ['key']);
 });
