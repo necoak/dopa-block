@@ -28,17 +28,17 @@
 .medal-label { font-size: 17px; font-weight: 900; }
 .medal-number { color: var(--accent); font-size: min(19vw, 80px); font-weight: 900; line-height: 1.05; font-variant-numeric: tabular-nums; }
 
-/* 面の並び。通常は4つずつ、ドパモードは3つと2つ */
+/* 面の並び。5つずつ */
 .stages { display: flex; flex-wrap: wrap; justify-content: center; gap: 6px; }
-.replay-word { margin: 0 0 -6px; font-weight: 900; color: var(--accent-deep); }
 .stage-cell {
   flex: none;
-  width: calc((100% - 18px) / 4);
+  width: calc((100% - 24px) / 5);
   min-height: 46px;
   display: flex;
   flex-direction: column;
   align-items: center;
   justify-content: center;
+  gap: 2px;
   border-radius: 14px;
   background: var(--g-soft, var(--accent-soft));
   color: var(--g-ink, var(--accent-deep));
@@ -46,21 +46,9 @@
   white-space: nowrap;
 }
 .stage-cell.far { background: transparent; color: var(--ink-weak); border: 2px dashed var(--line); }
-.stage-name { font-size: 13px; font-weight: 700; }
-.stage-name b { font-size: 16px; font-weight: 900; }
-.stage-word { font-size: min(3.9vw, 15px); font-weight: 900; }
-[data-mode="dopa"] .stage-cell { width: calc((100% - 12px) / 3); min-height: 52px; }
-.screen button.stage-cell {
-  gap: 0;
-  padding: 3px 2px 5px;
-  border: 2px solid var(--g-ink, var(--accent-deep));
-  background: var(--g-soft, var(--accent-soft));
-  color: var(--g-ink, var(--accent-deep));
-  box-shadow: 0 3px 0 var(--g-ink, var(--accent-deep));
-}
-button.stage-cell .stage-name { display: flex; align-items: center; gap: 3px; }
-button.stage-cell .icon { width: 17px; height: 17px; }
-button.stage-cell .stage-word { font-size: 16px; }
+.stage-cell b { font-size: 17px; font-weight: 900; line-height: 1.1; font-variant-numeric: tabular-nums; }
+.stage-cell .stars { gap: 1px; font-size: 14px; }
+.stage-word { font-size: var(--fs-min); font-weight: 900; line-height: 1.2; }
 
 /* 最高のれんぞくと、かけら */
 .facts { display: flex; gap: 8px; }
@@ -122,6 +110,7 @@ button.stage-cell .stage-word { font-size: 16px; }
 .grow-pic { position: relative; }
 .grow-text { display: flex; flex-direction: column; gap: 3px; align-items: stretch; text-align: left; }
 .grow-next { font-size: 14px; font-weight: 700; white-space: nowrap; }
+.grow .grow-next { letter-spacing: -0.025em; } /* 名前の長い模型でも、「こ」まで入る */
 .grow-next b { font-size: 26px; font-weight: 900; line-height: 1.1; color: var(--accent); font-variant-numeric: tabular-nums; }
 .grow-near { align-self: flex-start; padding: 0 9px; border-radius: 999px; background: #ffe98a; color: #6b3d00; font-size: var(--fs-label); font-weight: 900; white-space: nowrap; }
 [data-growing] .grow-near { visibility: hidden; }
@@ -177,6 +166,7 @@ button.stage-cell .stage-word { font-size: 16px; }
 @media (max-width: 340px) {
   .grow-next { font-size: 13px; }
   .grow-next b { font-size: 23px; }
+  .grow .grow-next { font-size: var(--fs-min); }
   .grow-gift { gap: 4px; font-size: var(--fs-min); }
 }
 
@@ -192,8 +182,7 @@ button.stage-cell .stage-word { font-size: 16px; }
   .result .until { font-size: min(8.2vw, 34px); }
   .result-word { margin: 0; font-size: 15px; line-height: 1.4; }
   .result-word b { font-size: 21px; }
-  .stage-cell, [data-mode="dopa"] .stage-cell { min-height: 44px; line-height: 1.15; }
-  .screen button.stage-cell { padding: 1px 2px 2px; border-width: 2px; }
+  .stage-cell { min-height: 42px; }
   .fact { padding: 3px 4px; line-height: 1.2; }
   .fact span + span { line-height: 25px; }
   .fact b { font-size: 24px; }
@@ -213,3 +202,5 @@ button.stage-cell .stage-word { font-size: 16px; }
   /* 模型ができたら、「ぜんぶ けせたね」は、できあがりの祝いにゆずる */
   .result[data-mode="dopa"]:has(.finished) .result-praise { display: none; }
 }
+/* 幅も狭いと、ドパモードの長い言葉が1行に入らないので、言葉の下に数を置く（ボタンが1つなので、高さは入る） */
+@media (max-width: 340px) and (max-height: 600px) { [data-mode="dopa"] .fact { flex: 1; flex-direction: column; gap: 0; } }

@@ -1,6 +1,6 @@
 // 全部クリアのお祝い（企画書6節。docs/api.md 9節の画面 finale）と、結果のお祝いの飾り。
 //
-// - 流れ：ため（盤が片付く）→ 面の数のメダルが、ドレミで1つずつ灯る → ばーん（字・虹・花火・紙ふぶき）→ あと2回の山とスコア → 結果。
+// - 流れ：ため（盤が片付く）→ この回で消した面の数のメダルが、ドレミで1つずつ灯る → ばーん（字・虹・花火・紙ふぶき）→ あと2回の山とスコア → 結果。
 //   かけらと記録は、ここへ来る前に入っている（src/ui/saved.js）。ここは何も足さない
 // - 描くのは view.result の面の数・評価の並び・スコアだけ。時刻は ui.timing().finale
 // - 花火・虹・粒・光は party.js のもの（粒の数と光の回数の上限も同じ）。粒は、字・メダル・スコアの後ろを飛ぶ（z-index は finale.css）
@@ -14,10 +14,10 @@
 
   // ドパモードは、ひらがなとカタカナだけ
   var WORDS = {
-    normal: { all: '面 ぜんぶ 消したよ！', score: 'スコア', next: 'タップで次へ' },
-    dopa: { all: 'めん ぜんぶ けしたよ！', score: 'スコア', next: 'タップで つぎへ' },
+    normal: { all: '面 ぜんぶ 消したよ！', score: 'スコア', more: 'つぎの ステージは つくっているよ', next: 'タップで次へ' },
+    dopa: { all: 'めん ぜんぶ けしたよ！', score: 'スコア', more: 'つぎの ステージは つくっているよ', next: 'タップで つぎへ' },
   };
-  var TITLE = ['ぜんぶ', 'クリア！'];
+  var CLEAR = 'クリア！';
 
   var jobs = [];
   function at(ms, fn) { jobs.push(setTimeout(fn, ms)); }
@@ -43,23 +43,24 @@
   })();
 
   function medal(stage, key) {
-    var label = Dopa.config.rating.grades.filter(function (g) { return g.key === key; })[0].label;
+    var grade = Dopa.config.rating.grades.filter(function (g) { return g.key === key; })[0];
     return el('div', { class: 'fin-medal', 'data-grade': key }, [
       el('span', { class: 'fin-slot', 'aria-hidden': 'true' }),
-      el('div', { class: 'fin-coin' }, [svg('coin', '64 76', COIN), el('b', { text: String(stage) }), el('span', { class: 'fin-word', 'data-nowrap': true, text: label })]),
+      el('div', { class: 'fin-coin' }, [svg('coin', '64 76', COIN), el('b', { text: String(stage) }), kit.stars(grade.stars)]),
     ]);
   }
 
   // ---- お祝い ----
+  // 1行めはステージの名前。面の数がいくつでも、メダルは5つずつ並ぶ。
   // o：{ still: 見本, before: いままで出ていた画面, done: 結果へ }
   function enter(root, view, o) {
     var r = view.result;
     var w = WORDS[view.mode];
     var T = ui.timing().finale;
-    var first = r.stages - r.grades.length + 1; // 1つめの評価の面（ふだんは1）
+    var first = r.stages - r.grades.length + 1; // 1つめの評価の面（途中の面から始めた回は、1でない）
     var medals = r.grades.map(function (key, i) { return medal(first + i, key); });
-    var title = el('h1', { class: 'fin-title', 'aria-label': TITLE.join(' ') }, TITLE.map(function (line) {
-      return el('span', { class: 'fin-line', 'data-nowrap': true }, line.split('').map(function (c) { return el('span', { text: c }); }));
+    var title = el('h1', { class: 'fin-title', 'aria-label': view.islandLabel + ' ' + CLEAR }, [view.islandLabel, CLEAR].map(function (line) {
+      return el('span', { class: 'fin-line', 'data-nowrap': true }, line.split('').map(function (c) { return el('span', { class: c === ' ' ? 'gap' : null, text: c }); }));
     }));
     var number = el('b', { 'data-nowrap': true });
     var openAt = o.still ? 0 : performance.now() + ui.timing().guard; // 札を送った連打が、お祝いを飛ばさないように
@@ -73,6 +74,7 @@
       row: el('div', { class: 'fin-medals' }, medals),
       medals: medals,
       score: el('p', { class: 'fin-score' }, [el('span', { 'data-nowrap': true, text: w.score }), number]),
+      more: view.island === view.islands ? el('p', { class: 'fin-more', 'data-nowrap': true, 'data-more': true, text: w.more }) : null, // いまできている最後のステージ
       next: el('p', { class: 'fin-next', 'data-nowrap': true, text: w.next }),
       count: function (k) {
         var n = Math.round(r.score * k);
@@ -82,7 +84,7 @@
     };
     root.appendChild(el('div', { class: 'screen finale', 'data-finale': view.mode, 'data-mode': view.mode, onclick: function () {
       if (performance.now() >= openAt) o.done();
-    } }, [dom.sky, dom.rays, dom.crown, title, dom.all, dom.row, dom.score, dom.next]));
+    } }, [dom.sky, dom.rays, dom.crown, title, dom.all, dom.row, dom.score, dom.more, dom.next]));
     dom.count(1);
     ui.party.enter({ host: root, at: at, still: o.still });
     if (o.still) {
@@ -102,7 +104,7 @@
     // ため：盤が小さくなって消え、お祝いの色が広がる
     if (before && before.matches('.play')) tidy(dom.app, before, T.hush);
     dom.sky.animate([{ opacity: 0 }, { opacity: 1 }], { duration: T.hush, easing: 'ease-in', fill: 'backwards' });
-    var late = [dom.rays, dom.crown, dom.title, dom.all, dom.score, dom.next];
+    var late = [dom.rays, dom.crown, dom.title, dom.all, dom.score, dom.more, dom.next].filter(Boolean);
     late.forEach(function (n) { n.style.opacity = 0; });
     var show = function (n, frames, ms, delay) {
       n.style.opacity = '';
@@ -160,7 +162,7 @@
       step(T.score);
     });
     at(last, function () {
-      show(dom.next, [{ opacity: 0 }, { opacity: 1 }], T.pop);
+      [dom.more, dom.next].filter(Boolean).forEach(function (n) { show(n, [{ opacity: 0 }, { opacity: 1 }], T.pop); });
       dom.score.animate([{ transform: 'none' }, { transform: 'scale(1.14)', offset: 0.35 }, { transform: 'none' }], { duration: T.pop, easing: 'ease-out' });
     });
   }
@@ -199,7 +201,7 @@
   function tidy(root, before, ms) {
     var copy = before.cloneNode(true);
     [copy].concat(Array.prototype.slice.call(copy.querySelectorAll('*'))).forEach(function (n) {
-      ['data-board', 'data-block', 'data-exit', 'data-tap', 'data-item', 'data-moves', 'data-streak', 'data-clear', 'data-score', 'data-primary', 'data-confirm', 'data-nowrap'].forEach(function (k) { n.removeAttribute(k); });
+      ['data-board', 'data-block', 'data-exit', 'data-tap', 'data-item', 'data-moves', 'data-streak', 'data-clear', 'data-score', 'data-primary', 'data-confirm', 'data-go', 'data-stage-stars', 'data-nowrap'].forEach(function (k) { n.removeAttribute(k); });
     });
     var box = el('div', { class: 'fin-before', 'aria-hidden': 'true', 'data-allow-overflow': true }, [copy]);
     root.insertBefore(box, root.firstChild);

@@ -81,7 +81,7 @@
   function goesOut(id, to) { return Boolean(Dopa.board.exitFrom(view().board, id, to)); }
   // 手で組んだ盤で始める（見本ではなく、確かめる形を作るため）。list：[色, x, y, w, h]
   function startWith(mode, w, h, exits, list) {
-    var s = Dopa.engine.create({ seed: 1, mode: mode });
+    var s = Dopa.engine.create({ seed: 1, mode: mode, island: 1 });
     s = Object.assign({}, s, { board: { w: w, h: h, exits: exits, blocks: list.map(function (b, i) { return { id: i, color: b[0], x: b[1], y: b[2], w: b[3], h: b[4] }; }) } });
     var root = $('#app');
     root.textContent = '';
@@ -107,6 +107,11 @@
   function others(id) { return JSON.stringify(view().board.blocks.filter(function (b) { return b.id !== id; })); }
   function press(key) { $('[data-item="' + key + '"]').click(); }
   function click(sel) { $(sel).click(); }
+  // いまの回を、エンジンの「おわる」で閉じて結果へ（画面の「おわる」は、手数がなくなって止まったときだけ出る）
+  function giveUp() {
+    ui.app.changed(Dopa.engine.apply(ui.app.state, { type: 'giveUp' }).state);
+    ui.show('result');
+  }
   function facing() { return $('[data-item="rocket"]').getAttribute('data-dir'); }
   function look() { var v = view(); return JSON.stringify({ board: v.board, moves: v.moves, streak: v.streak, shards: v.shards, left: v.blocksLeft }); }
   // 面の終わりを早送りする：1回めで札が出そろい（数が view のとおり）、2回めで次の面（最後の面なら結果）へ
@@ -251,14 +256,41 @@
     });
     return bad.join(' / ');
   }
-  ui.registerSelfTest('プレイ：残りの数・面・持ち手数・アイテム・もどす・おわるが view のとおり', function (ctx) {
-    var bad = [wrongNumbers()].filter(Boolean);
-    var end = $('[data-giveup]');
-    if (!end || !end.hasAttribute('data-confirm') || end.disabled) bad.push('「おわる」がない');
+  ui.registerSelfTest('プレイ：残りの数・面・持ち手数・アイテム・もどす・ステージ（止まったら、おわる）が view のとおり', function (ctx) {
+    var bad = [wrongNumbers(), wrongHead()].filter(Boolean);
     if (Boolean($('[data-primary]')) !== (view().phase === 'over')) bad.push('主ボタンは「ここまで！」だけ（D-007）');
     if (ctx.root.getAttribute('data-phase') !== view().phase) bad.push('data-phase');
     return bad.join(' / ') || true;
   }, { screen: 'play' });
+
+  // 上の帯：右はしは「ステージ」1つ（1回押し）。手数がなくなって止まったときだけ「おわる」（2回押し）。
+  // 字は12px以上で、それぞれの箱に入り、箱どうしは重ならない。面の数は、面の数がいちばん長い「10/10」でも入る
+  function wrongHead() {
+    var stop = view().phase === 'stuck';
+    var end = $all('.head button');
+    var bad = [];
+    if (end.length !== 1 || end[0].disabled || end[0].textContent !== (stop ? 'おわる' : 'ステージ')) return '右はしのボタンが違う';
+    if (end[0].hasAttribute('data-giveup') !== stop || end[0].hasAttribute('data-confirm') !== stop || (end[0].getAttribute('data-go') === 'map') === stop) bad.push('ボタンの目印');
+    var number = $('.stat-stage .stat-value');
+    var now = number.textContent;
+    number.textContent = '10/10';
+    var boxes = $all('.head .stat, .head .end span');
+    boxes.forEach(function (box, i) {
+      var r = box.getBoundingClientRect();
+      if (i && r.left < boxes[i - 1].getBoundingClientRect().right + 3) bad.push('くっつく：' + box.textContent);
+      if (r.right > window.innerWidth - 4) bad.push('はみ出す：' + box.textContent);
+      (box.matches('.stat') ? [].slice.call(box.children) : [box]).forEach(function (n) {
+        if (n.matches('.plus')) return;
+        var range = doc.createRange();
+        range.selectNodeContents(n);
+        var t = range.getBoundingClientRect();
+        if (t.left < r.left + 2 || t.right > r.right - 2) bad.push('入らない：' + n.textContent + ' ' + Math.round(t.left - r.left) + '・' + Math.round(r.right - t.right));
+        if (parseFloat(getComputedStyle(n).fontSize) < 12) bad.push('小さい字：' + n.textContent);
+      });
+    });
+    number.textContent = now;
+    return bad.join(' / ');
+  }
 
   function noKanji(ctx, mode) {
     if (mode !== 'dopa') return SKIP;
@@ -282,10 +314,12 @@
     return bad.join() || true;
   }, { screen: 'play' });
 
-  ui.registerSelfTest('プレイ：見本 big・last・item・rocket・blocked・streak の形', function (ctx) {
+  ui.registerSelfTest('プレイ：見本 big・save・last・item・rocket・blocked・streak の形', function (ctx) {
     var preset = ctx.params.preset;
     var ids = function (sel) { return $all(sel).map(function (n) { return Number(n.getAttribute('data-block')); }).sort(function (a, b) { return a - b; }).join(); };
-    if (preset === 'big') return view().stage === view().stages && view().board.w === 6 && view().board.h === 8 && view().board.exits.length === 4 || '8面めの 6×8・4色でない';
+    if (preset === 'big') return view().stage === view().stages && view().board.w === 6 && view().board.h === 8 && view().board.exits.length === 4 || '10面めの 6×8・4色でない';
+    if (Boolean($('[data-saved-now]')) !== (preset === 'save')) return '「セーブ！」が違う';
+    if (preset === 'save') return view().stage === 6 && $('[data-saved-now]').textContent === 'セーブ！' && !inStage($('[data-saved-now]')) || '「セーブ！」の形が違う: ' + inStage($('[data-saved-now]'));
     if (preset === 'last') return view().moves.left === 1 && view().phase === 'play' && $('.stat-moves[data-level="2"]') && $('[data-warn="2"]') && !$('[data-undo]').disabled ? true : '残り1手でない';
     if (preset === 'rocket') {
       var at = { x: 2, y: 3, dir: 'col' };
@@ -699,9 +733,9 @@
     return { ok: true, detail: '待たずに続けて最大 ' + longest + '個' };
   });
 
-  moving('8面めを消し切ると、結果に着く。もう1回で1面めから始まる', 'play', 'big', async function () {
-    begin('normal', { stage: 8, items: FULL.items });
-    var way = ui.app.solution[ui.app.boards.normal[7]];
+  moving('10面めを消し切ると、お祝い → 結果。「ステージへ」1回で一覧へ', 'play', 'big', async function () {
+    begin('normal', { stage: 10, items: FULL.items });
+    var way = ui.app.solution[ui.app.boards.normal[9]];
     solve('n196', way.length, function () {
       var bad = mismatch() || wrongNumbers();
       need(!bad, bad);
@@ -715,8 +749,9 @@
     need(r.movesUsed === way.length && r.score === score && r.bestStreak === best, '結果の数が違う');
     need(!wrongResult(), wrongResult());
     await sleep(ui.timing().guard + 30);
-    click('[data-go="again"]');
-    need(ui.app.screen === 'play' && view().mode === 'normal' && view().stage === 1 && used() === 0, 'もう1回で始まらない');
+    need(!$('[data-go="again"]') && !$('[data-go="title"]') && $('[data-go="map"]').hasAttribute('data-primary'), '「ステージへ」が主ボタンでない');
+    click('[data-go="map"]');
+    need(ui.app.screen === 'map' && $('[data-map="normal"]') && !$('.map [data-resume]'), '一覧へ行けない');
   });
 
   // ---- T-203：残り手数・もどす・おわる・ロケット・古い指 ----
@@ -824,9 +859,14 @@
     });
   });
 
-  // 「おわる」：2回押し。1回めで言葉が変わり、盤・アイテムを触るか、待つと戻る
-  async function watchEnd(mode) {
-    begin(mode);
+  moving('おわる：手数がなくなって止まったときだけ出る。2回押しで結果へ。1回めで言葉が変わり、ほかを触るか待つと戻る。もどすと「ステージ」', 'play', 'last', async function () {
+    nearStop();
+    need(!wrongHead() && !$('[data-giveup]'), '始めから「おわる」が出ている: ' + wrongHead());
+    putAside();
+    need(view().phase === 'stuck' && !wrongHead(), '止まっても「おわる」にならない: ' + wrongHead());
+    click('[data-undo]');
+    need(view().phase === 'play' && !wrongHead(), 'もどしても「ステージ」にならない');
+    putAside();
     var end = $('[data-giveup]');
     var plain = end.textContent;
     var away = function () { return end.textContent !== plain && end.classList.contains('sure'); };
@@ -847,19 +887,100 @@
     need(away(), 'もう一度押しても変わらない');
     need(await until(function () { return !away(); }, ui.timing().confirm + 500), '待っても戻らない');
     end.click();
-    end.click();
-    need(ui.app.screen === 'result' && !Dopa.engine.view(ui.app.state).result.cleared, '2回めで終わらない');
-    need($('h1').textContent.indexOf('クリア') < 0, '途中で終わったのに「クリア」');
-  }
-  moving('おわる：2回押しで結果へ。1回めで言葉が変わり、ほかを触るか待つと戻る（通常）', 'play', 'last', function () { return watchEnd('normal'); });
-  moving('おわる：2回押しで結果へ（ドパモード）。漢字がない', 'play', 'blocked', async function (ctx) {
-    begin('dopa');
+    click('[data-undo]'); // 1回押したあとで、もどす：もう終わらない
+    need(ui.app.screen === 'play' && !wrongHead(), 'もどしたのに「おわる」のまま');
+    putAside();
     click('[data-giveup]');
-    var kanji = noKanji(ctx, 'dopa');
-    need(kanji === true, kanji);
-    await watchEnd('dopa');
-    kanji = noKanji(ctx, 'dopa');
-    need(kanji === true, kanji);
+    need(ui.app.screen === 'play', '前に押した分を数えている');
+    click('[data-giveup]');
+    need(ui.app.screen === 'result' && !Dopa.engine.view(ui.app.state).result.cleared && !wrongResult(), '2回めで終わらない');
+    need($('h1').textContent.indexOf('クリア') < 0, '途中で終わったのに「クリア」');
+  });
+
+  // 上の帯の、面の数の箱の中に収まっているか。おかしいところの文字列（なければ ''）
+  function inStage(n) {
+    var a = n.getBoundingClientRect();
+    var b = $('.stat-stage').getBoundingClientRect();
+    var word = doc.createRange();
+    word.selectNodeContents(n.lastChild);
+    var t = word.getBoundingClientRect();
+    if (Math.abs(a.left - b.left) + Math.abs(a.right - b.right) + Math.abs(a.top - b.top) + Math.abs(a.bottom - b.bottom) > 1) return '場所';
+    if (n.firstChild.getBoundingClientRect().left < a.left + 1 || t.right > a.right - 1 || t.left < n.firstChild.getBoundingClientRect().right) return '字がはみ出す';
+    return parseFloat(getComputedStyle(n).fontSize) < 12 ? '小さい字' : '';
+  }
+  // 帯の箱と、盤・アイテムの場所
+  function layoutOf() { return $all('.head > *, .head button, .items, .streak-row').concat($('[data-board]')).map(function (n) { var r = n.getBoundingClientRect(); return [r.left, r.top, r.width, r.height].map(Math.round).join(); }).join('|'); }
+
+  moving('「セーブ！」：5面めの札のあと、6面めに入ったときだけ、面の数の場所に約1.5秒。出ているあいだも、引く・もどす・アイテム・ステージが使える', 'play', 'save', async function () {
+    for (var k = 0; k < 2; k++) {
+      ui.motionOverride = k ? 'reduce' : 'normal';
+      begin('normal', { stage: 5, items: { hammer: 1 } });
+      solve('n129', 12);
+      need(await until(function () { return $('.card'); }, 2000) && !$('[data-saved-now]'), '札より先に出た');
+      tapCell(1, 1);
+      need(await until(function () { if (view().stage === 5) tapCell(1, 1); return view().stage === 6; }, 3000), '6面めに進まない');
+      var from = performance.now();
+      var node = $('[data-saved-now]');
+      need(node && !$('.card') && node.textContent === 'セーブ！' && !inStage(node), '出ないか、場所が違う: ' + (node && inStage(node)));
+      need(!wrongNumbers() && !wrongHead(), wrongNumbers() + wrongHead());
+      var places = layoutOf();
+      var count = view().moves.used;
+      need(doc.elementFromPoint(node.getBoundingClientRect().left + 9, node.getBoundingClientRect().top + 9) !== node, 'さわれてしまう');
+      solve('n159', 2);
+      need(view().moves.used === count + 2, '出ているあいだに引けない');
+      click('[data-undo]');
+      press('hammer');
+      need(view().moves.used === count + 1 && pressed('hammer') && $('[data-saved-now]'), '出ているあいだに、もどすかアイテムが使えない');
+      need(await until(function () { return !$('[data-saved-now]'); }, 2500), '消えない');
+      var ms = performance.now() - from;
+      need(ms > 1400 && ms < 1800, '出ていたのは ' + Math.round(ms) + 'ms');
+      need(layoutOf() === places && $('.stat-stage').textContent === '6/10面', '消えたら、並びが動いたか、面の数にもどらない');
+    }
+    // 出ているあいだに「ステージ」
+    begin('normal', { stage: 5 });
+    solve('n129', 12);
+    await skipCard();
+    need($('[data-saved-now]'), '出ない');
+    click('[data-go="map"]');
+    need(ui.app.screen === 'map' && ui.app.state.stage === 6, '出ているあいだに一覧へ行けない');
+    // ほかの面・6面めから・つづきから・ドパモードでは出ない
+    ui.motionOverride = 'reduce';
+    begin('normal', { stage: 4 });
+    solve('n154', 18);
+    await skipCard();
+    need(view().stage === 5 && !$('[data-saved-now]'), '5面めで出た');
+    begin('normal', { stage: 6 });
+    need(!$('[data-saved-now]'), '6面めから始めたときに出た');
+    begin('dopa', { stage: 5 });
+    tapOut();
+    await skipCard();
+    need(view().stage === 6 && !$('[data-saved-now]'), 'ドパモードで出た');
+  });
+
+  // 一覧・タイトル・結果のボタンの連打が、アイテムの並びに当たる
+  moving('始めた直後の連打で、アイテムやもどすが押されない。ブロックは、すぐ動かせる。少し待てば、アイテムも使える', 'play', 'rocket', async function () {
+    var starts = [
+      ['一覧の主ボタン', 'normal', function () { ui.app.toMap('normal'); settleMap(); click('.map [data-primary]'); }],
+      ['ドパモードの面', 'dopa', function () { ui.app.toMap('dopa'); settleMap(); click('.map [data-stage="1"]'); }],
+      ['つづきから', 'normal', function () { begin('normal', { stage: 3, items: FULL.items }); putAside(); ui.show('title'); click('[data-resume]'); }],
+      ['結果の「はじめから」', 'normal', function () { begin('normal', { stage: 3 }); giveUp(); ui.app.still = true; ui.show('result'); click('[data-go="again"]'); }],
+    ];
+    for (var i = 0; i < starts.length; i++) {
+      ui.reopen();
+      ui.saved.data.runs = { normal: null, dopa: null };
+      starts[i][2]();
+      var name = starts[i][0] + '：';
+      need(ui.app.screen === 'play' && view().mode === starts[i][1], name + '始まらない');
+      var before = look();
+      $all('.items button').forEach(function (n) { n.click(); n.click(); n.click(); });
+      need(!ui.play.held() && !$('[aria-pressed="true"]') && look() === before, name + '連打が、アイテムかもどすに当たった');
+      if (view().mode === 'dopa') tapBlock(view().board.blocks.filter(function (k) { return !Dopa.board.tap(view().board, k.id).blocked; })[0].id);
+      else putAside();
+      need(look() !== before, name + '盤が、すぐ動かない');
+      await sleep(ui.timing().guard + 20);
+      press('hammer');
+      need(pressed('hammer'), name + '待っても、アイテムが使えない');
+    }
   });
 
   moving('ロケット：横 → 縦 → 手を離す。持ち替えて戻ると横から。ねらった列だけが、端から端まで壊れる', 'play', 'rocket', async function () {
@@ -1058,6 +1179,7 @@
     var last = ui.app.solution.n006[9];
     pushOut(last[0], { x: last[1], y: last[2] }, 3, 1);
     need(view().phase === 'stuck', 'もう一度止まらない');
+    need(!wrongHead(), wrongHead());
     click('[data-giveup]');
     need(ui.app.screen === 'play', '1回押しただけで終わった');
     click('[data-giveup]');
@@ -1120,7 +1242,7 @@
     plain: { combo: { now: 0, best: 1, outs: 9 }, movesLeft: 3 },
   };
   function lastOne(mode, grade, items, more) {
-    var s = Dopa.engine.create({ seed: 1, mode: mode, from: { items: items } });
+    var s = Dopa.engine.create({ seed: 1, mode: mode, island: 1, from: { items: items } });
     s = Object.assign({}, s, { board: { w: 5, h: 6, exits: [{ color: 'red', side: 'top', at: 0, len: 2 }], blocks: [{ id: 0, color: 'red', x: 0, y: 0, w: 1, h: 1 }] }, streak: { now: 11, best: 11 } }, BEFORE[grade], mode === 'dopa' ? { movesLeft: null } : null, more);
     var root = $('#app');
     ui.play.leave();
@@ -1149,10 +1271,23 @@
     var points = $all('.tile-points').map(function (n) { return n.textContent.trim(); }).join();
     var want = ['＋' + c.points.combo.toLocaleString('en-US')].concat(!normal ? [] : c.grade === 'close' && !c.points.moves ? [''] : ['＋' + c.points.moves.toLocaleString('en-US')]).join();
     if (points !== want) bad.push('点 ' + points + '（' + want + ' のはず）');
-    // 星は、それぞれの割合のとおりに光る
-    var share = function (sel) { var n = $(sel + ' .stars'); return n ? Number(n.style.getPropertyValue('--share')) : null; };
-    if (share('.tile-combo') !== c.comboShare) bad.push('連発の星 ' + share('.tile-combo'));
-    if (normal && share('.tile-moves') !== (c.grade === 'close' ? null : c.movesShare)) bad.push('手数の星 ' + share('.tile-moves'));
+    // ★は評価の表のとおり。かんむりは「さいこー！」だけ。札の上のふちにあり、評価の言葉や、れんぞくの数字に重ならない
+    var rule = { best: 3, great: 3, close: 2, good: 2, plain: 1 }[c.grade];
+    var stars = box.querySelector('[data-stage-stars]');
+    if (!stars || stars.getAttribute('data-stage-stars') !== String(rule) || stars.querySelectorAll('.stars svg').length !== 3 || stars.querySelectorAll('.stars .on').length !== rule) bad.push('★の数');
+    else if (stars.hasAttribute('data-crown') !== (c.grade === 'best') || Boolean(stars.querySelector('.crown')) !== (c.grade === 'best')) bad.push('かんむり');
+    else {
+      var row = stars.querySelector('.stars').getBoundingClientRect();
+      var word = $('.card-head strong').getBoundingClientRect(); // 字の上のはしは、行のまん中から字の大きさの0.44倍
+      if (row.bottom > (word.top + word.bottom) / 2 - parseFloat(getComputedStyle($('.card-head strong')).fontSize) * 0.44) bad.push('★が、評価の言葉に重なる');
+      if (c.crown && stars.querySelector('.crown').getBoundingClientRect().left < 0) bad.push('かんむりが、はみ出す');
+      var now = $('[data-streak]');
+      if (now && !now.dopaAnim && row.top < now.getBoundingClientRect().bottom - now.getBoundingClientRect().height * 0.2) bad.push('★が、れんぞくの数字に重なる');
+    }
+    // 棒は、それぞれの割合のとおりに埋まる
+    var share = function (sel) { var n = $(sel + ' .five'); return n ? Number(n.style.getPropertyValue('--share')) : null; };
+    if (share('.tile-combo') !== c.comboShare) bad.push('連発の棒 ' + share('.tile-combo'));
+    if (normal && share('.tile-moves') !== (c.grade === 'close' ? null : c.movesShare)) bad.push('手数の棒 ' + share('.tile-moves'));
     if ((c.grade === 'close') !== Boolean($('.tile-badge'))) bad.push('「セーフ！」');
     if ($('.card-shards').textContent !== 'かけら ' + c.shards + ' ×' + c.multiplier + ' ＝ ' + c.gained) bad.push('かけらの計算 ' + $('.card-shards').textContent);
     if ($('.card-total b').textContent !== view().score.run.toLocaleString('en-US')) bad.push('スコアの合計');
@@ -1249,7 +1384,7 @@
   moving('評価の札：1回押すと出そろい、もう1回で次の面へ。連打しても、評価とスコアは見える。どこを押してもよい', 'clear', 'good', async function () {
     ui.motionOverride = 'normal';
     var T = ui.timing();
-    var ways = [function () { tapCell(2, 2); }, function () { click('[data-item="hammer"]'); }, function () { click('[data-giveup]'); }];
+    var ways = [function () { tapCell(2, 2); }, function () { click('[data-item="hammer"]'); }, function () { click('[data-go="map"]'); }];
     var times = [];
     for (var i = 0; i < GRADES.length; i++) {
       var grade = GRADES[i];
@@ -1355,7 +1490,7 @@
     return { ok: true, detail: 'スコア ' + score + '、かけら ' + shards + '、待ち時間を早送りして ' + ((performance.now() - start) / 1000).toFixed(1) + '秒' };
   }
 
-  moving('通し：通常の8面を、引く操作だけで始めから結果まで', 'clear', 'best', function () {
+  moving('通し：通常の10面を、引く操作だけで始めから結果まで', 'clear', 'best', function () {
     ui.motionOverride = 'normal';
     return wholeRun('normal', function (stage) {
       var id = ui.app.boards.normal[stage - 1];
@@ -1372,7 +1507,7 @@
       tapBlock(open.id);
     }
   }
-  moving('通し：ドパモードの5面を、タップだけで始めから結果まで', 'clear', 'dopa', async function (ctx) {
+  moving('通し：ドパモードの10面を、タップだけで始めから結果まで', 'clear', 'dopa', async function (ctx) {
     ui.motionOverride = 'normal';
     var kanji = [];
     var out = await wholeRun('dopa', function () {
@@ -1724,10 +1859,10 @@
     return { ok: true, detail: '粒は最大 ' + most + '、光 ' + flashes.length + '回、大きな字 ' + words.length + '回（最長 ' + Math.round(long) + 'ms）' };
   });
 
-  moving('演出：もどす・次の面・おわる・画面の移動で、すぐ消える', 'play', 'call-big', async function () {
+  moving('演出：もどす・次の面・ステージ・画面の移動で、すぐ消える', 'play', 'call-big', async function () {
     ui.motionOverride = 'normal';
     var ways = [
-      function () { click('[data-giveup]'); click('[data-giveup]'); return ui.app.screen === 'result'; },
+      function () { click('[data-go="map"]'); return ui.app.screen === 'map'; },
       function () { ui.show('title'); return ui.app.screen === 'title'; },
     ];
     for (var i = 0; i < 2; i++) {
@@ -1882,29 +2017,31 @@
     if (grades.map(function (n) { return n.getAttribute('data-grade'); }).join() !== r.grades.join()) bad.push('評価の並び');
     grades.forEach(function (n) {
       var g = Dopa.config.rating.grades.filter(function (x) { return x.key === n.getAttribute('data-grade'); })[0];
-      if (n.querySelector('.stage-word').textContent !== g.label) bad.push('評価の言葉');
+      if (n.getAttribute('data-stage-stars') !== String(g.stars) || n.querySelectorAll('.stars .on').length !== g.stars || n.hasAttribute('data-crown') !== Boolean(g.crown)) bad.push('★の数');
     });
     var cells = $all('[data-grades] > *');
     if (cells.length !== r.stages || cells.some(function (n, i) { return n.querySelector('b').textContent !== String(i + 1); })) bad.push('面の並び');
     var last = r.cleared ? r.stages : r.stage - 1; // 消し切った最後の面
     if (cells.some(function (n, i) { return n.getAttribute('data-grade') !== (r.grades[i - last + r.grades.length] || null); })) bad.push('評価が、その面に付いていない');
-    // 押して遊び直せるのは、ドパモードの着いた面だけ
-    var again = cells.filter(function (n) { return n.matches('button[data-replay]'); }).map(function (n) { return n.getAttribute('data-replay'); }).join();
-    var want = v.mode !== 'dopa' ? '' : cells.slice(0, r.stage).map(function (n, i) { return i + 1; }).join();
-    if (again !== want) bad.push('押せる面が ' + again + '（' + want + ' のはず）');
-    if ($all('[data-replay]').some(function (n) { return !n.querySelector('.icon-again'); })) bad.push('押せる印がない');
-    if (Boolean($('.replay-word')) !== (v.mode === 'dopa')) bad.push('「すきな めんから」');
+    // 並びは押せない。面は5つずつ2段
+    if ($('.stages button')) bad.push('面の並びが押せる');
+    if (cells.some(function (n, i) { return Math.abs(n.getBoundingClientRect().top - cells[i - (i % 5)].getBoundingClientRect().top) > 1; })) bad.push('5つずつでない');
+    // 失敗（通常）：主ボタンが、始め直す面のとおりの言葉。クリア：主ボタンが「ステージへ」だけ
+    var words = $all('.actions button').map(function (n) { return n.getAttribute('data-go') + (n.hasAttribute('data-primary') ? '*' : '') + n.textContent; }).join();
+    var want = !r.cleared && v.mode === 'normal' ? 'mapステージへ,again*' + (r.stage > 5 ? 'セーブポイントから' : 'はじめから') : 'map*ステージへ';
+    if (words !== want) bad.push('ボタンが ' + words);
     if (/しっぱい|失敗|ミス|ざんねん|残念|負け|まけ/.test($('#app').textContent)) bad.push('責める言葉');
+    if (/しま|ちず/.test($('#app').textContent)) bad.push('使わない言葉');
     if (/手/.test($('#app').textContent)) bad.push('手数がある');
     return bad.concat(ui.fitProblems($('#app')), ui.nowrapProblems($('#app'))).join(' / ');
   }
   ui.registerSelfTest('結果：数字と評価の並びが view のとおり。ドパモードは漢字も手数もない', function (ctx) {
     var v = Dopa.engine.view(ui.app.state);
-    var stopped = ctx.params.preset === 'miss' || ctx.params.preset === 'dopa-stop';
+    var stopped = /^miss/.test(ctx.params.preset);
     if (v.phase !== 'result' || v.result.cleared === stopped) return '終わり方が違う';
     if (stopped) {
       if ($('h1').textContent.indexOf(String(v.result.stage)) !== 0 || $('.result-word b').textContent !== String(v.result.blocksLeft) || $('h1').textContent.indexOf('クリア') >= 0) return 'どこまで行ったか、残りの数が違う';
-      if (ctx.params.preset === 'miss' && (v.result.stage !== 6 || v.result.reason !== 'noMoves')) return '6面めで手数がなくなった形でない';
+      if (v.result.stage !== (ctx.params.preset === 'miss' ? 8 : 3) || v.result.reason === 'giveUp') return '失敗した面が違う: ' + v.result.stage + v.result.reason;
     } else if ($('h1').textContent.indexOf(String(v.result.stages)) !== 0) return '面の数が違う';
     if (ctx.params.preset === 'clear' && v.result.bestStreak < 100) return 'れんぞくが3桁でない';
     var bad = wrongResult();
@@ -1912,61 +2049,61 @@
     return v.mode === 'dopa' ? noKanji(ctx, 'dopa') : true;
   }, { screen: 'result' });
 
-  ['clear', 'miss', 'dopa'].forEach(function (preset) {
-    moving('結果：もう1回で同じモードがすぐ始まり、タイトルへも戻れる（' + preset + '）', 'result', preset, function () {
-      var mode = Dopa.engine.view(ui.app.state).mode;
-      $('[data-go="title"]').click();
-      need(ui.app.screen === 'title', 'タイトルへ戻れない');
-      ui.reopen();
-      need($('[data-go="again"]').hasAttribute('data-primary'), 'もう1回が主ボタンでない');
-      $('[data-go="again"]').click();
-      need(ui.app.screen === 'play' && view().mode === mode && view().stage === 1, '同じモードで始まらない');
+  ['clear', 'miss', 'miss-front', 'dopa'].forEach(function (preset) {
+    moving('結果：「ステージへ」1回で、そのモードの一覧へ。失敗なら、主ボタン1回で同じ半分の始めの面が、同じ盤・始めのアイテムで始まる（' + preset + '）', 'result', preset, async function () {
+      var v = Dopa.engine.view(ui.app.state);
+      ui.app.still = false;
+      ui.show('result');
+      var again = function () { var n = $('[data-go="again"]'); if (n) n.click(); };
+      click('[data-go="map"]');
+      again();
+      need(ui.app.screen === 'result', '着いたばかりの連打で進んだ');
+      await sleep(ui.timing().guard + 30);
+      click('[data-go="map"]');
+      need(ui.app.screen === 'map' && $('[data-map="' + v.mode + '"]') && !$('.map [data-resume]'), '一覧へ行けない');
+      click('.map [data-primary]');
+      need(ui.app.screen === 'map', '連打で、一覧を飛ばして始まった');
+      if (v.result.cleared) return;
+      ui.app.still = true;
+      ui.show('result');
+      again();
+      var from = v.result.stage > 5 ? 6 : 1;
+      need(ui.app.screen === 'play' && view().mode === 'normal' && view().stage === from, from + '面めから始まらない');
+      need(JSON.stringify(view().board) === JSON.stringify(Dopa.engine.view(ui.app.createFixed('normal', { stage: from })).board), '同じ盤でない');
+      var fresh = Dopa.engine.create({ seed: 1, mode: 'normal', island: 1, startItems: ui.saved.picks() });
+      need(JSON.stringify(ui.app.state.items) === JSON.stringify(fresh.items) && used() === 0 && view().streak.now === 0 && view().score.run === 0, '始めの形でない');
     });
   });
 
-  moving('結果（ドパモード）：着いた面を1回押すと、同じ盤でその面から遊び直せる。何回でもでき、途中でおわっても並びが崩れない', 'result', 'dopa', async function (ctx) {
-    ui.motionOverride = 'normal';
-    var boardAt = function (stage) { return JSON.stringify(Dopa.engine.view(ui.app.createFixed('dopa', { stage: stage })).board); };
-    var stop = function () {
-      click('[data-giveup]');
-      click('[data-giveup]');
-      need(ui.app.screen === 'result', 'おわれない');
-      var bad = wrongResult() || (noKanji(ctx, 'dopa') === true ? '' : noKanji(ctx, 'dopa'));
-      need(!bad, bad);
-    };
-    var again = async function (stage) {
-      var kept = Dopa.engine.view(ui.app.state).result.grades.slice(0, stage - 1).join();
-      click('[data-replay="' + stage + '"]');
-      need(ui.app.screen === 'result', '着いたばかりの連打で始まった');
-      await sleep(ui.timing().guard + 30);
-      click('[data-replay="' + stage + '"]');
-      need(ui.app.screen === 'play' && view().mode === 'dopa' && view().stage === stage, stage + '面から始まらない');
-      need(stage > 3 || JSON.stringify(view().board) === boardAt(stage), 'さっきと違う盤');
-      need(view().streak.now === 0 && view().shards.run === 0 && !$('[data-streak]') && !mismatch() && !wrongNumbers(), '数が始めに戻らない');
-      return kept;
-    };
-    ui.show('result'); // 見本でなく、着いたところとして開き直す
-    ui.app.still = false;
-    ui.show('result');
-    // 5面めだけ遊び直す：前の4面の評価は残り、結果のスコアは view のとおり
-    var kept = await again(5);
-    var before = view().score.run;
+  moving('途中の面から始めた回でも、お祝いのメダルと結果の並びが、消した面のとおり（通常の6面めから）', 'result', 'all', async function () {
+    ui.motionOverride = 'reduce';
+    begin('normal', { stage: 6, items: FULL.items });
+    for (var stage = 6; stage <= 10; stage++) {
+      var id = ui.app.boards.normal[stage - 1];
+      solve(id, ui.app.solution[id].length);
+      if (stage < 10) await skipCard();
+    }
+    need(await until(function () { return $('.card'); }, 2000), '札が出ない');
+    tapCell(1, 1);
+    need(await until(function () { return ui.app.screen === 'finale'; }, 3000), 'お祝いが出ない');
+    need($all('.fin-medal b').map(function (n) { return n.textContent; }).join() === '6,7,8,9,10', 'メダルの面');
+    await skipFinale();
+    need(!wrongResult() && $all('.stage-cell .stars').length === 5 && $all('.stage-cell.far').length === 5, '結果の並び: ' + wrongResult());
+  });
+
+  moving('途中の面から始めた回でも、お祝いのメダルと結果の並びが、消した面のとおり（ドパモードの9面めから）', 'result', 'model', async function (ctx) {
+    ui.motionOverride = 'reduce';
+    begin('dopa', { stage: 9 });
     tapOut();
-    var got = view().clear;
     await skipCard();
-    var r = Dopa.engine.view(ui.app.state).result;
-    need(ui.app.screen === 'result' && r.grades.length === 5 && r.grades.slice(0, 4).join() === kept, '前の面の評価が残らない');
-    need(r.score === before + got.score && r.shards === got.gained && !wrongResult(), 'やり直した結果が違う: ' + wrongResult());
-    // 3面めの途中でおわる → 4・5面めは押せない
-    await again(3);
-    tapBlock(view().board.blocks.filter(function (k) { return !Dopa.board.tap(view().board, k.id).blocked; })[0].id);
-    stop();
-    need($all('[data-replay]').length === 3 && $all('.stage-cell.far').length === 2, '着いていない面が押せる');
-    // 1面めだけ
-    await again(1);
-    stop();
-    need($all('[data-replay]').length === 1 && !$('[data-grades] [data-grade]'), '1面めだけの形でない');
-    await again(1);
+    tapOut();
+    need(await until(function () { return $('.card'); }, 2000), '札が出ない');
+    tapCell(1, 1);
+    need(await until(function () { return ui.app.screen === 'finale'; }, 3000), 'お祝いが出ない');
+    need($all('.fin-medal b').map(function (n) { return n.textContent; }).join() === '9,10', 'メダルの面');
+    await skipFinale();
+    var kanji = noKanji(ctx, 'dopa');
+    need(!wrongResult() && $all('.stage-cell .stars').length === 2 && kanji === true, '結果の並び: ' + wrongResult() + kanji);
   });
 
   // 保存の自己テスト（selftest-save.js）も使う道具
@@ -1985,11 +2122,14 @@
     else if (ui.saved.data.runs[mode].stage === 1) ui.start(mode, { island: 1, stage: 1 });
     else { click('[data-stage="1"]'); if (mode === 'normal') click('[data-start="1"]'); }
     need(ui.app.screen === 'play', mode + ' が始まらない');
+    settlePlay();
   }
+  // 始めの連打の守り（アイテムともどす）が明けた形にする
+  function settlePlay() { ui.show('play'); }
   ui.testKit = {
     enter: enter, settleMap: settleMap,
     $: $, sleep: sleep, until: until, need: need, view: view, point: point, fire: fire, middle: middle, blockOf: blockOf, tapBlock: tapBlock, solve: solve, tapOut: tapOut,
-    press: press, click: click, tapCell: tapCell, skipCard: skipCard, wrongCard: wrongCard, wrongNumbers: wrongNumbers, wrongResult: wrongResult, noKanji: noKanji, begin: begin, mismatch: mismatch, moving: moving,
+    press: press, click: click, giveUp: giveUp, settlePlay: settlePlay, wrongHead: wrongHead, startWith: startWith, tapCell: tapCell, skipCard: skipCard, wrongCard: wrongCard, wrongNumbers: wrongNumbers, wrongResult: wrongResult, noKanji: noKanji, begin: begin, mismatch: mismatch, moving: moving,
     $all: $all, look: look, crosses: crosses, skipFinale: skipFinale, lastOne: lastOne, dragTo: dragTo, putAside: putAside,
   };
 })();

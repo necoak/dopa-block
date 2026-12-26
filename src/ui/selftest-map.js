@@ -128,6 +128,11 @@
     var main = rect($('[data-primary]'));
     if (main.top < bottom || main.bottom > innerHeight) bad.push('主ボタンが見えていない');
     if ($all('[data-primary] span').some(function (n) { return rect(n).left < main.left + 48; })) bad.push('主ボタンの字が、再生の印に重なる');
+    // 上の帯：見出し（字の箱）が、「タイトルへ」の押せる箱から離れていて、画面からも出ない
+    var back = rect($('.m-head button'));
+    var title = shown($('.m-head h1'));
+    if (title.left < back.right + 4) bad.push('見出しが「タイトルへ」に近い ' + Math.round(title.left - back.right));
+    if (back.left < 0 || title.right > innerWidth) bad.push('上の帯がはみ出す');
     if (list.scrollWidth > list.clientWidth || getComputedStyle(list).overflowX !== 'hidden' || document.documentElement.scrollWidth > innerWidth) bad.push('横に動く');
     if (document.documentElement.scrollHeight > innerHeight) bad.push('ページごと縦に動く');
     if (getComputedStyle(list).overflowY !== 'auto' || getComputedStyle(list).touchAction !== 'pan-y') bad.push('縦に動かせない');
@@ -268,7 +273,7 @@
     ];
     var seen = [];
     cases.forEach(function (c, i) {
-      var disk = kit.openWith(ui.app.createIsland('normal', c[1]), had('normal', many(5, 2), 40));
+      var disk = kit.openWith(ui.app.createFixed('normal', c[1]), had('normal', many(5, 2), 40));
       kit.resume();
       c[2]();
       var want = Dopa.progress.addRun(ui.saved.data.progress, end(ui.app.state));
@@ -296,7 +301,7 @@
 
   // 押す面と、輪が移る面
   function picks(n, list, run) {
-    kit.openWith(run ? ui.app.createIsland('normal', { stage: run }) : null, had('normal', list));
+    kit.openWith(run ? ui.app.createFixed('normal', { stage: run }) : null, had('normal', list));
     toMap('normal');
     need(!wrongMap(), wrongMap());
     var now = Number(attr($('[data-now]'), 'data-stage'));
@@ -349,7 +354,7 @@
   map('ドパモード：着いた面を押すと、1回で始まる。途中の回の面なら続きから、ほかの面なら残っていた回のかけらが1回足される。まだの面では始まらない', 'dopa', function () {
     [false, true].forEach(function (left) {
       for (var n = 1; n <= STAGES; n++) {
-        var disk = kit.openWith(left ? ui.app.createIsland('dopa', { stage: 2 }) : null, had('dopa', many(7, 4), 5));
+        var disk = kit.openWith(left ? ui.app.createFixed('dopa', { stage: 2 }) : null, had('dopa', many(7, 4), 5));
         var before = null;
         var add = 0;
         if (left) {
@@ -381,7 +386,7 @@
   map('どの面が「いま」でも、開いたときに見えている。一覧の中だけが縦に動き、いちばん下まで見えて、主ボタンはそのまま', 'full', function () {
     ['normal', 'dopa'].forEach(function (mode) {
       for (var n = 0; n <= STAGES; n++) {
-        kit.openWith(n % 2 ? ui.app.createIsland(mode, { stage: n }) : null, had(mode, many(n, 4)));
+        kit.openWith(n % 2 ? ui.app.createFixed(mode, { stage: n }) : null, had(mode, many(n, 4)));
         toMap(mode);
         need(!wrongMap(), mode + ' ' + n + '面：' + wrongMap());
       }
@@ -415,7 +420,7 @@
   });
 
   map('消し切った面の★とスコアは、その回といっしょに1回で残り、閉じても、途中でおわっても、一覧に出る。低い★では変わらない', 'full', function () {
-    var disk = kit.openWith(ui.app.createIsland('normal', THIRD), had('normal', [2, 2]));
+    var disk = kit.openWith(ui.app.createFixed('normal', THIRD), had('normal', [2, 2]));
     kit.resume();
     kit.solve('n006', 19);
     need(view().phase === 'clear', '消し切れない');
@@ -431,7 +436,7 @@
     // 前より低い★では変わらない。おわっても減らない
     disk = kit.openWith(Object.assign({}, ui.saved.data.runs.normal, { phase: 'play' }), had('normal', [2, 2, 4]));
     need(!$('[data-resume]'), 'おかしな回が残った');
-    disk = kit.openWith(ui.app.createIsland('normal', { stage: 3, movesLeft: 19, items: {} }), had('normal', [2, 2, 4]));
+    disk = kit.openWith(ui.app.createFixed('normal', { stage: 3, movesLeft: 19, items: {} }), had('normal', [2, 2, 4]));
     kit.resume();
     kit.solve('n006', 19);
     need(view().clear && view().clear.stars === 2 && kit.kept(disk).progress.stars.normal[0][2] === 4, '低い★で書きかえた');
@@ -444,10 +449,10 @@
     return true;
   });
 
-  map('通常で失敗したら、「もう1回」は、その半分の始めから。見本や結果で、★とスコアは消えない', 'save', async function () {
+  map('通常で失敗したら、「はじめから」「セーブポイントから」で、その半分の始めから。見本や結果で、★とスコアは消えない', 'save', async function () {
     var starts = [];
     [[4, 3], [8, 7], [3, 7], [7, STAGES]].forEach(function (c) { // 失敗した面、前に済んだ面の数（一覧の「次」とは違う所からになる形も）
-      kit.openWith(ui.app.createIsland('normal', { stage: c[0] }), had('normal', many(c[1], 2)));
+      kit.openWith(ui.app.createFixed('normal', { stage: c[0] }), had('normal', many(c[1], 2)));
       kit.resume();
       kit.giveUp();
       var kept = JSON.stringify(ui.saved.data.progress.stars);
@@ -455,11 +460,60 @@
       need(kept === JSON.stringify(ui.saved.data.progress.stars) && ui.saved.data.progress.scores.normal[0][0] === 2, '★かスコアが消えた');
       ui.app.still = true;
       ui.show('result');
+      need(!kit.wrongResult(), kit.wrongResult());
       click('[data-go="again"]');
       need(ui.app.screen === 'play' && view().island === 1, '始まらない');
       starts.push(view().stage);
     });
     need(starts.join() === [1, SAVE, 1, SAVE].join(), '始め直す面が ' + starts.join());
     return true;
+  });
+
+  // プレイ中の「ステージ」：どの局面・どの演出の途中で押しても、1回で一覧へ行き、続きと★が保存のとおり
+  map('プレイ中の「ステージ」：演出の途中でも、1回で一覧へ。何も書かず、続きも★も残り、つづきから同じ所で遊べる', 'normal', async function () {
+    ui.motionOverride = 'normal';
+    var cases = [
+      ['始めてすぐ', 'normal', THIRD, function () {}],
+      ['置いた直後', 'normal', THIRD, function () { kit.putAside(); }],
+      ['飛んでいる途中', 'normal', THIRD, function () { kit.solve('n006', 7); need(ui.play.ghosts(), '飛んでいない'); }],
+      ['ほめ言葉の途中', 'normal', THIRD, function () { kit.solve('n006', 14); need($('.shout'), 'ほめ言葉がない'); }],
+      ['アイテムの途中', 'normal', THIRD, function () { kit.press('bomb'); kit.tapCell(2.5, 3.5); need(ui.play.ghosts(), '壊れていない'); }],
+      ['つかんだまま', 'normal', THIRD, function () { var c = kit.middle(view().board.blocks[0]); kit.fire('pointerdown', kit.point(c.x, c.y)); need($('.held'), 'つかめない'); }],
+      ['「ここまで！」が出る前', 'normal', { stage: 3, movesLeft: 20, items: {} }, function () { kit.dragTo(6, { x: 4, y: 6 }, 3); kit.dragTo(6, { x: 4, y: 5 }, 3); need(view().phase === 'over', '「ここまで！」でない'); }],
+      ['次の面に入った直後', 'normal', THIRD, async function () { kit.solve('n006', 19); await kit.skipCard(); need(view().stage === 4, '次の面でない'); }],
+      ['ドパモード', 'dopa', {}, function () { kit.tapBlock(openOne()); kit.tapBlock(openOne()); }],
+      ['ドパモードの次の面', 'dopa', {}, async function () { kit.tapOut(); await kit.skipCard(); need(view().stage === 2, '次の面でない'); }],
+    ];
+    for (var i = 0; i < cases.length; i++) {
+      var c = cases[i];
+      var disk = kit.openWith(ui.app.createFixed(c[1], c[2]), had(c[1], [2, 2]));
+      kit.resume();
+      await c[3]();
+      var name = c[0] + '：';
+      var writes = disk.writes.length;
+      var text = disk.text;
+      var before = JSON.stringify(ui.app.state);
+      click('.head [data-go="map"]');
+      need(ui.app.screen === 'map' && $('[data-map="' + c[1] + '"]') && !wrongMap(), name + '一覧へ行けない ' + wrongMap());
+      click('.map [data-primary]');
+      need(ui.app.screen === 'map', name + '続けて押した分で始まった');
+      await kit.sleep(ui.timing().guard + 30);
+      need(disk.writes.length === writes && disk.text === text && !$('[data-show]') && !$('.shout'), name + '書いたか、演出が残った');
+      need(same(kit.kept(disk).runs[c[1]], JSON.parse(before)), name + '続きが違う');
+      click('.map [data-resume]');
+      need(ui.app.screen === 'play' && JSON.stringify(ui.app.state) === before && !kit.mismatch() && !kit.wrongNumbers(), name + '続きから遊べない');
+    }
+    // 面の終わりでは、先へ進む。そのあいだに★は入っていて、2度は書かない
+    disk = kit.openWith(ui.app.createFixed('normal', THIRD), had('normal', [2, 2]));
+    kit.resume();
+    kit.solve('n006', 19);
+    var star = kit.kept(disk).progress.stars.normal[0][2];
+    need(star > 0 && star === view().clear.stars + (view().clear.crown ? 1 : 0), '札の前に、★が残っていない');
+    click('.head [data-go="map"]');
+    need(ui.app.screen === 'play', '最後の1個が飛んでいるあいだに切れた');
+    need(await kit.until(function () { if ($('.card')) click('.head [data-go="map"]'); return view().stage === 4; }, 4000) && ui.app.screen === 'play', '次の面へ進まない');
+    click('.head [data-go="map"]');
+    need(ui.app.screen === 'map' && kit.kept(disk).progress.stars.normal[0][2] === star && kit.kept(disk).progress.shards === 0 && stage(4).hasAttribute('data-now') && !wrongMap(), '次の面から一覧へ行くと、★か続きが違う');
+    return { ok: true, detail: cases.length + '通り' };
   });
 })();

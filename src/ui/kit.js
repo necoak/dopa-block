@@ -75,22 +75,23 @@
     return box.firstChild;
   }
 
-  // 5つの星。share（0〜1）の分だけ、左から光る（途中まででもよい）。--share で変えられる
-  function stars(share) {
-    var row = function (cls) {
-      var html = '';
-      for (var i = 0; i < 5; i++) html += '<svg viewBox="0 0 24 24"><path d="' + MARK_PATHS['★'] + '"/></svg>';
-      var node = el('div', { class: cls });
-      node.innerHTML = html;
-      return node;
-    };
-    var box = el('div', { class: 'stars', 'aria-hidden': 'true' }, [row('stars-off'), row('stars-on')]);
+  // 5つに分かれた棒。share（0〜1）の分だけ、左から埋まる（途中まででもよい）。--share で変えられる
+  function bar(share) {
+    var row = function (cls) { return el('div', { class: cls }, [0, 1, 2, 3, 4].map(function () { return el('i'); })); };
+    var box = el('div', { class: 'five', 'aria-hidden': 'true' }, [row('five-off'), row('five-on')]);
     box.style.setProperty('--share', share);
     return box;
+  }
+
+  // ★3つ（集めるもの）。count 個だけ色がつく
+  function stars(count) {
+    var node = el('span', { class: 'stars', 'aria-hidden': 'true' });
+    node.innerHTML = [0, 1, 2].map(function (i) { return '<svg viewBox="0 0 24 24"' + (i < count ? ' class="on"' : '') + '><path d="' + MARK_PATHS['★'] + '"/></svg>'; }).join('');
+    return node;
   }
 
   // 大きい数の書き方：3桁ごとに点を入れる
   function number(n) { return String(n).replace(/\B(?=(\d{3})+$)/g, ','); }
 
-  ui.kit = { el: el, place: place, jelly: jelly, gate: gate, icon: icon, stars: stars, number: number, star: MARK_PATHS['★'] };
+  ui.kit = { el: el, place: place, jelly: jelly, gate: gate, icon: icon, bar: bar, stars: stars, number: number, star: MARK_PATHS['★'] };
 })();

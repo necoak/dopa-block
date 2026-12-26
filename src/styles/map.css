@@ -116,5 +116,6 @@
 
 @media (max-width: 340px) {
   .screen.map { --ball: 48px; }
+  .m-head h1 { margin-left: 44px; } /* 「タイトルへ」と離す */
   .m-save { left: -11px; width: 16px; }
 }

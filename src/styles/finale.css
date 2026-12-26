@@ -54,7 +54,8 @@
 
 /* 字。画面の幅いっぱい。濃いふちの外に、金色のふち */
 .fin-title { font-weight: 900; line-height: 1.04; text-align: center; white-space: nowrap; }
-.fin-line { display: flex; justify-content: center; font-size: min(calc(var(--w) * 0.3), 17vh); }
+.fin-line { display: flex; justify-content: center; font-size: min(calc(var(--w) * 0.175), 10vh); }
+.fin-line .gap { width: 0.25em; }
 .fin-line + .fin-line { font-size: min(calc(var(--w) * 0.228), 13vh); }
 .fin-line span {
   flex: none;
@@ -73,11 +74,9 @@
   font-weight: 900;
 }
 
-/* メダル。通常は4つずつ、ドパモードは3つと2つ */
+/* メダル。5つずつ */
 .fin-medals { --m: min(17.5vw, 9.4vh, 76px); display: flex; flex-wrap: wrap; justify-content: center; gap: min(1vh, 8px) 0; width: 100%; }
-[data-finale="dopa"] .fin-medals { --m: min(22vw, 11vh, 92px); }
-.fin-medal { position: relative; width: 25%; }
-[data-finale="dopa"] .fin-medal { width: 33.3%; }
+.fin-medal { position: relative; width: 20%; }
 .fin-slot { position: absolute; left: 50%; top: calc(var(--m) * 0.06); width: calc(var(--m) * 0.8); height: calc(var(--m) * 0.8); margin-left: calc(var(--m) * -0.4); border-radius: 50%; border: 3px dashed rgba(255, 255, 255, 0.5); }
 .fin-coin { position: relative; display: flex; flex-direction: column; align-items: center; }
 .coin { width: var(--m); }
@@ -97,19 +96,9 @@
   font-weight: 900;
   text-shadow: 0.06em 0 0 var(--g-edge), -0.06em 0 0 var(--g-edge), 0 0.06em 0 var(--g-edge), 0 -0.06em 0 var(--g-edge), 0 0.1em 0 var(--g-edge);
 }
-.fin-word {
-  position: relative;
-  margin-top: calc(var(--m) * -0.24);
-  padding: 0 min(1.4vw, 7px);
-  border-radius: 999px;
-  background: var(--g-soft);
-  color: var(--g-ink);
-  font-size: min(3.9vw, 15px);
-  font-weight: 900;
-  line-height: 1.45;
-  white-space: nowrap;
-}
-[data-finale="dopa"] .fin-word { font-size: min(4.4vw, 18px); }
+/* ★は、リボンの上に重ねる */
+.fin-coin .stars { position: relative; margin-top: calc(var(--m) * -0.24); gap: 1px; font-size: calc(var(--m) * 0.27); }
+.fin-coin .stars path { stroke: var(--g-edge); }
 
 /* スコア。結果の札と同じ金色 */
 .fin-score {
@@ -126,7 +115,7 @@
   font-weight: 900;
 }
 .fin-score b { color: var(--accent); font-size: min(15.5vw, 9.6vh, 66px); line-height: 1.15; font-variant-numeric: tabular-nums; }
-.fin-next { padding: 0 12px; border-radius: 999px; background: #3d1186; font-size: var(--fs-label); font-weight: 700; }
+.fin-more, .fin-next { padding: 0 12px; border-radius: 999px; background: #3d1186; font-size: var(--fs-label); font-weight: 700; }
 
 /* ---- 結果：消し切った回だけの飾り ---- */
 .result[data-cleared] { position: relative; isolation: isolate; }

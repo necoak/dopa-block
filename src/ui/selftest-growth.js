@@ -154,7 +154,7 @@
     return { ok: true, detail: seen.join('、') };
   });
 
-  kit.moving('模型の伸び：途中でも「もう1回」が押せる。離れたら止まり、数は正しい。動きを減らす設定では、すぐ伸びた形', 'result', 'miss', async function () {
+  kit.moving('模型の伸び：途中でも主ボタンが押せる。離れたら止まり、数は正しい。動きを減らす設定では、すぐ伸びた形', 'result', 'miss', async function () {
     ui.motionOverride = 'normal';
     var had = upTo('dinosaur') - 40;
     var last = arrive(had);
@@ -163,7 +163,7 @@
     await kit.sleep(ui.timing().guard + 20);
     need(growing(), 'もう伸び終わっている');
     kit.click('[data-go="again"]');
-    need(ui.app.screen === 'play', '伸びている途中で「もう1回」が押せない');
+    need(ui.app.screen === 'play', '伸びている途中で主ボタンが押せない');
     need(ui.saved.data.progress.shards === had + last.gained, 'かけらが違う');
     await kit.sleep(1500);
     need(!$('.growth') && !$('.party') && ui.app.screen === 'play', '離れたあとに、結果の演出が動いた');
@@ -171,8 +171,8 @@
     ui.motionOverride = 'normal';
     arrive(had);
     await kit.until(function () { return $('.finished'); }, 3000); // 祝いの途中
-    kit.click('[data-go="title"]');
-    need(ui.app.screen === 'title' && !$('.party'), '祝いの途中でタイトルへ戻れない');
+    kit.click('[data-go="map"]');
+    need(ui.app.screen === 'map' && !$('.party'), '祝いの途中で一覧へ行けない');
     ui.reopen();
     ui.motionOverride = 'reduce';
     arrive(had);
@@ -183,8 +183,7 @@
     ui.motionOverride = 'normal';
     var saw = {};
     kit.begin('normal');
-    kit.click('[data-giveup]');
-    kit.click('[data-giveup]');
+    kit.giveUp();
     var zero = ui.app.state;
     [0, 70, upTo('robot') + 5].forEach(function (had) {
       need(arrive(had, null, zero).gained === 0 && !growing() && !wrong(), had + '個で、1個も消さなかった回：' + wrong());
@@ -194,6 +193,12 @@
       arrive(upTo(m.key) - m.need, null, zero);
       need(!wrong() && !onePage(), m.key + '：' + wrong() + onePage());
     });
+    // 数字は幅がまちまちなので、名前がいちばん長い模型で、細かく見る
+    for (var rest = 600; rest > 100; rest -= 11) {
+      arrive(upTo('dinosaur') - rest, null, zero);
+      var line = $('.grow-next');
+      need(!onePage() && line.scrollWidth <= line.clientWidth, 'あと ' + rest + ' こ：' + onePage() + line.scrollWidth + '/' + line.clientWidth);
+    }
     // 1マスのブロックを1個だけ壊した回
     var state = ui.app.createFixed('normal', { stage: 1 });
     var small = Dopa.engine.view(state).board.blocks.filter(function (b) { return b.w * b.h === 1; })[0];
@@ -234,15 +239,14 @@
         kit.begin(mode, mode === 'normal' ? { items: { hammer: 1 } } : {});
         kit.press('hammer');
         kit.tapBlock(kit.view().board.blocks[0].id);
-        kit.click('[data-giveup]');
-        kit.click('[data-giveup]');
+        kit.giveUp();
         need(ui.app.screen === 'result' && ui.saved.last.steps[0].done && ui.saved.last.steps[0].model === c[0], name + 'できあがらない');
         need(!wrong(), name + wrong());
         need(JSON.stringify(ui.saved.data.startItems) === JSON.stringify(c[3]), name + '選びが ' + ui.saved.data.startItems.join());
         ui.app.still = true; // 連打の守りを待たない
         ui.show('result');
         if (mode === 'dopa') {
-          kit.click('[data-go="title"]');
+          ui.show('title');
           kit.enter('normal');
         } else kit.click('[data-go="again"]');
         need(kit.view().mode === 'normal' && kit.view().stage === 1, name + '通常が始まらない');
@@ -254,7 +258,7 @@
 
   // ---- いちばん混む形 ----
   // 見本の回のまま、かけらと記録を変えて、できあがり・新記録が重なったときも1画面に収まるか
-  ['clear', 'miss', 'dopa', 'dopa-stop'].forEach(function (preset) {
+  ['clear', 'miss', 'miss-front', 'dopa'].forEach(function (preset) {
     kit.moving('結果：模型ができて、新記録も重なったとき（' + preset + '）、1画面に収まる', 'result', preset, function (ctx) {
       ui.motionOverride = 'reduce';
       var gain = Dopa.engine.view(ui.app.state).result.shards;

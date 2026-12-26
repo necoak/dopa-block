@@ -141,6 +141,12 @@
     return { ok: true, detail: seen + 1 + '通り' };
   });
 
+  // 結果 → 一覧 → タイトル
+  function home() {
+    click('[data-go="map"]');
+    click('[data-go="title"]');
+  }
+
   // ---- タイトル：作りかけの模型 ----
   function wrongTitle() {
     var v = now();
@@ -189,7 +195,7 @@
     kit.giveUp();
     ui.app.still = true;
     ui.show('result');
-    click('[data-go="title"]');
+    home();
     need(now().current === 'dinosaur' && now().models[1].have > 0 && !wrongTitle(), '伸びた形でない: ' + wrongTitle());
     var writes = disk.writes.length;
     click('[data-go="album"]');
@@ -225,7 +231,7 @@
   });
 
   // ---- 始めのアイテム選び ----
-  kit.saving('始めのアイテムは、1回押すごとに次へ変わり、選んだとおりに持って始まる。「もう1回」と開き直しでも同じ', 'busy', function () {
+  kit.saving('始めのアイテムは、1回押すごとに次へ変わり、選んだとおりに持って始まる。「はじめから」と開き直しでも同じ', 'busy', function () {
     var count = function (list) { // 持ち物の形
       var items = {};
       Dopa.config.items.forEach(function (i) { items[i.key] = 0; });
@@ -262,7 +268,7 @@
     ui.app.still = true;
     ui.show('result');
     click('[data-go="again"]');
-    goes(['rocket', 'rocket'], '「もう1回」');
+    goes(['rocket', 'rocket'], '「はじめから」');
     kit.giveUp();
     kit.reopen();
     need(picked().join() === 'rocket,rocket', '開き直したら、選びが違う');
@@ -308,7 +314,7 @@
   // ---- 新しく始めて閉じた回でできた模型（H-024） ----
   kit.saving('続きを閉じて始めた回のかけらで模型ができたら、タイトルと図鑑が「できたよ！」と1回だけ見せる', 'busy', function () {
     var left = function () { // 途中の回（かけらあり）が残っていて、あと1個で「きょうりゅう」ができる
-      kit.openWith(ui.app.createIsland('normal', { stage: 3, items: { hammer: 1 } }), had(upTo('dinosaur') - 1));
+      kit.openWith(ui.app.createFixed('normal', { stage: 3, items: { hammer: 1 } }), had(upTo('dinosaur') - 1));
       kit.resume();
       kit.solve('n006', 6);
       kit.reopen();
@@ -325,7 +331,7 @@
     end();
     click('[data-go="again"]'); // 見ないまま、もう1回遊んでも残る
     end();
-    click('[data-go="title"]');
+    home();
     need($('.album-card[data-new] [data-model="dinosaur"][data-done]') && text('.card-made') === 'きょうりゅうできたよ！' && !onePage(), 'タイトルに出ない: ' + text('.album-card') + onePage());
     click('[data-go="album"]');
     need($all('.toy[data-new]').length === 1 && $('.toy[data-new] [data-model="dinosaur"]') && text('.toy[data-new] .toy-done') === 'できたよ！' && !wrongAlbum() && !onePage(), '図鑑に出ない: ' + wrongAlbum() + onePage());
@@ -334,11 +340,11 @@
     // タイトルで見て、そのまま始めたら消える
     left();
     end();
-    click('[data-go="title"]');
+    home();
     need($('.album-card[data-new]'), 'タイトルに出ない');
     kit.enter('dopa');
     end();
-    click('[data-go="title"]');
+    home();
     need(!wrongTitle(), '始めたのに残っている: ' + wrongTitle());
     return true;
   });

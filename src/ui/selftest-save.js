@@ -61,15 +61,11 @@
     need($('[data-resume]'), '「つづきから」が出ない');
     click('[data-resume]');
     need(ui.app.screen === 'play', '「つづきから」で遊べない');
+    kit.settlePlay();
   }
   function kept(disk) { return Dopa.save.parse(disk.text).data; }
   function keptRun(disk) { return kept(disk).runs[ui.app.state.mode]; } // いま遊んでいるモードの、残っている回
   function same(a, b) { return JSON.stringify(a) === JSON.stringify(b); }
-  function giveUp() {
-    click('[data-giveup]');
-    click('[data-giveup]');
-    need(ui.app.screen === 'result', 'おわれない');
-  }
   function openOne() {
     var b = view().board;
     return b.blocks.filter(function (k) { return !Dopa.board.tap(b, k.id).blocked; })[0].id;
@@ -138,7 +134,7 @@
     var names = Object.keys(SPOTS);
     names.forEach(function (name) {
       var spot = SPOTS[name];
-      openWith(ui.app.createIsland(spot.from[0], spot.from[1]));
+      openWith(ui.app.createFixed(spot.from[0], spot.from[1]));
       resume();
       spot.play();
       need(view().phase === (spot.phase || 'play'), name + '：ねらった形にならない（' + view().phase + '）');
@@ -164,14 +160,14 @@
   function oldOver() {
     var run = ui.app.solution.n006.slice(0, 12).reduce(function (state, m) {
       return Dopa.engine.apply(state, { type: 'move', id: m[0], to: { x: m[1], y: m[2] } }).state;
-    }, ui.app.createIsland('normal', { stage: 3, movesLeft: 12, items: { bomb: 1 } }));
+    }, ui.app.createFixed('normal', { stage: 3, movesLeft: 12, items: { bomb: 1 } }));
     run = Dopa.engine.apply(run, { type: 'item', item: 'bomb', x: 0, y: 0 }).state;
     need(run.phase === 'over' && run.history.length, '「ここまで！」にならない');
     return Object.assign({}, run, { history: [] });
   }
 
   saving('つづきから：面の終わりからでも、評価・スコア・もらったアイテム・かけらが同じで、2度もらわない', null, async function () {
-    var disk = openWith(ui.app.createIsland('normal', THIRD, 2));
+    var disk = openWith(ui.app.createFixed('normal', THIRD, 2));
     resume();
     kit.solve('n006', 19);
     var clear = view().clear;
@@ -227,7 +223,7 @@
     had.progress.records.bestScore = { normal: 5, dopa: 987654 }; // ドパモードの最高は、超えない数
     var seen = [];
     var run = async function (name, mode, from, play) {
-      var disk = openWith(from.v ? from : ui.app.createIsland(mode, from), had);
+      var disk = openWith(from.v ? from : ui.app.createFixed(mode, from), had);
       resume();
       need(disk.writes.length === 0, '続きを開いただけで書いた');
       var writes = await play(disk);
@@ -236,7 +232,7 @@
     };
     var quit = function (disk) {
       var writes = disk.writes.length;
-      giveUp();
+      kit.giveUp();
       return writes;
     };
     await run('全部クリア', 'normal', { stage: 10 }, async function (disk) {
@@ -337,13 +333,16 @@
       var one = Dopa.engine.view(ui.app.state).result.shards;
       need(one > 0 && ui.saved.data.progress.shards === one, 'かけらが足されていない');
       await kit.sleep(ui.timing().guard + 30);
-      click('[data-go="again"]');
-      need(ui.app.screen === 'play' && view().stage === 1, 'もう1回が始まらない');
+      click('[data-go="map"]');
+      kit.settleMap();
+      click('.map [data-stage="1"]');
+      need(ui.app.screen === 'play' && view().stage === 1, 'もう1度始まらない');
       kit.tapBlock(openOne());
-      giveUp();
+      kit.giveUp();
       var two = Dopa.engine.view(ui.app.state).result.shards;
       need(two > 0 && ui.saved.data.progress.shards === one + two, '2回めのかけらが足されていない');
       await kit.sleep(ui.timing().guard + 30);
+      click('[data-go="map"]');
       click('[data-go="title"]');
       click('[data-sound]');
       need(ui.app.screen === 'title' && !ui.sound.on, 'タイトルか音の入切が使えない');
@@ -416,7 +415,7 @@
 
   // ---- 7. 書く時機 ----
   saving('書くのは操作1回につき1回。引いている途中や、道のないタップでは書かない', 'series-link', async function () {
-    var disk = openWith(ui.app.createIsland('normal', THIRD));
+    var disk = openWith(ui.app.createFixed('normal', THIRD));
     resume();
     var made = function (what, count, fn) {
       var from = disk.writes.length;
@@ -438,10 +437,15 @@
     made('「もどす」', 1, function () { click('[data-undo]'); });
     made('アイテムを持つだけ', 0, function () { kit.press('hammer'); });
     made('アイテムを使ったとき', 1, function () { kit.tapBlock(view().board.blocks[0].id); });
+    made('「ステージ」', 0, function () { click('[data-go="map"]'); });
+    disk = openWith(ui.app.createFixed('normal', { stage: 3, movesLeft: 10, items: { hammer: 1, bomb: 1 } }));
+    resume();
+    made('止まるまでの10手', 10, function () { kit.solve('n006', 10); });
+    need(view().phase === 'stuck', '止まらない');
     made('「おわる」の1回め', 0, function () { click('[data-giveup]'); });
     made('「おわる」の2回め', 1, function () { click('[data-giveup]'); });
     // ドパモード：道のないタップは、光るだけ
-    disk = openWith(ui.app.createIsland('dopa'));
+    disk = openWith(ui.app.createFixed('dopa'));
     resume();
     made('道のないタップ', 0, function () {
       kit.tapBlock(3);
@@ -450,10 +454,10 @@
     made('タップで出したとき', 1, function () { kit.tapBlock(openOne()); });
     // 1回の大きさと時間（いちばん大きい盤で、もどせる控えも入った形）
     var data = Dopa.save.empty();
-    openWith(ui.app.createIsland('normal', { stage: 10 }, 7));
+    openWith(ui.app.createFixed('normal', { stage: 10 }, 7));
     resume();
     wander();
-    data.runs = { normal: ui.app.state, dopa: ui.app.createIsland('dopa', { stage: 10 }) };
+    data.runs = { normal: ui.app.state, dopa: ui.app.createFixed('dopa', { stage: 10 }) };
     var size = Dopa.save.serialize(data).length;
     var start = performance.now();
     for (var i = 0; i < 200; i++) Dopa.save.serialize(data);
@@ -484,16 +488,17 @@
     return others.every(function (n) { return n.getBoundingClientRect().bottom <= top; }) || '「つづきから」がいちばん下でない';
   }, { screen: 'title' });
 
-  // ---- ドパモードの面のやり直し（D-043） ----
-  saving('ドパモードの面のやり直し：途中で閉じても続きから遊べ、かけらは前の回とやり直しの分が1回ずつ、最高スコアは高いほうが残る', 'series-link', async function () {
-    var zero = Dopa.save.empty().progress;
+  // ---- 済んだ面を、一覧から遊び直す（D-066。前の「結果の面のやり直し」に替わるもの） ----
+  saving('ドパモードの面を一覧から遊び直す：途中で閉じても続きから遊べ、かけらは前の回と遊び直しの分が1回ずつ、最高スコアは高いほうが残る', 'series-link', async function () {
+    var had = Dopa.save.empty();
+    had.progress.stars = Dopa.progress.cleanStars({ dopa: [[4, 4, 4, 4, 4, 4, 4, 4, 4]] });
     // 最後の面を消し切って結果に着く
-    var disk = openWith(ui.app.createIsland('dopa', { stage: 10 }));
+    var disk = openWith(ui.app.createFixed('dopa', { stage: 10 }), had);
     resume();
     kit.tapOut();
     var writes = disk.writes.length;
     var rated = kept(disk).progress; // ★とスコアは、消し切ったときに入っている
-    need(rated.stars.dopa[0][9] > 0 && rated.shards === zero.shards, '★が残っていないか、かけらが早い');
+    need(rated.stars.dopa[0][9] > 0 && rated.shards === 0, '★が残っていないか、かけらが早い');
     await kit.skipCard();
     var done = ui.app.state;
     var first = Dopa.progress.addRun(rated, done).progress;
@@ -501,40 +506,43 @@
     var replay = async function (stage) {
       await kit.sleep(ui.timing().guard + 30);
       writes = disk.writes.length;
-      click('[data-replay="' + stage + '"]');
-      need(ui.app.screen === 'play' && view().stage === stage, stage + '面から始まらない');
-      need(disk.writes.length === writes + 1 && same(keptRun(disk), ui.app.state) && same(kept(disk).progress, ui.saved.data.progress), 'やり直しを始めたことが残っていない');
+      click('[data-go="map"]');
+      kit.settleMap();
+      need(disk.writes.length === writes, '一覧へ行っただけで書いた');
+      click('.map [data-stage="' + stage + '"]');
+      need(ui.app.screen === 'play' && view().stage === stage && view().shards.run === 0, stage + '面から始まらない');
+      need(disk.writes.length === writes + 1 && same(keptRun(disk), ui.app.state) && same(kept(disk).progress, ui.saved.data.progress), '遊び直しを始めたことが残っていない');
     };
     // 1手も指さずに閉じても、少し遊んで閉じても、続きから
     await replay(3);
-    need(same(kept(disk).progress, first), 'やり直しただけで、かけらか記録が変わった');
+    need(same(kept(disk).progress, first), '遊び直しただけで、かけらか記録が変わった');
     for (var i = 0; i < 2; i++) {
       var before = JSON.stringify(ui.app.state);
       reopen();
       need($('[data-resume]').textContent.indexOf('3めんめ') > 0, 'どの面か違う');
       resume();
-      need(JSON.stringify(ui.app.state) === before && !kit.mismatch(), 'やり直しの続きが、閉じる前と違う');
+      need(JSON.stringify(ui.app.state) === before && !kit.mismatch(), '遊び直しの続きが、閉じる前と違う');
       kit.tapBlock(openOne());
     }
-    // 途中で「おわる」：消した分だけ足される。最高スコアは下がらない
+    // 途中で終わる：消した分だけ足される。最高スコアは下がらない
     var second = Dopa.progress.addRun(first, Dopa.engine.apply(ui.app.state, { type: 'giveUp' }).state);
-    giveUp();
-    need(second.gained > 0 && same(kept(disk).progress, second.progress) && keptRun(disk) === null, 'やり直しの分が、1回だけ足されていない');
+    kit.giveUp();
+    need(second.gained > 0 && same(kept(disk).progress, second.progress) && keptRun(disk) === null, '遊び直しの分が、1回だけ足されていない');
     need(kept(disk).progress.records.bestScore.dopa === Math.max(Dopa.engine.view(done).result.score, Dopa.engine.view(ui.app.state).result.score), '最高スコアが残らない');
-    // 何もしないでおわっても、前の回の分を足し直さない
+    // 何もしないで終わっても、前の回の分を足し直さない
     await replay(1);
-    giveUp();
+    kit.giveUp();
     need(kept(disk).progress.shards === second.progress.shards && keptRun(disk) === null && ui.saved.last.gained === 0, '何も消していないのに、かけらが増えた');
-    // やり直しの途中で閉じて、新しく始める：やり直しで消した分だけ足される
+    // 遊び直しの途中で閉じて、新しく始める：遊び直しで消した分だけ足される
     await replay(1);
     kit.tapBlock(openOne());
     var third = Dopa.progress.addRun(second.progress, Dopa.engine.apply(ui.app.state, { type: 'giveUp' }).state);
     reopen();
     kit.enter('dopa');
-    need(third.gained > 0 && same(kept(disk).progress, third.progress) && view().shards.run === 0 && same(keptRun(disk), ui.app.state), '新しく始めたら、やり直しの分が合わない');
+    need(third.gained > 0 && same(kept(disk).progress, third.progress) && view().shards.run === 0 && same(keptRun(disk), ui.app.state), '新しく始めたら、遊び直しの分が合わない');
     return { ok: true, detail: 'かけら ' + first.shards + ' → ' + second.progress.shards + ' → ' + third.progress.shards };
   });
 
   // 図鑑とタイトルの自己テスト（selftest-album.js）も使う道具
-  Object.assign(kit, { makeDisk: makeDisk, saving: saving, reopen: reopen, openWith: openWith, resume: resume, kept: kept, same: same, giveUp: giveUp });
+  Object.assign(kit, { makeDisk: makeDisk, saving: saving, reopen: reopen, openWith: openWith, resume: resume, kept: kept, same: same });
 })();

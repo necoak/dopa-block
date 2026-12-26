@@ -141,7 +141,7 @@
     return { ok: true, detail: '警告のあと、続けて' + after + '個' };
   });
 
-  kit.moving('手数の警告：ほめ言葉が出ているあいだは、言葉を出さず、手数がはねるだけ。知らせの最中も、つかむ・アイテム・おわるが通る', 'play', 'warn', async function () {
+  kit.moving('手数の警告：ほめ言葉が出ているあいだは、言葉を出さず、手数がはねるだけ。知らせの最中も、つかむ・アイテム・ステージが通る', 'play', 'warn', async function () {
     ui.motionOverride = 'normal';
     kit.begin('normal', { stage: 3, movesLeft: 20, items: { hammer: 1 } });
     kit.solve('n006', 12);
@@ -170,9 +170,8 @@
     kit.tapBlock(b.id);
     need(view().blocksLeft === left - 1 && !$('[data-warn]'), 'アイテムが使えないか、警告が残った');
     kit.putAside();
-    click('[data-giveup]');
-    click('[data-giveup]');
-    need(ui.app.screen === 'result' && !$('[data-warn]'), 'おわれない');
+    click('[data-go="map"]');
+    need(ui.app.screen === 'map' && !$('[data-warn]'), '一覧へ行けない');
   });
 
   // ---- 「ここまで！」 ----
@@ -223,7 +222,7 @@
       $all('.over-ways button').forEach(function (n) { var r = n.getBoundingClientRect(); need(r.width >= 44 && r.height >= 44, 'ボタンが小さい'); });
       click('[data-undo]');
       need(!$('[data-over]') && !$('[data-warn]') && kit.look() === before && !kit.mismatch() && !kit.wrongNumbers(), 'もどした盤が違う: ' + kit.wrongNumbers());
-      need(!seen($('[data-finish]')) && seen($('[data-giveup]')) && !$('.is-over'), '札が片付かない');
+      need(!seen($('[data-finish]')) && seen($('.head [data-go="map"]')) && !$('.is-over'), '札が片付かない');
       // また同じ手で終わっても、また札が出て、またもどせる。もどしてから出しても遊べる
       kit.dragTo(6, { x: 4, y: 5 }, 3);
       click('[data-undo]'); // 札が出る前にもどす

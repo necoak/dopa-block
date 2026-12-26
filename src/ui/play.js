@@ -50,6 +50,7 @@
   var hintTimer = 0;
   var blockedOff = null;
   var beat = null; // タップで走っている途中の「出た」合図（音と祝い）
+  var tapFrom = 0; // この時刻までは、アイテムともどすのボタンを受けない（前の画面の連打が、ここに当たるため）
   var clearing = null; // 評価の札を出す予約（最後のブロックが消えてから入れる）
   var clearAt = 0; // 評価の札を出す時刻（画面が遅れて、ブロックがまだ消えていなければ、もっとあと）
   var blow = null; // いちばん新しい手で使ったアイテムの演出 { tool, targets, jobs }（もどしたら、まだの分をやめる）
@@ -198,17 +199,17 @@
 
   // ドパモードは、ひらがな・カタカナだけ（企画書6節）。画面の言葉はここにまとめる
   var WORDS = {
-    normal: { stage: '面', left: 'ブロック', moves: 'あと', unit: '手', undo: 'もどす', end: 'おわる', sure: 'もう1回で おわる', here: 'この面で', count: '個', rest: 'あまった手数', safe: 'セーフ！', score: 'スコア', total: 'スコアの合計', next: 'タップで次へ', streak: 'れんぞく', shards: 'かけら', got: 'を もらったよ！', full: 'アイテムは まんたん！', stuck: '手数がなくなったよ。まだ いけるかも！', or: ' か ', pick: 'を えらんでね', items: 'アイテム',
+    normal: { stage: '面', left: 'ブロック', moves: 'あと', unit: '手', undo: 'もどす', list: 'ステージ', end: 'おわる', sure: 'もう1回で おわる', saved: 'セーブ！', here: 'この面で', count: '個', rest: 'あまった手数', safe: 'セーフ！', score: 'スコア', total: 'スコアの合計', next: 'タップで次へ', streak: 'れんぞく', shards: 'かけら', got: 'を もらったよ！', full: 'アイテムは まんたん！', stuck: '手数がなくなったよ。まだ いけるかも！', or: ' か ', pick: 'を えらんでね', items: 'アイテム',
       warn: '消せない手が ふえてるよ！', // 余裕が少ない（弱い警告）
       warnHard: 'もう むだにできない！', // 強い警告。回数は言わない（下ごしらえが要る盤では、その数より早く終わるので）
       warnNone: 'もう ミスできない！',
       warnItem: ['0手で アイテム、＋', '手！'], // 手数だけでは、もう足りない。増えるのは、0手のときに使ったときだけ（D-053）
       over: 'ここまで！', overLeft: 'のこり ', overNeed: ['個 出すには、あと ', ' いるよ'], overItem: 'アイテムを つかっても とどかないよ', back: '1手もどす', result: 'けっかを見る' },
-    dopa: { stage: 'めん', left: 'ブロック', end: 'おわる', sure: 'もう1かいで おわる', here: 'この めんで', count: 'こ', score: 'スコア', total: 'スコア ぜんぶで', next: 'タップで つぎへ', streak: 'れんぞく', shards: 'かけら' },
+    dopa: { stage: 'めん', left: 'ブロック', list: 'ステージ', here: 'この めんで', count: 'こ', score: 'スコア', total: 'スコア ぜんぶで', next: 'タップで つぎへ', streak: 'れんぞく', shards: 'かけら' },
   };
   function words() { return WORDS[view.mode]; }
 
-  // 上の帯：面、残りのブロック、持ち手数（数えるモードだけ）、おわる
+  // 上の帯：面、残りのブロック、持ち手数（数えるモードだけ）、ステージ（一覧へ）
   function drawHead() {
     var w = words();
     calm();
@@ -220,9 +221,32 @@
       dom.moves = stat(w.moves, '', w.unit, 'stat-moves');
       dom.head.appendChild(dom.moves);
     }
-    dom.end = el('button', { type: 'button', class: 'end', 'data-giveup': true, 'data-confirm': true, onclick: pressEnd }, [el('span', { 'data-nowrap': true, text: w.end })]);
-    dom.head.appendChild(el('div', { class: 'end-box' }, [dom.end]));
+    dom.end = null;
+    dom.endBox = el('div', { class: 'end-box' });
+    dom.head.appendChild(dom.endBox);
+    syncEnd();
     syncNumbers();
+  }
+
+  // 右はし：ふだんは「ステージ」（続きを残して一覧へ。1回押し）。手数がなくなって止まったときだけ「おわる」（結果へ。2回押し）
+  function syncEnd() {
+    var stop = view.phase === 'stuck';
+    if (dom.end && dom.end.hasAttribute('data-giveup') === stop) return;
+    calm();
+    dom.endBox.textContent = '';
+    dom.end = el('button', Object.assign({ type: 'button', class: 'end', onclick: stop ? pressEnd : pressList }, stop ? { 'data-giveup': true, 'data-confirm': true } : { 'data-go': 'map' }), [
+      el('span', { 'data-nowrap': true, text: stop ? words().end : words().list }),
+    ]);
+    dom.endBox.appendChild(dom.end);
+  }
+
+  // 6面めに入った：面の数の上に、小さな旗と「セーブ！」を重ねる（帯の並びは動かない。触れない）
+  function drawSaved() {
+    var flag = el('span', { class: 'saved-flag', 'aria-hidden': 'true' });
+    flag.innerHTML = '<svg viewBox="0 0 14 18"><path class="f-pole" d="M1.500 1V18"/><path class="f-cloth" d="M2 1V11L13.500 6z"/></svg>';
+    var node = el('div', { class: 'saved', 'data-saved-now': true, role: 'status' }, [flag, el('span', { 'data-nowrap': true, text: words().saved })]);
+    dom.head.querySelector('.stat-stage').appendChild(node);
+    return node;
   }
 
   function drawItems() {
@@ -360,6 +384,7 @@
     var on = view.phase === 'stuck';
     var box = dom.streak.querySelector('[data-stuck]');
     dom.root.classList.toggle('choosing', on);
+    syncEnd();
     if (!on) {
       if (box) dom.streak.removeChild(box);
       dom.root.classList.remove('note-later');
@@ -953,7 +978,7 @@
     if (c.grade === 'best' || c.grade === 'great') [dom.head, dom.streak, dom.board.firstChild, dom.inner, dom.items].forEach(shakeOne);
   }
 
-  // 数えて見せる数。step：いつ出るか、to：最後の数、mark：目印（data-…）、before：前に付ける字、stars：いっしょに光る星
+  // 数えて見せる数。step：いつ出るか、to：最後の数、mark：目印（data-…）、before：前に付ける字、bar：いっしょに埋まる棒
   function counter(step, to, more) {
     var c = Object.assign({ step: step, to: to, node: el('b', {}) }, more);
     dom.counts.push(c);
@@ -964,18 +989,18 @@
     var n = Math.round(c.to * k);
     c.node.textContent = (c.before || '') + kit.number(n);
     if (c.mark) c.node.setAttribute(c.mark, n);
-    if (c.stars) c.stars.style.setProperty('--share', c.share * k);
+    if (c.bar) c.bar.style.setProperty('--share', c.share * k);
   }
 
-  // 連発・残った手数の1枚：言葉、数、星（割合）、点
+  // 連発・残った手数の1枚：言葉、数、5つに分かれた棒（割合）、点
   function tile(step, o) {
-    // badge：星の代わりに出す言葉（ギリギリでまにあった手数。少なさを星で見せない。点がなければ「＋0」も見せない）
-    var stars = o.badge ? el('p', { class: 'tile-badge', 'data-nowrap': true, text: o.badge }) : kit.stars(0);
-    var more = { mark: o.mark, stars: o.badge ? null : stars, share: o.share };
+    // badge：棒の代わりに出す言葉（ギリギリでまにあった手数。少なさを棒で見せない。点がなければ「＋0」も見せない）
+    var bar = o.badge ? el('p', { class: 'tile-badge', 'data-nowrap': true, text: o.badge }) : kit.bar(0);
+    var more = { mark: o.mark, bar: o.badge ? null : bar, share: o.share };
     return el('div', { class: 'tile tile-' + step + (o.share === 1 ? ' full' : ''), 'data-step': step }, [
       el('p', { class: 'tile-name', 'data-nowrap': true, text: o.name }),
       el('p', { class: 'tile-count', 'data-nowrap': true }, [' ', counter(step, o.count, more), o.unit]),
-      stars,
+      bar,
       el('p', { class: 'tile-points', 'data-nowrap': true }, [o.badge && !o.points ? '\u00a0' : counter(step, o.points, { before: '＋' })]),
     ]);
   }
@@ -987,6 +1012,7 @@
     var gift = c.item && view.items.filter(function (i) { return i.key === c.item; })[0];
     var full = !gift && w.full && c.grade === Dopa.config.rating.itemFor; // いっぱいで、もらえなかった
     dom.card = el('div', { class: 'card', 'data-grade': c.grade }, [
+      el('div', { class: 'card-stars', 'data-stage-stars': c.stars, 'data-crown': c.crown, role: 'img', 'aria-label': '★' + c.stars }, [kit.stars(c.stars), c.crown ? ui.finale.crown() : null]),
       el('div', { class: 'card-head' }, [
         el('strong', { 'data-nowrap': true, text: c.label }),
         el('p', { 'data-nowrap': true, text: ui.gradeCallOf(c.grade) }),
@@ -1080,7 +1106,8 @@
     dom.root.removeAttribute('data-clear');
     syncSky(view.streak.now);
     dom.streak.querySelectorAll('.bit, .streak:not([data-streak])').forEach(function (n) { dom.streak.removeChild(n); });
-    setState(Dopa.engine.apply(state, { type: 'next' }).state);
+    var r = Dopa.engine.apply(state, { type: 'next' });
+    setState(r.state);
     if (view.phase === 'result') {
       ui.show(view.result.cleared ? 'finale' : 'result'); // 全部消し切ったら、お祝いから（かけらと記録は、もう入っている）
       return;
@@ -1090,6 +1117,7 @@
     drawBoard();
     drawHead();
     drawItems();
+    if (r.events.some(function (e) { return e.type === 'stageStarted' && e.save; })) dropLater(drawSaved(), ui.timing().saved);
     enterBlocks();
     armHint();
   }
@@ -1121,6 +1149,7 @@
       onClear();
       return;
     }
+    if (performance.now() < tapFrom) return;
     var item = view.items.filter(function (i) { return i.key === key; })[0];
     if (!item.usable) return;
     dropPointers();
@@ -1141,19 +1170,21 @@
   // ねらう操作に、いまの向きを足す
   function aimed(c) { return { x: c.x, y: c.y, dir: dir }; }
 
-  // ---- 1手もどす・おわる ----
+  // ---- 1手もどす・ステージ・おわる ----
   function pressUndo() {
-    if (!view.canUndo) return;
+    if (!view.canUndo || performance.now() < tapFrom) return;
     dropPointers();
     commit({ type: 'undo' });
   }
 
+  // 一覧へ。回は操作のたびに保存してあるので、何も終わらせない
+  function pressList() {
+    if (view.phase === 'clear') onClear(); // 面の終わりは、どこを押しても先へ進む
+    else ui.app.toMap(view.mode);
+  }
+
   // 「おわる」は2回押し。1回めで言葉が変わり、ほかを触るか少したつと元に戻る
   function pressEnd() {
-    if (view.phase === 'clear') {
-      onClear(); // 面の終わりは、どこを押しても先へ進む
-      return;
-    }
     if (!sure) {
       dropPointers();
       dom.end.classList.add('sure');
@@ -1582,7 +1613,8 @@
   }
 
   // ---- 入る・出る ----
-  // opts.still：見本（動かない）。opts.preset：見本の途中の形 { held, aim, blocked, warn, big, bits }
+  // opts.still：見本（動かない）。opts.preset：見本の途中の形 { held, aim, blocked, warn, big, bits, saved }
+  // opts.guard：始めの、アイテムともどすを受けない長さ（盤は、すぐ動かせる）
   function enter(root, first, opts) {
     leave();
     still = Boolean(opts.still);
@@ -1590,6 +1622,7 @@
     dir = null;
     dom = { app: root };
     lastSpot = null;
+    tapFrom = performance.now() + (opts.guard || 0);
     ui.party.enter({ host: root, at: at, still: still });
     dom.head = el('div', { class: 'head' });
     dom.stage = el('div', { class: 'stage' });
@@ -1641,6 +1674,7 @@
     }
     if (p.blocked !== undefined) showBlocked(Dopa.engine.apply(state, { type: 'tap', id: p.blocked }).events[0]);
     if (p.warn) drawWarn(view.moves);
+    if (p.saved) drawSaved();
     if (p.big) dom.streak.querySelector('[data-streak]').classList.add('big');
     if (p.shout) {
       var call = ui.callOf(view.streak.now);

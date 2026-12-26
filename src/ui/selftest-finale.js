@@ -20,11 +20,15 @@
     var box = $('[data-finale]');
     if (!box || box.getAttribute('data-finale') !== v.mode) return 'お祝いの画面でない';
     if ($('[data-board]') || $('.card') || $('.fin-before')) bad.push('盤か札が残っている');
-    if ($('.fin-title').textContent !== 'ぜんぶクリア！') bad.push('言葉');
+    if ($('.fin-title').textContent !== v.islandLabel + 'クリア！') bad.push('言葉');
+    var more = v.island === v.islands ? 'つぎの ステージは つくっているよ' : null; // いまできている最後のステージ
+    if (($('.finale [data-more]') ? $('.finale [data-more]').textContent : null) !== more) bad.push('つぎのステージの一言');
+    if (/しま|ちず/.test(box.textContent)) bad.push('使わない言葉');
     if ($all('[data-finale] [data-grade]').map(function (n) { return n.getAttribute('data-grade'); }).join() !== r.grades.join()) bad.push('メダルの並び');
     $all('.fin-medal').forEach(function (n, i) {
       var g = Dopa.config.rating.grades.filter(function (x) { return x.key === r.grades[i]; })[0];
-      if (n.textContent !== r.stages - r.grades.length + 1 + i + g.label) bad.push((i + 1) + 'つめのメダル');
+      if (n.textContent !== String(r.stages - r.grades.length + 1 + i) || n.querySelectorAll('.stars .on').length !== g.stars || n.querySelectorAll('.stars svg').length !== 3) bad.push((i + 1) + 'つめのメダル');
+      if (Math.abs(n.getBoundingClientRect().top - $all('.fin-medal')[i - (i % 5)].getBoundingClientRect().top) > 1) bad.push('メダルが5つずつでない');
     });
     var score = $('.finale [data-score]');
     if (score.getAttribute('data-score') !== String(r.score) || score.textContent !== comma(r.score)) bad.push('スコア');
@@ -70,7 +74,7 @@
     disk = { text: null, writes: writes, getItem: function (k) { return k === KEY ? disk.text : null; }, setItem: function (k, t) { disk.text = t; writes.push(t); } };
     ui.store.use(function () { return disk; });
     if (first) ui.saved.load();
-    kit.begin(mode, { stage: mode === 'dopa' ? 5 : 8 });
+    kit.begin(mode, { stage: 10 });
     if (mode === 'dopa') kit.tapOut();
     else kit.solve('n196', 27);
     need(await kit.until(function () { return $('.card'); }, 4000), '札が出ない');
@@ -142,7 +146,7 @@
     return { ok: true, detail: '結果まで ' + Math.round(ms) + 'ms、粒は最大 ' + most };
   });
 
-  finale('途中で閉じても、かけらは1回だけで、続きは残らない。面が8つでも5つでも、その数だけ登る', null, async function () {
+  finale('途中で閉じても、かけらは1回だけで、続きは残らない。メダルの数だけ登る', null, async function () {
     ui.motionOverride = 'normal';
     for (var i = 0; i < 2; i++) {
       var mode = i ? 'dopa' : 'normal';
@@ -158,17 +162,17 @@
       ui.app.still = false;
       ui.show('finale');
       await kit.sleep(ui.timing().finale.bang - 20);
-      need(seen.join() === (i ? '1,2,3,4,5' : '1,2,3,4,5,6,7,8'), mode + 'の音の段 ' + seen.join());
+      need(seen.join() === '1,2,3,4,5,6,7,8,9,10', mode + 'の音の段 ' + seen.join());
       var text = disk.text;
       ui.open('title');
       need(!$('[data-resume]') && ui.saved.data.progress.shards === result2(state).shards && disk.text === text, mode + '：開き直すと、続きがあるか、かけらが違う');
       await kit.sleep(300);
-      need(ui.app.screen === 'title' && !$('[data-show]') && seen.length === (i ? 5 : 8), mode + '：閉じたあとに続きが動いた');
+      need(ui.app.screen === 'title' && !$('[data-show]') && seen.length === 10, mode + '：閉じたあとに続きが動いた');
     }
   });
   function result2(state) { return Dopa.engine.view(state).result; }
 
-  finale('出た直後の連打は受けず、そのあとは、いつ押してもすぐ結果へ。演出も音の予約も残らず、「もう1回」に届かない', 'dopa', async function (ctx) {
+  finale('出た直後の連打は受けず、そのあとは、いつ押してもすぐ結果へ。演出も音の予約も残らず、「ステージへ」に届かない', 'dopa', async function (ctx) {
     ui.motionOverride = 'normal';
     var T = ui.timing().finale;
     var stops = [ui.timing().guard + 20, T.bang - 60, T.bang + 120, T.peaks[1] + 150];
@@ -192,8 +196,8 @@
         ui.sound.hush = keep;
       }
       need(ui.app.screen === 'result' && hushed === 1 && !$('[data-show]') && !$('.finale'), stops[i] + 'ms で押しても、すぐ結果へ進まない');
-      $('[data-go="again"]').click(); // 続けて押した分
-      need(ui.app.screen === 'result', '「もう1回」に、連打が届いた');
+      kit.click('[data-go="map"]'); // 続けて押した分
+      need(ui.app.screen === 'result', '「ステージへ」に、連打が届いた');
       ui.sound.spy = function (name) { late.push(name); };
       var end = performance.now() + 500;
       while (performance.now() < end) {
@@ -202,15 +206,20 @@
         await kit.sleep(20);
       }
       ui.sound.spy = null;
-      $('[data-go="again"]').click();
-      need(ui.app.screen === 'play', '「もう1回」が始まらない');
+      kit.click('[data-go="map"]');
+      need(ui.app.screen === 'map', '「ステージへ」で一覧へ行けない');
     }
-    need(!kit.mismatch(), kit.mismatch());
   });
 
-  finale('面をやり直して最後まで行っても、また出る。途中でおわった回には出ない。動きを減らす設定では、止まった絵で2秒', 'dopa', async function (ctx) {
+  finale('もう一度最後の面を遊んでも、また出る。途中でおわった回には出ない。動きを減らす設定では、止まった絵で2秒', 'dopa', async function (ctx) {
     ui.motionOverride = 'reduce';
     var T = ui.timing().finale;
+    var again = function () { // 結果 → 一覧 → 10面め
+      kit.click('[data-go="map"]');
+      kit.settleMap();
+      kit.click('.map [data-stage="10"]');
+      need(ui.app.screen === 'play' && kit.view().stage === 10, '始まらない');
+    };
     await toCard('dopa', true);
     kit.tapCell(1, 1);
     for (var i = 0; i < 2; i++) {
@@ -223,15 +232,13 @@
       if (i) break;
       var shards = JSON.parse(disk.text).progress.shards;
       await kit.sleep(ui.timing().guard + 30);
-      $('[data-replay="5"]').click();
+      again();
       kit.tapOut();
-      need(ui.app.screen === 'play', '始まらない');
     }
-    need(JSON.parse(disk.text).progress.shards === shards + result().shards, 'やり直した分のかけらが違う');
+    need(JSON.parse(disk.text).progress.shards === shards + result().shards, '遊び直した分のかけらが違う');
     await kit.sleep(ui.timing().guard + 30);
-    $('[data-replay="5"]').click();
-    kit.click('[data-giveup]');
-    kit.click('[data-giveup]');
+    again();
+    kit.giveUp();
     need(ui.app.screen === 'result' && !$('[data-cleared]') && !$('.crown'), '途中でおわったのに、お祝いになった');
   });
 })();

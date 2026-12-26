@@ -73,7 +73,6 @@
       need($('[data-warn]'), '警告が出ていない');
       kit.click('[data-undo]');
       ['hammer', 'rocket', 'rocket', 'rocket'].forEach(kit.press);
-      kit.click('[data-giveup]');
       var b = view().board.blocks[0];
       var c = kit.middle(b);
       kit.fire('pointerdown', kit.point(c.x, c.y));
@@ -83,6 +82,7 @@
       var shut = view().board.blocks.filter(function (k) { return Dopa.board.tap(view().board, k.id).blocked; })[0];
       kit.tapBlock(shut.id);
       await kit.sleep(100);
+      kit.click('[data-go="map"]');
       var names = log.map(function (x) { return x.sound; });
       need(['grab', 'land', 'warn', 'undo', 'pick', 'no'].every(function (n) { return names.indexOf(n) >= 0; }), '試していない音がある: ' + names.join());
       need(!log.buzzes(), '出さない場面で震えた: ' + log.buzzes());
