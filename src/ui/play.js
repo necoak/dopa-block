@@ -195,7 +195,7 @@
       warn: '消せない手が ふえてるよ！', // 余裕が少ない（弱い警告）
       warnHard: 'もう むだにできない！', // 強い警告。回数は言わない（下ごしらえが要る盤では、その数より早く終わるので）
       warnNone: 'もう ミスできない！',
-      warnItem: 'アイテムの 出しどき！', // 手数だけでは、もう足りない
+      warnItem: ['0手で アイテム、＋', '手！'], // 手数だけでは、もう足りない。増えるのは、0手のときに使ったときだけ（D-053）
       over: 'ここまで！', overLeft: 'のこり ', overNeed: ['個 出すには、あと ', ' いるよ'], overItem: 'アイテムを つかっても とどかないよ', back: '1手もどす', result: 'けっかを見る' },
     dopa: { stage: 'めん', left: 'ブロック', end: 'おわる', sure: 'もう1かいで おわる', here: 'この めんで', count: 'こ', score: 'スコア', total: 'スコア ぜんぶで', next: 'タップで つぎへ', streak: 'れんぞく', shards: 'かけら' },
   };
@@ -284,7 +284,8 @@
   }
   function drawWarn(low) {
     var w = words();
-    var text = low.level < 2 ? w.warn : low.spare > 0 ? w.warnHard : low.spare < 0 ? w.warnItem : w.warnNone;
+    var more = Dopa.config.items.map(function (i) { return i.stuckMoves; });
+    var text = low.level < 2 ? w.warn : low.spare > 0 ? w.warnHard : low.spare < 0 ? w.warnItem.join(Math.min.apply(null, more)) : w.warnNone;
     var node = el('div', { class: 'warn', 'data-warn': low.level, role: 'status' }, [kit.icon('warn'), el('strong', { 'data-nowrap': true, text: text })]);
     dom.streak.appendChild(node);
     return node;
@@ -377,7 +378,7 @@
 
   // ---- もう消し切れないとき（over）：「ここまで！」 ----
   // 盤は見せたまま、盤の上にわけを、アイテムの並びの場所に「1手もどす」と「けっかを見る」を出す。
-  // もどせるときは選ぶまで待ち、もどせないときは、しばらくで結果へ進む
+  // もどせるときは選ぶまで待つ。もどせないとき（前の版の保存だけ。D-053）は、しばらくで結果へ進む
   function showOver() {
     if (view.phase !== 'over' || dom.over) return;
     var T = ui.timing();
@@ -497,6 +498,7 @@
       box.classList.remove('big');
     }
     dom.fx.querySelectorAll('.label').forEach(function (n) { dom.fx.removeChild(n); });
+    if (dom.moves) dom.moves.querySelectorAll('.plus').forEach(function (n) { dom.moves.removeChild(n); }); // もどしたアイテムの「＋3」
     view.board.blocks.forEach(function (b) {
       var node = nodes[b.id];
       if (!node) {

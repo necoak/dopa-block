@@ -27,7 +27,7 @@
     var app = $('#app').getBoundingClientRect();
     if (r.left < app.left - 0.5 || r.right > app.right + 0.5) return '画面からはみ出す';
     return ['[data-board]', '.head', '.items', '.over-ways', '.shout', '.streak', '.stuck', '.plus'].filter(function (sel) {
-      return $all(sel).some(function (n) { return seen(n) && kit.crosses(r, n.getBoundingClientRect()); });
+      return $all(sel).some(function (n) { return n !== node && seen(n) && kit.crosses(r, n.getBoundingClientRect()); });
     }).join('・');
   }
   function rested(node) { // 動いている札の、止まったときの場所を見る
@@ -50,7 +50,7 @@
     var text = $('[data-over]').textContent;
     var has = [v.blocksLeft + '個', v.moves.need + '手', v.moves.left + '手'].filter(function (t) { return text.indexOf(t) < 0; });
     if (v.phase !== 'over' || v.moves.left < 1 || v.moves.need <= v.moves.left || has.length) return 'わけが足りない: ' + has.join();
-    if (v.canUndo !== (preset === 'over')) return 'もどせるかが違う';
+    if (!v.canUndo || !$('[data-over] [data-undo]')) return '「1手もどす」がない';
     return !touching($('.over-note')) || 'わけが重なる: ' + touching($('.over-note'));
   }, { screen: 'play' });
 
@@ -99,6 +99,8 @@
         // 回数は言わない（その数より早く「ここまで！」になることがある。D-051）
         if (level > 1 && spare > 0) need(node.textContent.indexOf('もう むだにできない！') >= 0 && !/[0-9]/.test(node.textContent), '余裕' + spare + '：' + node.textContent);
         need(!rested(node), '余裕' + spare + '：重なる: ' + rested(node));
+        if (spare < 0) need(node.textContent === '0手で アイテム、＋' + Dopa.config.items[0].stuckMoves + '手！', '余裕' + spare + '：' + node.textContent);
+        need(node.querySelector('strong').getClientRects().length === 1 && node.querySelector('strong').offsetHeight < 30, '余裕' + spare + '：1行に入らない');
         if (words.indexOf(node.textContent) < 0) words.push(node.textContent);
       }
       var from = performance.now();
@@ -258,31 +260,55 @@
     return { ok: true, detail: 'れんぞく ' + streak + ' のあと' };
   });
 
-  kit.moving('「ここまで！」：アイテムのあとは、もどすがなく、少し待つと自動で結果へ。押せば、すぐ結果へ', 'play', 'over-item', async function () {
-    var motions = ['normal', 'reduce', 'normal'];
+  kit.moving('「ここまで！」：アイテムのあとも、選ぶまで待つ。もどすと、使う前の盤・手数・アイテム・知らせ・縁どりにもどり、何度でも選び直せる', 'play', 'over-item', async function () {
+    var motions = ['normal', 'reduce'];
     var waits = [];
-    for (var k = 0; k < 3; k++) {
+    var edged = function (sel) { return getComputedStyle($(sel)).boxShadow.indexOf('0px 0px 0px 3px') >= 0; };
+    // いま見えているもの（盤は mismatch と wrongNumbers が view とくらべる）
+    var face = function () {
+      return JSON.stringify([kit.look(), $('.items').textContent, $all('.items button').map(function (n) { return n.disabled + n.className; }), $all('.add').map(function (n) { return n.hidden; }),
+        $('[data-moves]').getAttribute('data-moves'), $('[data-moves]').getAttribute('data-level'), $('[data-stuck]') && $('[data-stuck]').textContent, $('.play').classList.contains('choosing'), $('#app').getAttribute('data-phase')]);
+    };
+    // 使って終わり、待っても進まず、もどすと、使う前と同じ
+    var useAndBack = async function (key, name) {
+      var state = JSON.stringify(ui.app.state);
+      var before = face();
+      kit.press(key);
+      kit.tapCell(0.5, 0.5);
+      need(view().phase === 'over' && !$('[data-stuck]') && !$('.play').classList.contains('choosing'), name + '：「ここまで！」にならない（' + view().phase + '）');
+      waits.push(await shown(performance.now()));
+      need($all('.over-ways button').length === 2 && !kit.wrongNumbers() && !rested($('.over-note')), name + '：札が違う');
+      need(!seen($('.streak')) && !$('.play').hasAttribute('data-call'), name + '：れんぞくの数字か光が残っている');
+      await kit.sleep(waits.length === 1 ? 2300 : ui.timing().over.guard + 20);
+      need(ui.app.screen === 'play' && $('[data-over]'), name + '：選ぶ前に進んだ');
+      click('[data-undo]');
+      need(!$('[data-over]') && !$('.is-over') && !$('.plus') && !$('[data-warn]'), name + '：札が片付かない');
+      need(JSON.stringify(ui.app.state) === state && face() === before && !kit.mismatch() && !kit.wrongNumbers(), name + '：もどした形が違う: ' + face() + ' / ' + before);
+    };
+    for (var k = 0; k < 2; k++) {
       ui.motionOverride = motions[k];
+      // 止まったところ（stuck）で使ったとき。知らせと縁どりも、もどる
       kit.begin('normal', { stage: 3, movesLeft: 12, items: { bomb: 1 } });
       kit.solve('n006', 12);
-      need(view().phase === 'stuck' && !$('[data-over]'), '止まらない');
-      kit.press('bomb');
-      kit.tapCell(0.5, 0.5);
-      need(view().phase === 'over' && !$('[data-stuck]'), '「ここまで！」にならない');
-      waits.push(await shown(performance.now()));
-      need(!$('[data-undo]') && $all('.over-ways button').length === 1 && !kit.wrongNumbers(), 'もどすがある');
-      need(!seen($('.streak')) && !$('.play').hasAttribute('data-call'), 'れんぞくの数字か光が残っている');
-      var from = performance.now();
-      if (k === 2) {
-        await kit.sleep(ui.timing().over.guard + 20);
-        click('[data-finish]');
-        need(ui.app.screen === 'result', '押しても進まない');
-      } else {
-        need(await kit.until(function () { return ui.app.screen === 'result'; }, 3000), '自動で進まない');
-        var ms = performance.now() - from;
-        need(ms > 1700 && ms < 2400, '自動で進むまで ' + Math.round(ms) + 'ms');
+      need(view().phase === 'stuck' && edged('[data-item="bomb"]') && edged('[data-undo]') && !$('[data-item="bomb"] .add').hidden, '止まらない');
+      for (var i = 0; i < 2; i++) {
+        await useAndBack('bomb', '0手');
+        need(view().phase === 'stuck' && seen($('[data-stuck]')) && $all('[data-stuck]').length === 1 && !rested($('[data-stuck]')), '知らせがもどらないか、重なる');
+        need(edged('[data-item="bomb"]') && edged('[data-undo]') && $('[data-item="bomb"] .count').textContent === '×1' && $('[data-item="bomb"] .add').textContent === '＋3', '縁どりか「＋3」がもどらない');
       }
-      need(Dopa.engine.view(ui.app.state).result.reason === 'hopeless' && !ui.saved.data.run, '終わり方が違うか、途中の回が残っている');
+      // もどしたあとは、その前の1手ももどせる
+      click('[data-undo]');
+      need(view().phase === 'play' && view().moves.left === 1 && !$('[data-stuck]') && !kit.mismatch() && !kit.wrongNumbers(), 'その前の1手がもどせない');
+      // 手数が残っているうち（play）に使ったとき
+      kit.begin('normal', { stage: 3, movesLeft: 20, items: { bomb: 1 } });
+      for (i = 0; i < 20 && view().moves.spare >= 0; i++) kit.putAside();
+      need(view().phase === 'play' && view().moves.spare < 0, '手数が足りない形にならない（' + view().phase + '）');
+      var left = view().moves.left;
+      await kit.until(function () { return !$('[data-warn]'); }, 2000);
+      await useAndBack('bomb', 'とちゅう');
+      need(view().phase === 'play' && view().moves.left === left && !$('[data-stuck]'), '手数が違う');
+      kit.putAside();
+      need(view().moves.left === left - 1, '続きが指せない');
     }
     return { ok: true, detail: '札まで ' + waits.join('ms、') + 'ms' };
   });

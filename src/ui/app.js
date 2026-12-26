@@ -96,7 +96,7 @@
     { screen: 'play', preset: 'warn', run: { mode: 'normal', from: { stage: 3, movesLeft: 22, items: { hammer: 1, bomb: 1 } }, moves: 1 }, look: { warn: true } },
     // 「ここまで！」。1個を動かして元のマスへ戻し、手数を残したまま届かなくなった。1手もどせる
     { screen: 'play', preset: 'over', run: { mode: 'normal', from: { stage: 3, movesLeft: 20, items: {} }, then: [[6, 4, 6], [6, 4, 5]] } },
-    // アイテムを使っても届かなくなった（もどせない）
+    // アイテムを使っても届かなくなった。もどすと、アイテムも返る
     { screen: 'play', preset: 'over-item', run: { mode: 'normal', from: { stage: 3, movesLeft: 12, items: { bomb: 1 } }, moves: 12, use: { item: 'bomb', x: 0, y: 0 } } },
     // 面の終わり。どれも3面め（最短19手、始め30手）を消し切ったところ
     { screen: 'clear', preset: 'great', run: GREAT },

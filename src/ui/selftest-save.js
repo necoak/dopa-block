@@ -113,6 +113,15 @@
         need($('[data-over] [data-undo]') && $('[data-over] [data-finish]'), '札が出ていない');
       },
     },
+    'アイテムで「ここまで！」（もどせる）': {
+      from: ['normal', { stage: 3, movesLeft: 12, items: { bomb: 1 } }],
+      play: function () { kit.solve('n006', 12); kit.press('bomb'); kit.tapCell(0.5, 0.5); },
+      phase: 'over',
+      then: function () {
+        var want = Dopa.engine.apply(ui.app.state, { type: 'undo' }).state;
+        need(want.phase === 'stuck' && want.items.bomb === 1 && $('[data-over] [data-undo]'), '「1手もどす」がない');
+      },
+    },
     'ドパモードの途中': {
       from: ['dopa'],
       play: function () { for (var i = 0; i < 3; i++) kit.tapBlock(openOne()); },
@@ -144,6 +153,16 @@
     });
     return { ok: true, detail: names.join('、') };
   });
+
+  // 前の版で、アイテムを使って「ここまで！」になった回。取り消しの控えがなく、もどせない（D-053）
+  function oldOver() {
+    var run = ui.app.solution.n006.slice(0, 12).reduce(function (state, m) {
+      return Dopa.engine.apply(state, { type: 'move', id: m[0], to: { x: m[1], y: m[2] } }).state;
+    }, ui.app.createFixed('normal', { stage: 3, movesLeft: 12, items: { bomb: 1 } }));
+    run = Dopa.engine.apply(run, { type: 'item', item: 'bomb', x: 0, y: 0 }).state;
+    need(run.phase === 'over' && run.history.length, '「ここまで！」にならない');
+    return Object.assign({}, run, { history: [] });
+  }
 
   saving('つづきから：面の終わりからでも、評価・スコア・もらったアイテム・かけらが同じで、2度もらわない', null, async function () {
     var disk = openWith(ui.app.createFixed('normal', THIRD, 2));
@@ -194,13 +213,13 @@
     return want.progress;
   }
 
-  saving('結果に着く3通りとも、かけらは1回だけ足され、最高スコアはモードごとに残る', null, async function () {
+  saving('結果に着くどの道でも、かけらは1回だけ足され、最高スコアはモードごとに残る', null, async function () {
     var had = Dopa.save.empty();
     had.progress.shards = 40;
     had.progress.records.bestScore = { normal: 5, dopa: 987654 }; // ドパモードの最高は、超えない数
     var seen = [];
     var run = async function (name, mode, from, play) {
-      var disk = openWith(ui.app.createFixed(mode, from), had);
+      var disk = openWith(from.v ? from : ui.app.createFixed(mode, from), had);
       resume();
       need(disk.writes.length === 0, '続きを開いただけで書いた');
       var writes = await play(disk);
@@ -230,9 +249,27 @@
       kit.tapCell(0.5, 0.5);
       need(view().phase === 'over', '「ここまで！」にならない');
       var writes = disk.writes.length;
-      need(await kit.until(function () { return ui.app.screen === 'result'; }, 3500), '自動で結果へ進まない');
+      need(await kit.until(function () { return $('[data-over] [data-undo]'); }, 1500), '「1手もどす」が出ない');
+      await kit.sleep(ui.timing().over.guard + 20);
+      click('[data-finish]');
       return writes;
     });
+    // もどせない回：「けっかを見る」だけが出て、押せばすぐ、押さなくても2秒ほどで進む
+    for (var k = 0; k < 2; k++) {
+      await run('前の版の「ここまで！」' + (k ? '（押す）' : ''), 'normal', oldOver(), async function (disk) {
+        var from = performance.now();
+        need(!$('[data-undo]') && document.querySelectorAll('.over-ways button').length === 1 && !kit.wrongNumbers(), 'もどせない回の札が違う');
+        if (k) {
+          await kit.sleep(ui.timing().over.guard + 20);
+          click('[data-finish]');
+          return 0;
+        }
+        need(await kit.until(function () { return ui.app.screen === 'result'; }, 3500), '自動で結果へ進まない');
+        var ms = performance.now() - from;
+        need(ms > 1700 && ms < 2400, '自動で進むまで ' + Math.round(ms) + 'ms');
+        return 0;
+      });
+    }
     await run('途中で', 'normal', THIRD, function (disk) { kit.solve('n006', 6); return quit(disk); });
     await run('何もしないで', 'normal', THIRD, quit);
     await run('ドパモードの全部クリア', 'dopa', { stage: 5 }, async function (disk) {
