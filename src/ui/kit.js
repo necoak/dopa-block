@@ -92,5 +92,5 @@
   // 大きい数の書き方：3桁ごとに点を入れる
   function number(n) { return String(n).replace(/\B(?=(\d{3})+$)/g, ','); }
 
-  ui.kit = { el: el, place: place, jelly: jelly, gate: gate, icon: icon, stars: stars, number: number };
+  ui.kit = { el: el, place: place, jelly: jelly, gate: gate, icon: icon, stars: stars, number: number, star: MARK_PATHS['★'] };
 })();

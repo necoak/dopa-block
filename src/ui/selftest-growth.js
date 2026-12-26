@@ -243,7 +243,7 @@
         ui.show('result');
         if (mode === 'dopa') {
           kit.click('[data-go="title"]');
-          kit.click('[data-mode="normal"]');
+          kit.enter('normal');
         } else kit.click('[data-go="again"]');
         need(kit.view().mode === 'normal' && kit.view().stage === 1, name + '通常が始まらない');
         need(JSON.stringify(ui.app.state.items) === JSON.stringify(c[2]), name + '持ち物が ' + JSON.stringify(ui.app.state.items));

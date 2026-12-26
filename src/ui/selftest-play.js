@@ -33,7 +33,7 @@
   // 盤を決めて始める（ui.start はシードで盤が変わるので、ブロックの id を名指しする項目では使わない）
   var FULL = { items: { hammer: 1, bomb: 1, rocket: 1 } };
   function begin(mode, from) {
-    ui.app.state = ui.saved.data.run = ui.app.createFixed(mode, from);
+    ui.app.state = ui.saved.data.runs[mode] = ui.app.createFixed(mode, from);
     ui.app.look = null;
     ui.app.still = false;
     ui.show('play');
@@ -1837,13 +1837,15 @@
   });
 
   // ---- タイトル ----
-  moving('タイトル：2つのボタンから、それぞれのモードに入れる', 'title', null, function (ctx) {
+  moving('タイトル：2つのボタンから、それぞれのモードの地図へ行き、主ボタンですぐ始まる', 'title', null, function (ctx) {
     need(ctx.root.textContent.indexOf('準備中') < 0, '「準備中」が残っている');
     ['dopa', 'normal'].forEach(function (mode) {
-      ui.reopen(); // 続きのないタイトル（続きがあるときの2回押しは selftest-save.js）
+      ui.reopen(); // 続きのないタイトル（続きがあるときは selftest-save.js）
       var b = $('button[data-mode="' + mode + '"]');
       need(b.textContent.indexOf(Dopa.config.runs[mode].label) === 0, mode + ' の名前が違う');
       b.click();
+      need($('#app').getAttribute('data-screen') === 'map' && $('[data-map="' + mode + '"]'), mode + ' の地図へ行けない');
+      click('.map [data-primary]');
       need($('#app').getAttribute('data-screen') === 'play' && view().mode === mode && view().stage === 1, mode + ' に入れない');
     });
   });
@@ -1962,7 +1964,17 @@
   });
 
   // 保存の自己テスト（selftest-save.js）も使う道具
+  // タイトルから地図へ行き、新しい回を始める（続きがあれば閉じる。通常は「はじめから」の2回押し、ドパモードは1面め）
+  function enter(mode) {
+    click('[data-mode="' + mode + '"]');
+    need($('[data-map="' + mode + '"]'), mode + ' の地図へ行けない');
+    if (!$('.map [data-resume]')) click('.map [data-primary]');
+    else if (mode === 'dopa') click('[data-stage="1"]');
+    else { click('[data-start]'); click('[data-start]'); }
+    need(ui.app.screen === 'play', mode + ' が始まらない');
+  }
   ui.testKit = {
+    enter: enter,
     $: $, sleep: sleep, until: until, need: need, view: view, point: point, fire: fire, middle: middle, blockOf: blockOf, tapBlock: tapBlock, solve: solve, tapOut: tapOut,
     press: press, click: click, tapCell: tapCell, skipCard: skipCard, wrongCard: wrongCard, wrongNumbers: wrongNumbers, wrongResult: wrongResult, noKanji: noKanji, begin: begin, mismatch: mismatch, moving: moving,
     $all: $all, look: look, crosses: crosses, skipFinale: skipFinale, lastOne: lastOne, dragTo: dragTo, putAside: putAside,

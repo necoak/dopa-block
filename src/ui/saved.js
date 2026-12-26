@@ -1,6 +1,7 @@
-// 残すもの（かけら・記録・音の設定・始めのアイテムの選び・途中の回）を1か所に持つ（docs/api.md 8節「画面とのつなぎ」）。
+// 残すもの（かけら・記録・★とスコア・音の設定・始めのアイテムの選び・途中の回）を1か所に持つ（docs/api.md 8節「画面とのつなぎ」・11.6節）。
 // 開いているあいだの正は saved.data（メモリの中）で、localStorage はその写し。書けなくても data は進む。
-// かけらを足すのは settle だけ。途中の回（data.run）があるときだけ足し、同時に data.run を消すので、同じ回を2度足さない。
+// 途中の回はモードごとに1つ（data.runs）。data.run は前の形で、いつも null。
+// かけらを足すのは settle だけ。そのモードの途中の回があるときだけ足し、同時に消すので、同じ回を2度足さない。
 (function () {
   'use strict';
   var Dopa = (globalThis.Dopa = globalThis.Dopa || {});
@@ -41,7 +42,7 @@
     var added = Dopa.progress.addRun(saved.data.progress, state);
     renew(Dopa.progress.startItems(saved.data.progress), Dopa.progress.startItems(added.progress));
     saved.data.progress = added.progress;
-    saved.data.run = null;
+    saved.data.runs[state.mode] = null;
     return added;
   }
 
@@ -51,30 +52,45 @@
     saved.last = null;
     saved.unsaved = false;
     saved.news = [];
-    if (saved.data.run && saved.data.run.phase === 'result') saved.data.run = null;
+    var runs = saved.data.runs;
+    Object.keys(runs).forEach(function (mode) { if (runs[mode] && runs[mode].phase === 'result') runs[mode] = null; });
+    saved.data.run = null;
   };
 
-  // 新しい回を始める。残っていた回は「おわる」で閉じて、消した分のかけらを足す。書くのは、新しい回といっしょに1回。
-  saved.begin = function (seed, mode) {
+  // タイトルの「つづきから」の回：最後に遊んだモードのもの。なければ、もう1つのモードのもの。どちらもなければ null
+  saved.latest = function () {
+    var runs = saved.data.runs;
+    return runs[saved.data.mode] || runs.normal || runs.dopa;
+  };
+
+  // 新しい回を、at = { island, stage } の面から始める。省くと、地図の次に遊ぶところ（Dopa.progress.map の now）。
+  // 同じモードの残っていた回は「おわる」で閉じて、消した分のかけらを足す（もう1つのモードの回には触らない）。書くのは、新しい回といっしょに1回。
+  saved.begin = function (seed, mode, at) {
     var data = saved.data;
-    var run = data.run;
+    var run = data.runs[mode];
+    var from = at || Dopa.progress.map(data.progress, mode).now;
     if (saved.newsSeen) saved.news = [];
     saved.newsSeen = false;
     if (run) {
-      if (run.phase === 'clear') run = Dopa.engine.apply(run, { type: 'next' }).state; // リールの分は、もう入っている
+      if (run.phase === 'clear') run = Dopa.engine.apply(run, { type: 'next' }).state; // 評価の分は、もう入っている
       if (run.phase !== 'result') run = Dopa.engine.apply(run, { type: 'giveUp' }).state;
       settle(run).steps.forEach(function (s) { if (s.done) saved.news.push(s.model); });
     }
-    data.run = Dopa.engine.create({ seed: seed, mode: mode, startItems: saved.picks(), progress: data.progress });
+    data.mode = mode;
+    data.runs[mode] = Dopa.engine.create({ seed: seed, mode: mode, island: from.island, stage: from.stage, startItems: saved.picks(), progress: data.progress });
     saved.last = null;
     write();
-    return data.run;
+    return data.runs[mode];
   };
 
-  // 回の状態が変わった（操作1回につき1回。ドパモードの面のやり直しを始めたときも）
+  // 回の状態が変わった（操作1回につき1回。ドパモードの面のやり直しを始めたときも）。
+  // 面を消し切ったら、★とスコアを、その回といっしょに1回で書く（あとで失敗しても、ここで閉じても残る）
   saved.note = function (state) {
-    if (state.phase !== 'result') saved.data.run = state;
-    else if (saved.data.run) saved.last = settle(state);
+    var data = saved.data;
+    data.mode = state.mode;
+    if (state.phase === 'clear') data.progress = Dopa.progress.addStars(data.progress, state).progress;
+    if (state.phase !== 'result') data.runs[state.mode] = state;
+    else if (data.runs[state.mode]) saved.last = settle(state);
     else return;
     write();
   };
@@ -82,8 +98,8 @@
   // 見本の結果：かけらが shards 個、記録が records のところへ、終わった回 state が着いた形
   saved.arrive = function (state, shards, records) {
     var old = saved.data.progress;
-    saved.data.progress = { shards: shards, records: Object.assign({}, old.records, records) };
-    saved.data.run = state;
+    saved.data.progress = Object.assign({}, old, { shards: shards, records: Object.assign({}, old.records, records) });
+    saved.data.runs[state.mode] = state;
     saved.note(state);
   };
 

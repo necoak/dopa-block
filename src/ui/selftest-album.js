@@ -184,7 +184,7 @@
     var disk = kit.openWith(null, had(upTo('house') - 3));
     var before = parts($('.album-card [data-model]'));
     need(before && !wrongTitle(), wrongTitle());
-    click('[data-mode="dopa"]');
+    kit.enter('dopa');
     tapSome(5);
     kit.giveUp();
     ui.app.still = true;
@@ -200,13 +200,13 @@
   });
 
   kit.saving('タイトルは、どこまでできていても、続き・知らせ・シリーズの1行が重なっても、1画面に収まる', 'busy', function () {
-    var run = ui.saved.data.run;
+    var run = ui.saved.data.runs.normal;
     var seen = 0;
     [[null, false], [null, true], [run, false], [run, true]].forEach(function (c) {
       MODELS.map(function (m) { return upTo(m.key) - m.need; }).concat(1, ALL - 1, ALL, 99999).forEach(function (shards) {
         ['link', 'moved', null].forEach(function (series) {
           ui.saved.data = had(shards, ['rocket', 'bomb']);
-          ui.saved.data.run = c[0];
+          ui.saved.data.runs.normal = c[0];
           ui.saved.unsaved = c[1];
           ui.app.seriesKind = series;
           [[], MODELS.filter(function (m) { return upTo(m.key) <= shards; }).slice(-2).map(function (m) { return m.key; })].forEach(function (news, i) {
@@ -256,7 +256,7 @@
     $all('[data-start-item]')[0].click();
     $all('[data-start-item]')[0].click();
     need(picked().join() === 'rocket,rocket', '同じものを2つにできない');
-    click('[data-mode="normal"]');
+    kit.enter('normal');
     goes(['rocket', 'rocket'], '始めたとき');
     kit.giveUp();
     ui.app.still = true;
@@ -267,15 +267,14 @@
     kit.reopen();
     need(picked().join() === 'rocket,rocket', '開き直したら、選びが違う');
     // 続きがあるときに変えても、続きの回は変わらない
-    click('[data-mode="normal"]');
+    kit.enter('normal');
     kit.reopen();
     $all('[data-start-item]')[1].click();
     need(picked().join() === 'rocket,hammer', '続きがあると変えられない');
     kit.resume();
     goes(['rocket', 'rocket'], '続きの回');
     kit.reopen();
-    click('[data-mode="normal"]');
-    click('[data-mode="normal"]');
+    kit.enter('normal');
     goes(['rocket', 'hammer'], '新しい回');
     return true;
   });
@@ -284,7 +283,7 @@
   kit.saving('「とじると きえるよ」は、じっさいに書けなくて、かけらがあるときだけ', 'busy', function () {
     var lost = function () { return text('.card-lost') === 'ここでは とじると きえるよ'; };
     var play = function (clear) {
-      click('[data-mode="dopa"]');
+      kit.enter('dopa');
       if (clear) tapSome(1);
       kit.giveUp();
       ui.show('title');
@@ -309,13 +308,12 @@
   // ---- 新しく始めて閉じた回でできた模型（H-024） ----
   kit.saving('続きを閉じて始めた回のかけらで模型ができたら、タイトルと図鑑が「できたよ！」と1回だけ見せる', 'busy', function () {
     var left = function () { // 途中の回（かけらあり）が残っていて、あと1個で「きょうりゅう」ができる
-      kit.openWith(ui.app.createFixed('normal', { stage: 3, items: { hammer: 1 } }), had(upTo('dinosaur') - 1));
+      kit.openWith(ui.app.createIsland('normal', { stage: 3, items: { hammer: 1 } }), had(upTo('dinosaur') - 1));
       kit.resume();
       kit.solve('n006', 6);
       kit.reopen();
       need(!$('[data-new]'), 'できる前から出ている');
-      click('[data-mode="normal"]');
-      click('[data-mode="normal"]');
+      kit.enter('normal');
       need(ui.app.state.items.bomb === 1 && now().models[1].done, 'できていないか、ごほうびがない');
     };
     var end = function () {
@@ -338,7 +336,7 @@
     end();
     click('[data-go="title"]');
     need($('.album-card[data-new]'), 'タイトルに出ない');
-    click('[data-mode="dopa"]');
+    kit.enter('dopa');
     end();
     click('[data-go="title"]');
     need(!wrongTitle(), '始めたのに残っている: ' + wrongTitle());

@@ -1,4 +1,4 @@
-// ドパブロックの画面：タイトル・結果と、画面の切り替え・見本・起動。プレイ画面は src/ui/play.js、図鑑は src/ui/album.js。
+// ドパブロックの画面：タイトル・結果と、画面の切り替え・見本・起動。プレイ画面は src/ui/play.js、図鑑は src/ui/album.js、地図は src/ui/map.js。
 // UI はゲームのルールを持たない（CLAUDE.md「コードの決まり」）。エンジンから受け取った状態とイベントを描くだけ。
 // 画面と見本は Dopa.ui.listScreens()・listPresets() に登録する（docs/api.md 9節）。
 (function () {
@@ -31,8 +31,8 @@
 
   // 画面の一覧（tools/shot.mjs と e2e が読む）
   // clear（面の終わり）は、プレイ画面に札を重ねたもの。遊んでいる途中は play のままで、見本として開いたときだけ clear になる
-  var SCREENS = ['title', 'play', 'clear', 'finale', 'result', 'album'];
-  // 見本と自己テストに出す盤の id（面の順）。ふだんの回は、シードで盤が変わる
+  var SCREENS = ['title', 'map', 'play', 'clear', 'finale', 'result', 'album'];
+  // 前の形（8面・5面）の見本と自己テストに出す盤の id（面の順）。島の回（見本の island）は、いつも島の盤
   var BOARDS = {
     normal: ['n004', 'n005', 'n006', 'n079', 'n129', 'n154', 'n080', 'n196'],
     dopa: ['d006', 'd007', 'd008'],
@@ -46,27 +46,37 @@
     n079: [[5, 3, 0], [14, 5, 4], [4, 4, 6], [10, 3, 5], [13, 2, 5], [0, 0, 4], [3, 0, 3], [11, 0, 3], [13, 5, 4], [15, 4, 3], [0, 4, 3], [1, 3, 3], [7, 0, 3], [10, 0, 3], [12, 5, 5], [4, 0, 3], [6, 3, 5], [8, 3, 5], [9, 3, 6], [2, 5, 3]],
     n129: [[1, 0, 3], [3, 0, 4], [4, 0, 3], [5, 0, 4], [7, 4, 1], [9, 0, 5], [10, 2, 1], [11, 0, 5], [0, 1, 5], [2, 0, 4], [6, 2, 1], [8, 3, 3]],
     n154: [[0, 4, 0], [10, 1, 6], [1, 4, 0], [13, 5, 0], [9, 5, 4], [11, 5, 2], [2, 4, 5], [4, 3, 4], [12, 3, 5], [1, 3, 4], [2, 5, 1], [5, 4, 1], [6, 0, 6], [7, 3, 5], [8, 3, 0], [9, 3, 4], [14, 3, 0], [3, 0, 4]],
+    n159: [[3, 5, 0], [7, 3, 1], [15, 3, 0], [0, 5, 3], [4, 0, 5], [8, 0, 3], [13, 0, 2], [14, 2, 0], [5, 2, 0], [9, 2, 0], [1, 2, 0], [2, 0, 2], [3, 2, 0], [6, 2, 0], [7, 0, 2], [10, 5, 3], [11, 0, 2], [12, 2, 0], [15, 4, 3], [16, 0, 2], [17, 5, 3]],
     n080: [[4, 2, 4], [13, 1, 0], [5, 2, 5], [11, 0, 4], [15, 5, 5], [12, 5, 3], [3, 3, 4], [10, 4, 3], [0, 3, 3], [6, 4, 3], [7, 0, 0], [8, 5, 3], [11, 1, 0], [14, 1, 0], [2, 1, 0], [3, 1, 0], [5, 3, 3], [9, 2, 0], [1, 2, 6], [15, 5, 2]],
     n196: [[0, 5, 2], [4, 4, 2], [17, 4, 4], [18, 5, 4], [2, 0, 6], [9, 5, 6], [12, 0, 5], [20, 0, 0], [22, 5, 5], [13, 5, 5], [15, 5, 5], [8, 5, 5], [16, 0, 5], [17, 0, 7], [18, 0, 7], [3, 4, 5], [7, 4, 5], [10, 5, 5], [11, 0, 7], [19, 5, 5], [21, 5, 5], [0, 1, 6], [1, 1, 0], [4, 1, 0], [5, 0, 0], [6, 1, 0], [14, 0, 7]],
   };
 
   // 見本：開くたびに同じ見た目になる状態（乱数は固定。時刻や終わらないアニメーションを入れない）
   // series：タイトルの見本でシリーズの見分けを上書きする値（ホスト名を見ない）
-  // run：回の作り方。seed と from はエンジンの create へ（boards は BOARDS を足す）、ほかは playOut（下）。
+  // run：回の作り方。seed と from はエンジンの create へ（island があれば島の回、なければ boards に BOARDS を足す）、ほかは playOut（下）。
   // 評価は、指した手から決まる（画面が決めない）。もらうアイテムの種類は seed で変わる
   var THIRD = { stage: 3, items: { hammer: 1, bomb: 1 } };
   // 1面めから遊んで、3面めは置き直しが2手よけい。clear を見本なしで開いたときも、これ
   var GREAT = { mode: 'normal', solve: 3, detours: { 3: [0, 2] }, moves: 19 };
   // 8面を消し切って、評価がいろいろ（result を見本なしで開いたとき）
   var MIXED = { mode: 'normal', solve: 9, detours: { 2: [0, 2], 3: [0, 10], 4: [12, 2], 6: [0, 2], 7: [10, 8] } };
+  // 続きの見本：1つめの島の3面めの途中
+  var LEFT = { mode: 'normal', island: 1, from: THIRD, moves: 8 };
+  // 地図の見本の、面ごとの★とスコア（1つめの島の、1面めから）
+  var HALFWAY = { stars: [3, 2, 4, 1, 3], scores: [1840, 1520, 2960, 980, 2310] };
   var PRESETS = [
     { screen: 'title', preset: 'series-link', series: 'link' },
     { screen: 'title', preset: 'moved', series: 'moved' },
     // left：残っている途中の回（run と同じ作り方）
+    // map：地図のモード。marks：そのモードの1つめの島の★とスコア
     // saved：積み上げたもの [かけら, 始めのアイテムの選び, 記録]。かけら 340 は、2つめの模型の始めのほう（残りの文がいちばん長い）
-    { screen: 'title', preset: 'resume', left: { mode: 'normal', from: THIRD, moves: 8 }, saved: [340] },
+    { screen: 'title', preset: 'resume', left: LEFT, saved: [340] },
     // いちばん混む形：続き、始めのアイテム2つ、シリーズのリンク
-    { screen: 'title', preset: 'busy', series: 'link', left: { mode: 'normal', from: THIRD, moves: 8 }, saved: [12860, ['bomb', 'rocket']] },
+    { screen: 'title', preset: 'busy', series: 'link', left: LEFT, saved: [12860, ['bomb', 'rocket']] },
+    { screen: 'map', preset: 'normal', map: 'normal', marks: HALFWAY, left: { mode: 'normal', island: 1, from: { stage: 6 }, moves: 5 } },
+    { screen: 'map', preset: 'dopa', map: 'dopa', marks: { stars: [4, 4, 3, 4, 4, 3, 4], scores: [2140, 2480, 1960, 2820, 2050, 2390, 3110] } },
+    { screen: 'map', preset: 'save', map: 'normal', marks: HALFWAY },
+    { screen: 'map', preset: 'full', map: 'normal', marks: { stars: [4, 3, 4, 3, 4, 3, 3, 4, 4, 3], scores: [1980, 2240, 2960, 2410, 2310, 2750, 2620, 3180, 2090, 3940] } },
     { screen: 'play', preset: 'normal', run: { mode: 'normal', from: THIRD } },
     { screen: 'play', preset: 'big', run: { mode: 'normal', from: { stage: 8, items: { hammer: 1, bomb: 1, rocket: 1 } } } },
     // 残り1手、ブロック3個。解き方の24手のあと、1手置き直したところ
@@ -136,8 +146,8 @@
   };
 
   // seriesKind：見本で上書きしたシリーズの見分け（undefined なら location.hostname で決める）
-  // state：いまの回。look：見本の途中の形。still：見本として開いた（動かない）
-  var app = { screen: 'title', seriesKind: undefined, state: null, look: null, still: false, solution: SOLUTION, boards: BOARDS, createFixed: createFixed, changed: changed };
+  // state：いまの回。look：見本の途中の形。map：地図のモード。still：見本として開いた（動かない）
+  var app = { screen: 'title', map: 'normal', seriesKind: undefined, state: null, look: null, still: false, solution: SOLUTION, boards: BOARDS, createFixed: createFixed, createIsland: createIsland, changed: changed };
 
   // 回の状態が変わった。プレイ画面（src/ui/play.js の setState）と、面のやり直し（replay）が呼ぶ
   function changed(state) {
@@ -164,6 +174,11 @@
     return Dopa.engine.create({ seed: seed || 1, mode: mode, from: Object.assign({ boards: BOARDS[mode] }, from) });
   }
 
+  // 島1の回を始める（盤は面ごとに決まっている）
+  function createIsland(mode, from, seed) {
+    return Dopa.engine.create({ seed: seed || 1, mode: mode, island: 1, from: from });
+  }
+
   // 見本の回：決まった操作を順に指す。
   // - solve：この面に着くまで、解き方のとおりに消し切る（面の数より大きければ、結果まで）。moves：着いた面の解き方の、始めの何手か（then は、そのあとの手、use は、そのあとに使うアイテム）
   // - detours：{ 面: [何手めのあと, 手数] }。そこで、1個を行ったり来たりさせて手数を使う（れんぞくも途切れる）
@@ -171,10 +186,10 @@
   //   stop：[面, 手数]。その面でそれだけ指したところで「おわる」
   // - quit：最後に、止まるか、もう消し切れなくなるまで置き直して「おわる」
   function playOut(run) {
-    var state = createFixed(run.mode, run.until && run.mode === 'normal' ? { items: { hammer: 99 } } : run.from, run.seed);
+    var state = (run.island ? createIsland : createFixed)(run.mode, run.until && run.mode === 'normal' ? { items: { hammer: 99 } } : run.from, run.seed);
     var solve = function (count) {
       var stage = state.stage;
-      var way = SOLUTION[BOARDS.normal[stage - 1]].slice(0, count);
+      var way = SOLUTION[state.boards[stage - 1].id].slice(0, count);
       var detour = (run.detours && run.detours[stage]) || [-1, 0];
       way.forEach(function (m, i) {
         if (i === detour[0]) for (var k = 0; k < detour[1]; k++) state = wander(state, k);
@@ -239,14 +254,28 @@
       if (PRESETS[i].had) ui.saved.arrive(app.state, PRESETS[i].had[0], PRESETS[i].had[1]);
       if (PRESETS[i].saved) {
         var kept = PRESETS[i].saved;
-        ui.saved.data.progress = { shards: kept[0], records: Object.assign({}, ui.saved.data.progress.records, kept[2]) };
+        var old = ui.saved.data.progress;
+        ui.saved.data.progress = Object.assign({}, old, { shards: kept[0], records: Object.assign({}, old.records, kept[2]) });
         ui.saved.data.startItems = kept[1] || [];
       }
-      if (PRESETS[i].left) ui.saved.data.run = playOut(PRESETS[i].left);
+      if (PRESETS[i].map) app.map = PRESETS[i].map;
+      if (PRESETS[i].marks) mark(app.map, PRESETS[i].marks);
+      if (PRESETS[i].left) {
+        var left = playOut(PRESETS[i].left);
+        ui.saved.data.runs[left.mode] = left;
+        ui.saved.data.mode = left.mode;
+      }
       app.look = PRESETS[i].look || null;
       return true;
     }
     return false;
+  }
+
+  // 1つめの島の★とスコアを入れる（見本だけ）
+  function mark(mode, marks) {
+    var P = Dopa.progress;
+    var one = function (list) { var table = {}; table[mode] = [list]; return table; };
+    ui.saved.data.progress = Object.assign({}, ui.saved.data.progress, { stars: P.cleanStars(one(marks.stars)), scores: P.cleanScores(one(marks.scores)) });
   }
 
   // ---- 画面 ----
@@ -323,56 +352,32 @@
   // 遊び方のひとこと（タイトルのボタンの中）。ドパモードは、ひらがなとカタカナだけ
   var MODE_NOTE = { normal: '指で引いて、同じ色の出口へ', dopa: 'タップで どんどん けす' };
 
-  function modeButton(mode, primary) {
-    return el('button', { type: 'button', 'data-mode': mode, 'data-primary': primary, class: primary ? 'mode primary' : 'mode', onclick: function () { start(mode); } }, [
+  // モードのボタン。そのモードの地図へ行く
+  function modeButton(mode, note, primary) {
+    return el('button', { type: 'button', 'data-mode': mode, 'data-primary': primary, class: primary ? 'mode primary' : 'mode', onclick: function () {
+      app.map = mode;
+      show('map');
+      ui.sound.play('pick');
+    } }, [
       el('span', { 'data-nowrap': true, text: Dopa.config.runs[mode].label }),
-      el('span', { class: 'mode-note', 'data-nowrap': true, text: MODE_NOTE[mode] }),
+      el('span', { class: 'mode-note', 'data-nowrap': true, text: note }),
     ]);
   }
 
-  // 続きがあるときの、新しく始めるボタン。残っている回が終わるので2回押し。1回めで言葉が変わり、ほかを触るか少したつと戻る
-  function againButton(mode) {
-    var timer = 0;
-    var name = el('span', { 'data-nowrap': true });
-    var note = el('span', { class: 'mode-note', 'data-nowrap': true });
-    var node = el('button', { type: 'button', 'data-mode': mode, 'data-confirm': true, class: 'mode', onclick: function () {
-      if (timer) {
-        node.calm();
-        start(mode);
-        return;
-      }
-      timer = setTimeout(node.calm, ui.timing().confirm);
-      draw();
-      ui.sound.play('pick');
-    } }, [name, note]);
-    var draw = function () {
-      node.classList.toggle('sure', Boolean(timer));
-      name.textContent = timer ? 'さいしょから？' : Dopa.config.runs[mode].label;
-      note.textContent = timer ? 'もう1どで はじまる' : 'はじめから';
-    };
-    node.calm = function () {
-      clearTimeout(timer);
-      timer = 0;
-      draw();
-    };
-    draw();
-    return node;
-  }
-
-  // つづきから。どの回の続きか（モードと何面めか）も見せる
+  // つづきから。どの回の続きか（モードと島と何面めか）も見せる
   function resumeButton(run) {
     var v = Dopa.engine.view(run);
     return el('button', { type: 'button', 'data-resume': v.mode, 'data-primary': true, class: 'mode primary', onclick: function () { play(run); } }, [
       el('span', { 'data-nowrap': true, text: 'つづきから' }),
-      el('span', { class: 'mode-note', 'data-nowrap': true, text: v.modeLabel + '・' + v.stage + 'めんめ' }),
+      el('span', { class: 'mode-note', 'data-nowrap': true, text: v.modeLabel + '・' + v.islandLabel + ' ' + v.stage + 'めんめ' }),
     ]);
   }
 
   // タイトルのボタンの並び。続きがあれば「つづきから」が主ボタン
   function titleActions() {
-    var run = ui.saved.data.run;
-    if (!run) return el('div', { class: 'actions' }, [modeButton('dopa', false), modeButton('normal', true)]);
-    return el('div', { class: 'actions' }, [el('div', { class: 'pair' }, [againButton('dopa'), againButton('normal')]), resumeButton(run)]);
+    var run = ui.saved.latest();
+    if (!run) return el('div', { class: 'actions' }, [modeButton('dopa', MODE_NOTE.dopa, false), modeButton('normal', MODE_NOTE.normal, true)]);
+    return el('div', { class: 'actions' }, [el('div', { class: 'pair' }, [modeButton('dopa', 'ちずへ', false), modeButton('normal', 'ちずへ', false)]), resumeButton(run)]);
   }
 
   // 音の入切
@@ -395,7 +400,7 @@
 
   function renderTitle(root) {
     var picker = ui.album.picker();
-    var screen = root.appendChild(
+    root.appendChild(
       el('div', { class: picker ? 'screen title packed' : 'screen title' }, [
         el('div', { class: 'title-head' }, [
           el('h1', { 'data-nowrap': true, text: 'ドパブロック' }),
@@ -413,15 +418,25 @@
       ]),
     );
     ui.saved.newsSeen = true;
-    screen.addEventListener('pointerdown', function (e) {
-      screen.querySelectorAll('[data-confirm]').forEach(function (b) { if (!b.contains(e.target)) b.calm(); });
-    }, true);
+  }
+
+  // ---- 地図 ----
+  function renderMap(root) {
+    var mode = app.map;
+    ui.map.render(root, {
+      mode: mode,
+      run: ui.saved.data.runs[mode],
+      still: app.still,
+      resume: play,
+      start: function (at) { start(mode, at); },
+      back: function () { show('title'); },
+    });
   }
 
   // ---- 回を始める ----
-  // シードは起動時の引数か時刻。盤はシードで変わる
-  function start(mode) {
-    play(ui.saved.begin(ui.params && ui.params.seed ? ui.params.seed : Date.now(), mode));
+  // at：{ island, stage }。省くと、地図の次に遊ぶところから。シードは起動時の引数か時刻（変わるのは、もらうアイテムの種類だけ）
+  function start(mode, at) {
+    play(ui.saved.begin(ui.params && ui.params.seed ? ui.params.seed : Date.now(), mode, at));
   }
 
   // 回 state をプレイ画面で遊ぶ（新しい回も、続きの回も）
@@ -532,7 +547,7 @@
         growth.node,
         el('div', { class: 'actions' }, [
           el('button', { type: 'button', 'data-go': 'title', onclick: on(function () { show('title'); }) }, [el('span', { 'data-nowrap': true, text: w.title })]),
-          el('button', { type: 'button', class: 'primary', 'data-primary': true, 'data-go': 'again', onclick: on(function () { start(v.mode); }) }, [el('span', { 'data-nowrap': true, text: w.again })]),
+          el('button', { type: 'button', class: 'primary', 'data-primary': true, 'data-go': 'again', onclick: on(function () { start(v.mode, v.result.restart ? { island: v.island, stage: v.result.restart } : null); }) }, [el('span', { 'data-nowrap': true, text: w.again })]),
         ]),
       ]),
     );
@@ -545,7 +560,7 @@
     ui.album.render(root, function () { show('title'); });
   }
 
-  var RENDER = { title: renderTitle, play: renderPlay, clear: renderClear, finale: renderFinale, result: renderResult, album: renderAlbum };
+  var RENDER = { title: renderTitle, map: renderMap, play: renderPlay, clear: renderClear, finale: renderFinale, result: renderResult, album: renderAlbum };
 
   function show(screen) {
     app.screen = screen;
@@ -574,6 +589,7 @@
     app.look = null;
     app.still = true;
     app.seriesKind = undefined;
+    app.map = 'normal';
     ui.saved.load();
     ui.sound.on = ui.saved.data.sound;
     if (preset && !loadPreset(screen, preset)) throw new Error('知らない見本: ' + screen + ':' + preset);

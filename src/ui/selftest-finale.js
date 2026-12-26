@@ -98,7 +98,7 @@
     var t = performance.now();
     var writes = disk.writes.length;
     var kept = JSON.parse(disk.text);
-    need(kept.run === null && kept.progress.shards === had + result().shards && result().shards > 0, 'お祝いの前に、かけらが入っていない');
+    need(kept.runs.normal === null && kept.progress.shards === had + result().shards && result().shards > 0, 'お祝いの前に、かけらが入っていない');
     var flashes = [];
     var known = [];
     var most = 0;
@@ -151,7 +151,7 @@
       disk = { text: null, writes: [], getItem: function () { return disk.text; }, setItem: function (k, t) { disk.text = t; disk.writes.push(t); } };
       ui.store.use(function () { return disk; });
       ui.saved.load();
-      ui.saved.data.run = state; // 本物と同じ道（note）で、結果に着かせる
+      ui.saved.data.runs[mode] = state; // 本物と同じ道（note）で、結果に着かせる
       ui.saved.note(state);
       var seen = [];
       ui.sound.spy = function (name, o) { if (name === 'medal') seen.push(o.n); };
@@ -217,7 +217,7 @@
       need(await kit.until(function () { return ui.app.screen === 'finale'; }, 3000), (i + 1) + '回めのお祝いが出ない');
       var t = performance.now();
       need(!document.getAnimations().length && !$('[data-show]') && !wrong(ctx), '動いているか、形が違う: ' + wrong(ctx));
-      need(JSON.parse(disk.text).run === null, '続きが残っている');
+      need(JSON.parse(disk.text).runs.dopa === null, '続きが残っている');
       need(await kit.until(function () { return ui.app.screen === 'result'; }, T.end + 500), '進まない');
       need(performance.now() - t > T.end - 100, '早く進んだ');
       if (i) break;
