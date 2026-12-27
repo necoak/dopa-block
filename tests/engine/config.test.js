@@ -140,7 +140,7 @@ test('企画書7節「保存」：キーは dopablock.v1', () => {
 
 test('見本のゲームと試作（trial）の値が残っていない', () => {
   assert.deepEqual(Object.keys(config).sort(), [
-    'boardGen', 'colors', 'halfStages', 'hint', 'islands', 'islandsSoon', 'items', 'judge', 'models', 'rating', 'rules', 'runs', 'score', 'shapes', 'storage', 'version', 'warn',
+    'boardGen', 'colors', 'halfStages', 'hint', 'islands', 'islandsSoon', 'items', 'judge', 'models', 'rainbow', 'rating', 'rules', 'runs', 'score', 'shapes', 'storage', 'version', 'warn',
   ]);
   assert.deepEqual(Object.keys(config.storage), ['key']);
 });

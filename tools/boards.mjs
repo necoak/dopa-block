@@ -328,7 +328,7 @@ export function checkBoard(Dopa, kind, data, stages = null) {
 }
 
 // 左右の反転と色の入れ替えで同じになる盤は、同じ名前になる。色は、その色の出口の場所で書く（同じ色の出口は1つ）。
-// かべだけがちがう盤は、ちがう名前になる
+// かべだけがちがう盤は、ちがう名前になる。にじ（出口のない色）は、どの出口の場所ともちがう、色の名前のまま書く
 export function lookOf({ w, h, exits, blocks, walls = [] }) {
   const looks = [false, true].map((flip) => {
     const place = {};
@@ -337,7 +337,7 @@ export function lookOf({ w, h, exits, blocks, walls = [] }) {
       const where = flip && upright ? (side === 'left' ? 'right' : 'left') : side;
       place[color] = where + (flip && !upright ? w - at - len : at) + len;
     }
-    const list = blocks.map(([color, x, y, bw, bh]) => place[color] + ':' + (flip ? w - x - bw : x) + y + bw + bh);
+    const list = blocks.map(([color, x, y, bw, bh]) => (place[color] || color) + ':' + (flip ? w - x - bw : x) + y + bw + bh);
     const solid = walls.map(([x, y]) => (flip ? w - 1 - x : x) + '' + y);
     return [Object.values(place), list, solid].map((part) => part.sort().join()).join('|');
   });
@@ -913,7 +913,8 @@ function wallRow(set, found, list) {
 const percent = (rate) => (rate * 100).toFixed(0) + '%';
 
 // 盤のファイルの中での書き方（1盤1行の短い文字列。書き方の説明はファイルの先頭に書き出す）
-const initials = (items) => items.map(([color, side, ...rest]) => color[0] + (typeof side === 'string' ? side[0] : side) + rest.join('')).join('');
+const initialOf = (color) => (color === 'rainbow' ? 'n' : color[0]); // にじは n（r は赤）
+const initials = (items) => items.map(([color, side, ...rest]) => initialOf(color) + (typeof side === 'string' ? side[0] : side) + rest.join('')).join('');
 export const packBoard = (b) => {
   const parts = [b.id, '' + b.w + b.h + b.setups, initials(b.exits), initials(b.blocks)];
   return (wallsOf(b).length ? [...parts, b.walls.flat().join('')] : parts).join(' ');
@@ -937,7 +938,7 @@ ${
 //   id
 //   横・縦・下ごしらえの最少の数（1けたずつ）
 //   出口：1つが4文字。色の頭文字・辺の頭文字・始まり・幅
-//   ブロック：1つが5文字。色の頭文字・x・y・横・縦（並べた順が、盤の中での id）
+//   ブロック：1つが5文字。色の頭文字（にじは n）・x・y・横・縦（並べた順が、盤の中での id）
 //   かべ：1つが2文字。x・y
 // 読み込むときに docs/api.md の形へ広げる。par は、通常ではブロックの数 ＋ 下ごしらえ、ドパモードでは null。
 
@@ -960,7 +961,7 @@ ${islands}  ];
       : ''
   }
   const SIDES = ['top', 'right', 'bottom', 'left'];
-  const colorOf = (initial) => Dopa.config.colors.find((c) => c.key[0] === initial).key;
+  const colorOf = (initial) => (initial === 'n' ? Dopa.config.rainbow : Dopa.config.colors.find((c) => c.key[0] === initial)).key;
 
   function unpack(line, hasPar) {
     const [id, size, exits, blocks, walls] = line.split(' ');

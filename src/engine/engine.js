@@ -286,7 +286,7 @@
   const keep = (state, keys) => Object.fromEntries(keys.map((key) => [key, state[key]]));
 
   function doMove(state, action) {
-    const result = Dopa.board.move(state.board, action.id, action.to);
+    const result = Dopa.board.move(state.board, action.id, action.to, action.side);
     if (result.error) return reject(state, result.error);
     const changes = { movesUsed: state.movesUsed + 1 };
     if (countsMoves(state)) changes.history = state.history.concat(keep(state, MOVE_KEEPS)).slice(-Dopa.config.rules.undoDepth);
@@ -389,9 +389,9 @@
   // 画面が読む形（docs/api.md 7節）
   // -------------------------------------------------------------------------
   function view(state) {
-    const { version, runs, islands, colors, items } = Dopa.config;
+    const { version, runs, islands, colors, rainbow, items } = Dopa.config;
     const { mode, island, phase, stage, stages, board, streak, shards, rated } = state;
-    const markOf = (color) => Dopa.util.find(colors, color).mark;
+    const markOf = (color) => Dopa.util.find(colors.concat(rainbow), color).mark;
     const blocksLeft = board.blocks.length;
     const usable = usableItems(state);
     const helps = phase === 'stuck' ? Dopa.judge.helps(board, state.items) : [];

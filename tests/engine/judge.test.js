@@ -11,6 +11,7 @@ const { loadEngine, loadPoolEngine } = require('../helpers/engine.js');
 const { data, freeze, plain } = require('../helpers/boards.js');
 const { clearable, scene, crumble, KITS } = require('../helpers/brute.js');
 const { solidData, wildBoard, partsOf, hasFarTwins } = require('../helpers/walls.js');
+const { RAINBOW, isRainbow, paintData, wildStart, rainbowScene, hasSameSize } = require('../helpers/rainbow.js');
 
 const Dopa = loadPoolEngine(); // 材料の盤（通常200・ドパモード100）で確かめる
 const J = Dopa.judge;
@@ -269,6 +270,77 @@ test('かべのある盤：ちょうど足りる手数では false と言わな�
     assert.equal(now.blocks.length, 0);
   }
   assert.ok(no >= 8, `1手少ないと気づいた ${no}`);
+  assert.ok(countBoards(list) > 0);
+});
+
+// ---- にじのある盤（docs/api.md 11.10節、docs/backlog.md T-513 の条件2・3・8） ----
+
+test('にじ：ブロックの1種類として、正しく数える（番号か、表の大きさの、どちらかを直し忘れると落ちる）', () => {
+  const exits = [['red', 'top', 0, 2], ['blue', 'bottom', 0, 2]];
+  const shapes = [[1, 1], [1, 2], [2, 1], [2, 2], [1, 3], [3, 1]];
+  for (const [w, h] of shapes) {
+    // 1個だけ。横3マスは、どの出口にも収まらないので、壊すしかない
+    const one = freeze(plain(B.fromData(data(5, 6, exits, [[RAINBOW, 1, 2, w, h]]))));
+    const fits = w < 3;
+    assert.equal(J.canClear(one, 1, NONE), fits, `${w}×${h}`);
+    if (fits) assert.equal(J.need(one), 1);
+    for (const item of ['hammer', 'bomb', 'rocket']) {
+      assert.equal(J.canClear(one, 0, { ...NONE, [item]: 1 }), true, `${w}×${h} ${item}`);
+      assert.deepEqual(plain(J.helps(one, { ...NONE, [item]: 1 })), [item]);
+    }
+  }
+  // 上の出口はにじがふさいでいて、赤は出られない。先ににじが出れば、赤も出る
+  const front = freeze(plain(B.fromData(data(3, 3, exits.slice(0, 1), [['red', 0, 2, 1, 1], [RAINBOW, 0, 1, 2, 1], ['red', 2, 0, 1, 3]]))));
+  assert.equal(clearable(Dopa, front, 3, NONE), true);
+  assert.deepEqual([J.canClear(front, 3, NONE), J.canClear(front, 2, NONE), J.need(front)], [true, false, 3]);
+  // 同じ大きさの赤とにじは、別の種類：赤は、右の出口からは出られない。にじは出られる
+  const wall = Array.from({ length: 6 }, (_, y) => [2, y]);
+  const cut = (color) => freeze(plain(B.fromData(data(5, 6, [['red', 'top', 0, 2], ['blue', 'right', 0, 2]], [['red', 0, 4, 1, 1], [color, 3, 4, 1, 1], [RAINBOW, 4, 4, 1, 1], ['blue', 3, 2, 1, 1]], wall))));
+  assert.deepEqual([J.canClear(cut(RAINBOW), 4, NONE), J.canClear(cut('red'), 4, NONE)], [true, false]);
+});
+
+test('にじ：総当たりとくらべる（200場面。3,000場面は long.js）：本当に届く場面を、1つも false と言わない。黙ってもいない', () => {
+  const rng = Dopa.rng.create('judge-rainbow');
+  const seen = { true: 0, false: 0, said: 0, same: 0, red: 0 };
+  for (let i = 0; seen.true + seen.false < 200; i += 1) {
+    const { board, moves, items } = rainbowScene(Dopa, rng, i % 4 === 3 ? B.fromData(rng.pick(Dopa.boards.normal)) : wildStart(Dopa, rng, i % 2 === 0));
+    assert.ok(board.blocks.some(isRainbow));
+    const truth = clearable(Dopa, board, moves, items, 300);
+    if (truth === null) continue;
+    const said = J.canClear(board, moves, items);
+    assert.notEqual(said, !truth, JSON.stringify([truth, moves, items, plain(board)]));
+    if (moves === 0) assert.equal(J.helps(board, items).length === 0, said === false);
+    seen[truth] += 1;
+    if (said === false) seen.said += 1;
+    if (hasSameSize(board)) seen.same += 1;
+    if (hasSameSize(board, 'red')) seen.red += 1;
+  }
+  assert.ok(seen.true >= 100 && seen.false >= 15 && seen.said >= seen.false * 0.8 && seen.same >= 60 && seen.red >= 20, JSON.stringify(seen));
+});
+
+test('にじのある盤：ちょうど足りる手数では false と言わない。need は、下ごしらえの最少の数まで。調べる盤は、ここでも300まで', async () => {
+  const { findSetups } = await import('../../tools/boards.mjs');
+  const rng = Dopa.rng.create('judge-rainbow-solid');
+  const list = [];
+  let no = 0;
+  for (let i = 0; i < 40; i += 1) {
+    // 下ごしらえの多い盤から作る（にじで、少なくなりやすい）。半分は、かべもある
+    const source = i % 2 ? solidData(Dopa, findSetups, rng, Dopa.boards.normal).data : rng.pick(Dopa.boards.normal.filter((d) => d.setups >= 3));
+    const board = freeze(plain(B.fromData(paintData(rng, plain(source), 1 + rng.int(3)))));
+    const { setups, moves } = findSetups(Dopa, board, { max: source.setups });
+    const par = board.blocks.length + setups;
+    list.push({ board, n: board.blocks.length });
+    assert.equal(needAll(board), par);
+    assert.ok(J.need(board) <= par);
+    if (setups && J.canClear(board, par - 1, NONE) === false) no += 1;
+    let now = board;
+    moves.forEach(({ id, to }, k) => {
+      assert.notEqual(J.canClear(now, par - k, NONE), false);
+      now = B.move(now, id, to).board;
+    });
+    assert.equal(now.blocks.length, 0);
+  }
+  assert.ok(no >= 10, `1手少ないと気づいた ${no}`);
   assert.ok(countBoards(list) > 0);
 });
 

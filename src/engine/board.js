@@ -7,6 +7,7 @@
 // - 1つの操作で盤から変わるのは、引いた・押したブロック1個か、アイテムで壊したブロックだけ（企画書3節、D-020）
 // - 盤は素の値 { w, h, exits: [{ color, side, at, len }], blocks: [{ id, color, x, y, w, h }] }。
 //   かべのある盤だけ walls: [{ x, y }] が付く（docs/api.md 11.2・11.3節）。かべは動かず、壊れず、1手で変わらない
+// - どの出口から出られるかは exitsFor と frontOf だけが決める。にじ（色が config.rainbow.key。11.10節）は、盤の出口の全部
 // - 引数の盤は書き換えない。返す盤は、変わらなかったブロックを引数の盤と共有する
 // - 同じ盤と同じ操作なら、いつも同じ steps を同じ順に返す（並べ方は docs/api.md 3.1節の表）
 //
@@ -32,9 +33,12 @@
     return null;
   }
 
-  function exitOf(board, color) {
-    for (const e of board.exits) if (e.color === color) return e;
-    return null;
+  const isRainbow = (color) => color === Dopa.config.rainbow.key;
+
+  // その色のブロックが出られる出口（なければ空）。にじは全部で、上 → 右 → 下 → 左の順。ほかは、同じ色の1つだけ
+  function exitsFor(board, color) {
+    if (isRainbow(color)) return SIDES.flatMap((side) => board.exits.filter((e) => e.side === side));
+    return board.exits.filter((e) => e.color === color).slice(0, 1);
   }
 
   // 上下の辺の出口か（「幅」は、上下の辺では横、左右の辺では縦のマス数）
@@ -86,12 +90,16 @@
 
   // 出口の前か：出口のある辺に着いていて、幅（左右の辺の出口なら高さ）が出口の範囲に収まっている（企画書3節）
   function isFront(board, exit, x, y, w, h) {
-    if (!exit || !inRange(exit, x, y, w, h)) return false;
+    if (!inRange(exit, x, y, w, h)) return false;
     if (exit.side === 'top') return y === 0;
     if (exit.side === 'bottom') return y + h === board.h;
     if (exit.side === 'left') return x === 0;
     return x + w === board.w;
   }
+
+  // block が (x, y) にいるとき、前にある出口（なければ undefined）。exits は exitsFor の答え。
+  // 角では、にじが2つの出口の前にいることがある。side を渡せばその辺の出口、省けば exits の並びで先のもの
+  const frontOf = (board, exits, { w, h }, { x, y }, side) => exits.find((e) => (!side || e.side === side) && isFront(board, e, x, y, w, h));
 
   // 盤の形（かべも）はそのままで、ブロックだけを入れ替えた盤。かべのない盤には、walls を付けない
   function withBlocks({ w, h, exits, walls }, blocks) {
@@ -123,12 +131,12 @@
     const block = blockOf(board, id);
     if (!block) return [];
     const grid = gridOf(board, block);
-    const exit = exitOf(board, block.color);
+    const exits = exitsFor(board, block.color);
     return flood(board, grid, block, block).map((p) => ({
       x: p.x,
       y: p.y,
       steps: p.steps,
-      exit: isFront(board, exit, p.x, p.y, block.w, block.h),
+      exit: Boolean(frontOf(board, exits, block, p)),
     }));
   }
 
@@ -146,15 +154,20 @@
     return out.reverse();
   }
 
-  function exitFrom(board, id, at) {
+  // 出切るところ { side, out }。にじだけ、出る出口の色 exit も付く
+  function wayOut(board, exit, { color, w, h }, { x, y }) {
+    const found = { side: exit.side, out: outOf(board, exit, x, y, w, h) };
+    return isRainbow(color) ? Object.assign(found, { exit: exit.color }) : found;
+  }
+
+  // side は、出たい辺（省いてよい。docs/api.md 11.10節）
+  function exitFrom(board, id, at, side) {
     const block = blockOf(board, id);
     if (!block) return null;
     const p = at || block;
-    const grid = gridOf(board, block);
-    const exit = exitOf(board, block.color);
-    if (!isFree(board, grid, p.x, p.y, block.w, block.h)) return null;
-    if (!isFront(board, exit, p.x, p.y, block.w, block.h)) return null;
-    return { side: exit.side, out: outOf(board, exit, p.x, p.y, block.w, block.h) };
+    if (!isFree(board, gridOf(board, block), p.x, p.y, block.w, block.h)) return null;
+    const exit = frontOf(board, exitsFor(board, block.color), block, p, side);
+    return exit ? wayOut(board, exit, block, p) : null;
   }
 
   // -------------------------------------------------------------------------
@@ -162,25 +175,27 @@
   // -------------------------------------------------------------------------
   const without = (board, ids) => withBlocks(board, board.blocks.filter((b) => !ids.includes(b.id)));
 
-  // 出口の前 (x, y) まで動いて出た。way は始めのマスからの道順
-  function goOut(board, block, way, by) {
+  // 出口の前まで動いて、found（exitFrom の答え）の出口から出た。way は始めのマスからの道順
+  function goOut(board, block, way, found, by) {
     const { id, color, w, h } = block;
     const { x, y } = way[way.length - 1];
-    const exit = exitOf(board, color);
     const after = without(board, [id]);
     const steps = [
       { type: 'blockMoved', id, path: way, by },
-      { type: 'blockOut', id, color, x, y, w, h, side: exit.side, out: outOf(board, exit, x, y, w, h), last: !after.blocks.length },
+      Object.assign({ type: 'blockOut', id, color, x, y, w, h }, found, { last: !after.blocks.length }),
     ];
     return { board: after, steps, out: true };
   }
 
-  function move(board, id, to) {
+  // side は、角で2つの出口の前にいるときに、押した辺（省いてよい）。その辺の出口の前でなければ、行けない
+  function move(board, id, to, side) {
     const block = blockOf(board, id);
     if (!block) return { error: 'unknownBlock' };
     const way = path(board, id, to);
     if (!way) return { error: 'unreachable' };
-    if (exitFrom(board, id, to)) return goOut(board, block, way, 'drag');
+    const found = exitFrom(board, id, to, side);
+    if (found) return goOut(board, block, way, found, 'drag');
+    if (side) return { error: 'unreachable' };
     if (way.length === 1) return { error: 'samePlace' };
     const { color, w, h } = block;
     const placed = { id, color, x: to.x, y: to.y, w, h };
@@ -191,9 +206,12 @@
   function tap(board, id) {
     const block = blockOf(board, id);
     if (!block) return { error: 'unknownBlock' };
-    const goal = reach(board, id).find((p) => p.exit); // steps の少ない順に並んでいる
-    if (!goal) return { blocked: true, blockers: blockersOf(board, block) };
-    return goOut(board, block, path(board, id, goal), 'tap');
+    const goals = reach(board, id).filter((p) => p.exit); // steps の少ない順に並んでいる
+    if (!goals.length) return { blocked: true, blockers: blockersOf(board, block) };
+    // いちばん近いマス。にじで、同じ近さのマスがいくつもあれば、出る辺が上 → 右 → 下 → 左の順で先のもの（それも同じなら、先に見つけたもの）
+    const near = goals.filter((p) => p.steps === goals[0].steps).map((goal) => ({ goal, found: exitFrom(board, id, goal) }));
+    const [{ goal, found }] = near.sort((a, b) => SIDES.indexOf(a.found.side) - SIDES.indexOf(b.found.side));
+    return goOut(board, block, path(board, id, goal), found, 'tap');
   }
 
   // -------------------------------------------------------------------------
@@ -203,7 +221,7 @@
   // 上右下左の順でいちばんよい1本を探し、その道で重なるブロックを、通る順（同じときは id の小さい順）に返す。
   // かべは、盤の外と同じに通れない。出口に収まらない・かべで届かないなど、道が考えられなければ空
   function blockersOf(board, block) {
-    const exit = exitOf(board, block.color);
+    const exits = exitsFor(board, block.color);
     const grid = gridOf(board, block);
     // そのマスに置いたときに重なるブロックの id。かべに重なるなら null
     const under = (x, y) => {
@@ -232,7 +250,7 @@
     for (let n = 0; n < queue.length; n += 1) {
       for (let len = 0; queue[n] && len < queue[n].length; len += 1) {
         for (const p of (queue[n][len] || []).sort((a, b) => (a.way < b.way ? -1 : 1))) {
-          if (isFront(board, exit, p.x, p.y, block.w, block.h)) return p.hits;
+          if (frontOf(board, exits, block, p)) return p.hits;
           const here = (seen[p.y * board.w + p.x] = seen[p.y * board.w + p.x] || []);
           if (here.some((q) => beaten(p, q))) continue;
           here.push(p);
@@ -349,9 +367,10 @@
       used.forEach((b) => {
         if (x < b.x + b.w && b.x < x + w && y < b.y + b.h && b.y < y + h) out.push(name + '：ブロック' + b.i + ' と重なっている');
       });
-      const exit = exits.find((e) => e.color === color);
-      if (!exit) out.push(name + '：' + color + ' の出口がない');
-      else if ((isVertical(exit.side) ? w : h) > exit.len) out.push(name + '：' + color + ' の出口に収まらない大きさ');
+      const doors = exitsFor({ exits }, color);
+      const fits = doors.some((e) => (isVertical(e.side) ? w : h) <= e.len);
+      if (!doors.length) out.push(name + '：' + color + ' の出口がない');
+      else if (!fits) out.push(name + '：' + (isRainbow(color) ? 'どの出口にも' : color + ' の出口に') + '収まらない大きさ');
       return used.push({ i, color, x, y, w, h });
     });
     for (const e of exits) if (!used.some((b) => b.color === e.color)) out.push(e.color + ' のブロックがない');

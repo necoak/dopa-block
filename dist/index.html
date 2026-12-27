@@ -77,6 +77,10 @@ const colors = [
 ];
 
 
+
+const rainbow = { key: 'rainbow', label: 'にじ', mark: '∩' };
+
+
 const shapes = [
 [1, 1],
 [1, 2],
@@ -252,6 +256,7 @@ Dopa.config = {
 version,
 storage,
 colors,
+rainbow,
 shapes,
 boardGen,
 items,
@@ -464,6 +469,7 @@ Dopa.rng = { create, toSeed };
 
 
 
+
 (function (global) {
 const Dopa = (global.Dopa = global.Dopa || {});
 
@@ -484,9 +490,12 @@ for (const b of board.blocks) if (b.id === id) return b;
 return null;
 }
 
-function exitOf(board, color) {
-for (const e of board.exits) if (e.color === color) return e;
-return null;
+const isRainbow = (color) => color === Dopa.config.rainbow.key;
+
+
+function exitsFor(board, color) {
+if (isRainbow(color)) return SIDES.flatMap((side) => board.exits.filter((e) => e.side === side));
+return board.exits.filter((e) => e.color === color).slice(0, 1);
 }
 
 
@@ -538,12 +547,16 @@ return { x: board.w, y };
 
 
 function isFront(board, exit, x, y, w, h) {
-if (!exit || !inRange(exit, x, y, w, h)) return false;
+if (!inRange(exit, x, y, w, h)) return false;
 if (exit.side === 'top') return y === 0;
 if (exit.side === 'bottom') return y + h === board.h;
 if (exit.side === 'left') return x === 0;
 return x + w === board.w;
 }
+
+
+
+const frontOf = (board, exits, { w, h }, { x, y }, side) => exits.find((e) => (!side || e.side === side) && isFront(board, e, x, y, w, h));
 
 
 function withBlocks({ w, h, exits, walls }, blocks) {
@@ -575,12 +588,12 @@ function reach(board, id) {
 const block = blockOf(board, id);
 if (!block) return [];
 const grid = gridOf(board, block);
-const exit = exitOf(board, block.color);
+const exits = exitsFor(board, block.color);
 return flood(board, grid, block, block).map((p) => ({
 x: p.x,
 y: p.y,
 steps: p.steps,
-exit: isFront(board, exit, p.x, p.y, block.w, block.h),
+exit: Boolean(frontOf(board, exits, block, p)),
 }));
 }
 
@@ -598,15 +611,20 @@ for (; at; at = found[at.prev]) out.push({ x: at.x, y: at.y });
 return out.reverse();
 }
 
-function exitFrom(board, id, at) {
+
+function wayOut(board, exit, { color, w, h }, { x, y }) {
+const found = { side: exit.side, out: outOf(board, exit, x, y, w, h) };
+return isRainbow(color) ? Object.assign(found, { exit: exit.color }) : found;
+}
+
+
+function exitFrom(board, id, at, side) {
 const block = blockOf(board, id);
 if (!block) return null;
 const p = at || block;
-const grid = gridOf(board, block);
-const exit = exitOf(board, block.color);
-if (!isFree(board, grid, p.x, p.y, block.w, block.h)) return null;
-if (!isFront(board, exit, p.x, p.y, block.w, block.h)) return null;
-return { side: exit.side, out: outOf(board, exit, p.x, p.y, block.w, block.h) };
+if (!isFree(board, gridOf(board, block), p.x, p.y, block.w, block.h)) return null;
+const exit = frontOf(board, exitsFor(board, block.color), block, p, side);
+return exit ? wayOut(board, exit, block, p) : null;
 }
 
 
@@ -615,24 +633,26 @@ return { side: exit.side, out: outOf(board, exit, p.x, p.y, block.w, block.h) };
 const without = (board, ids) => withBlocks(board, board.blocks.filter((b) => !ids.includes(b.id)));
 
 
-function goOut(board, block, way, by) {
+function goOut(board, block, way, found, by) {
 const { id, color, w, h } = block;
 const { x, y } = way[way.length - 1];
-const exit = exitOf(board, color);
 const after = without(board, [id]);
 const steps = [
 { type: 'blockMoved', id, path: way, by },
-{ type: 'blockOut', id, color, x, y, w, h, side: exit.side, out: outOf(board, exit, x, y, w, h), last: !after.blocks.length },
+Object.assign({ type: 'blockOut', id, color, x, y, w, h }, found, { last: !after.blocks.length }),
 ];
 return { board: after, steps, out: true };
 }
 
-function move(board, id, to) {
+
+function move(board, id, to, side) {
 const block = blockOf(board, id);
 if (!block) return { error: 'unknownBlock' };
 const way = path(board, id, to);
 if (!way) return { error: 'unreachable' };
-if (exitFrom(board, id, to)) return goOut(board, block, way, 'drag');
+const found = exitFrom(board, id, to, side);
+if (found) return goOut(board, block, way, found, 'drag');
+if (side) return { error: 'unreachable' };
 if (way.length === 1) return { error: 'samePlace' };
 const { color, w, h } = block;
 const placed = { id, color, x: to.x, y: to.y, w, h };
@@ -643,9 +663,12 @@ return { board: after, steps: [{ type: 'blockMoved', id, path: way, by: 'drag' }
 function tap(board, id) {
 const block = blockOf(board, id);
 if (!block) return { error: 'unknownBlock' };
-const goal = reach(board, id).find((p) => p.exit);
-if (!goal) return { blocked: true, blockers: blockersOf(board, block) };
-return goOut(board, block, path(board, id, goal), 'tap');
+const goals = reach(board, id).filter((p) => p.exit);
+if (!goals.length) return { blocked: true, blockers: blockersOf(board, block) };
+
+const near = goals.filter((p) => p.steps === goals[0].steps).map((goal) => ({ goal, found: exitFrom(board, id, goal) }));
+const [{ goal, found }] = near.sort((a, b) => SIDES.indexOf(a.found.side) - SIDES.indexOf(b.found.side));
+return goOut(board, block, path(board, id, goal), found, 'tap');
 }
 
 
@@ -655,7 +678,7 @@ return goOut(board, block, path(board, id, goal), 'tap');
 
 
 function blockersOf(board, block) {
-const exit = exitOf(board, block.color);
+const exits = exitsFor(board, block.color);
 const grid = gridOf(board, block);
 
 const under = (x, y) => {
@@ -684,7 +707,7 @@ put({ x: block.x, y: block.y, hits: [], way: '' });
 for (let n = 0; n < queue.length; n += 1) {
 for (let len = 0; queue[n] && len < queue[n].length; len += 1) {
 for (const p of (queue[n][len] || []).sort((a, b) => (a.way < b.way ? -1 : 1))) {
-if (isFront(board, exit, p.x, p.y, block.w, block.h)) return p.hits;
+if (frontOf(board, exits, block, p)) return p.hits;
 const here = (seen[p.y * board.w + p.x] = seen[p.y * board.w + p.x] || []);
 if (here.some((q) => beaten(p, q))) continue;
 here.push(p);
@@ -801,9 +824,10 @@ if (x < 0 || y < 0 || x + w > data.w || y + h > data.h) out.push(name + '：盤�
 used.forEach((b) => {
 if (x < b.x + b.w && b.x < x + w && y < b.y + b.h && b.y < y + h) out.push(name + '：ブロック' + b.i + ' と重なっている');
 });
-const exit = exits.find((e) => e.color === color);
-if (!exit) out.push(name + '：' + color + ' の出口がない');
-else if ((isVertical(exit.side) ? w : h) > exit.len) out.push(name + '：' + color + ' の出口に収まらない大きさ');
+const doors = exitsFor({ exits }, color);
+const fits = doors.some((e) => (isVertical(e.side) ? w : h) <= e.len);
+if (!doors.length) out.push(name + '：' + color + ' の出口がない');
+else if (!fits) out.push(name + '：' + (isRainbow(color) ? 'どの出口にも' : color + ' の出口に') + '収まらない大きさ');
 return used.push({ i, color, x, y, w, h });
 });
 for (const e of exits) if (!used.some((b) => b.color === e.color)) out.push(e.color + ' のブロックがない');
@@ -906,7 +930,7 @@ dopa: ['d321', 'd338', 'd307', 'd320', 'd315', 'd306', 'd319', 'd314', 'd336', '
 ];
 
 const SIDES = ['top', 'right', 'bottom', 'left'];
-const colorOf = (initial) => Dopa.config.colors.find((c) => c.key[0] === initial).key;
+const colorOf = (initial) => (initial === 'n' ? Dopa.config.rainbow : Dopa.config.colors.find((c) => c.key[0] === initial)).key;
 
 function unpack(line, hasPar) {
 const [id, size, exits, blocks, walls] = line.split(' ');
@@ -936,6 +960,8 @@ islands: ISLANDS,
 <script>
 /* ---- src/engine/judge.js ---- */
 'use strict';
+
+
 
 
 
@@ -992,7 +1018,10 @@ let kinds;
 let cellLo;
 let cellHi;
 let room;
-const CODES = 1 << 14;
+const CODES = ROW * ROW * 64;
+
+
+const colorsOf = () => Dopa.config.colors.concat(Dopa.config.rainbow).map(({ key }) => key);
 
 
 function load(given) {
@@ -1000,8 +1029,9 @@ if (given.w >= ROW || given.h > ROW) return null;
 board = given;
 left = Dopa.config.judge.boards;
 kinds = [];
-cellLo = new Int32Array(CODES);
-cellHi = new Int32Array(CODES);
+const colors = colorsOf();
+cellLo = new Int32Array(colors.length * CODES);
+cellHi = new Int32Array(colors.length * CODES);
 room = cellsOf({ x: 0, y: 0, w: board.w, h: board.h });
 for (const { x, y } of board.walls || []) {
 const at = y * ROW + x;
@@ -1010,7 +1040,7 @@ room[at < HALF ? 0 : 1] &= ~(1 << at);
 return sorted(
 board.blocks.map((block) => {
 const { id, color, x, y, w, h } = block;
-const k = (Dopa.config.colors.findIndex(({ key }) => key === color) * ROW + w) * ROW + h;
+const k = (colors.indexOf(color) * ROW + w) * ROW + h;
 const code = k * 64 + y * ROW + x;
 kinds[k] = kinds[k] || { w, h, lo: 0, hi: 0 };
 
@@ -1506,7 +1536,7 @@ const ITEM_KEEPS = MOVE_KEEPS.concat('items', 'usedItem', 'saved', 'phase', 'his
 const keep = (state, keys) => Object.fromEntries(keys.map((key) => [key, state[key]]));
 
 function doMove(state, action) {
-const result = Dopa.board.move(state.board, action.id, action.to);
+const result = Dopa.board.move(state.board, action.id, action.to, action.side);
 if (result.error) return reject(state, result.error);
 const changes = { movesUsed: state.movesUsed + 1 };
 if (countsMoves(state)) changes.history = state.history.concat(keep(state, MOVE_KEEPS)).slice(-Dopa.config.rules.undoDepth);
@@ -1609,9 +1639,9 @@ return out;
 
 
 function view(state) {
-const { version, runs, islands, colors, items } = Dopa.config;
+const { version, runs, islands, colors, rainbow, items } = Dopa.config;
 const { mode, island, phase, stage, stages, board, streak, shards, rated } = state;
-const markOf = (color) => Dopa.util.find(colors, color).mark;
+const markOf = (color) => Dopa.util.find(colors.concat(rainbow), color).mark;
 const blocksLeft = board.blocks.length;
 const usable = usableItems(state);
 const helps = phase === 'stuck' ? Dopa.judge.helps(board, state.items) : [];

@@ -33,6 +33,10 @@
     { key: 'green', label: '緑', mark: '◆' },
   ];
 
+  // にじ（docs/stage-plan.md 5節、docs/api.md 11.10節。D-086）。盤の全部の出口から出られるブロックの色。
+  // 出口の色にはならず、盤の色の数にも数えないので、colors には入れない。mark は、画面が絵を選ぶ目印
+  const rainbow = { key: 'rainbow', label: 'にじ', mark: '∩' };
+
   // 使ってよいブロックの大きさ [横, 縦]
   const shapes = [
     [1, 1],
@@ -209,6 +213,7 @@
     version,
     storage,
     colors,
+    rainbow,
     shapes,
     boardGen,
     items,

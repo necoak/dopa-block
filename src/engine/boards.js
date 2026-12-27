@@ -6,7 +6,7 @@
 //   id
 //   横・縦・下ごしらえの最少の数（1けたずつ）
 //   出口：1つが4文字。色の頭文字・辺の頭文字・始まり・幅
-//   ブロック：1つが5文字。色の頭文字・x・y・横・縦（並べた順が、盤の中での id）
+//   ブロック：1つが5文字。色の頭文字（にじは n）・x・y・横・縦（並べた順が、盤の中での id）
 //   かべ：1つが2文字。x・y
 // 読み込むときに docs/api.md の形へ広げる。par は、通常ではブロックの数 ＋ 下ごしらえ、ドパモードでは null。
 
@@ -73,7 +73,7 @@
   ];
 
   const SIDES = ['top', 'right', 'bottom', 'left'];
-  const colorOf = (initial) => Dopa.config.colors.find((c) => c.key[0] === initial).key;
+  const colorOf = (initial) => (initial === 'n' ? Dopa.config.rainbow : Dopa.config.colors.find((c) => c.key[0] === initial)).key;
 
   function unpack(line, hasPar) {
     const [id, size, exits, blocks, walls] = line.split(' ');

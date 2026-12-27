@@ -11,6 +11,8 @@
 //   その1手が、出す1手と同じだけかかっている
 // - アイテムは、手数が0のときに使うと手数が増える（config.items の stuckMoves）。だから手数は、多くても、増える分を全部足した数
 // - かべ（docs/api.md 11.3節）は動かず、壊れないので、上のどれも変わらない。マス目を作るときに、空きマスから除くだけ
+// - にじ（11.10節）は、出られる出口が増えるだけで、どの出口から出ても残る盤は同じなので、上のどれも変わらない。
+//   5番めの色として数えるだけ（番号も、表の大きさも、colorsOf から。片方だけ直すと、例外なしで、まだできる回を終わらせる）
 //
 // 下ごしらえの数え方は tools/boards.mjs と同じ（出せるものを全部出す → 置き直し1手ずつの幅優先）。
 // 遊んでいる端末で毎手動くので、マスの集まりを32ビットの整数2つ（lo・hi）で持つ：横8マスずつ並べた64マスで、
@@ -55,7 +57,10 @@
   let cellLo; // code ごとの、そこにいるときのマスの集まり
   let cellHi;
   let room; // ブロックが1つもないときの空きマス [lo, hi]（盤のマスから、かべを除いたもの）
-  const CODES = 1 << 14; // code の数（色4つ × 横8 × 縦8 × 64マス）
+  const CODES = ROW * ROW * 64; // 1つの色の code の数（横8 × 縦8 × 64マス）
+
+  // ブロックの色の全部。種類の番号と、表の大きさを決める
+  const colorsOf = () => Dopa.config.colors.concat(Dopa.config.rainbow).map(({ key }) => key);
 
   // 盤を入れて、その codes を返す。調べられない大きさの盤なら null
   function load(given) {
@@ -63,8 +68,9 @@
     board = given;
     left = Dopa.config.judge.boards;
     kinds = [];
-    cellLo = new Int32Array(CODES);
-    cellHi = new Int32Array(CODES);
+    const colors = colorsOf();
+    cellLo = new Int32Array(colors.length * CODES);
+    cellHi = new Int32Array(colors.length * CODES);
     room = cellsOf({ x: 0, y: 0, w: board.w, h: board.h });
     for (const { x, y } of board.walls || []) {
       const at = y * ROW + x;
@@ -73,7 +79,7 @@
     return sorted(
       board.blocks.map((block) => {
         const { id, color, x, y, w, h } = block;
-        const k = (Dopa.config.colors.findIndex(({ key }) => key === color) * ROW + w) * ROW + h;
+        const k = (colors.indexOf(color) * ROW + w) * ROW + h;
         const code = k * 64 + y * ROW + x;
         kinds[k] = kinds[k] || { w, h, lo: 0, hi: 0 };
         // 置けるマスと出口の前は、同じ種類のブロックの1個ずつの「ほかにブロックがなければ行けるところ」を合わせたもの。
