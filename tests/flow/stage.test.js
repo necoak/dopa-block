@@ -9,8 +9,9 @@ const assert = require('node:assert/strict');
 const fs = require('node:fs');
 const vm = require('node:vm');
 const path = require('node:path');
-const { loadEngine, loadPoolEngine, engineFiles, ROOT } = require('../helpers/engine.js');
+const { loadEngine, engineFiles, ROOT } = require('../helpers/engine.js');
 const G = require('./grid.js');
+const { loadMaterial } = require('./material.js');
 const { solve } = require('./solver.js');
 const D = require('./design.js');
 
@@ -197,11 +198,18 @@ test('D-064・11.2節：島1の盤。20面で同じ盤は使わない。通常�
   }
 });
 
-// 島の盤を、実装の道具（tools/boards.mjs）を使わずに確かめる。解くのは ./grid.js
-test('11.1〜11.3節・T-507：どの島の盤も、面の行の大きさ・色・下ごしらえ・かべの数どおりで解ける。ドパモードは順によらず消し切れる。かべの盤は、島で使っていない材料の盤から1つに決まり、重ならない', () => {
-  const material = loadPoolEngine().boards;
+// 島の盤を、実装の道具（tools/boards.mjs）を使わずに確かめる。解くのは ./grid.js。
+// 島の数と材料の種類（かべ・にじ・このあとの仕掛け）によらない形。面の行に仕掛けの幅（walls・rainbow など）があれば、
+// 盤の同じ名前の一覧の長さか、色の名前か印（blocks[i][5]）がその名前のブロックの数で数える
+const BASIC = ['w', 'h', 'colors', 'setups'];
+const countOf = (data, key) => (Array.isArray(data[key]) ? data[key].length : data.blocks.filter((b) => b[0] === key || (b[5] && key in b[5])).length);
+test('11.1〜11.3・11.10節：どの島の盤も、面の行の大きさ・色・下ごしらえ・仕掛けの数どおりで解ける。ドパモードは順によらず消し切れる。島2から先の盤は、島1で使っていない材料の盤から1つに決まり、重ならない', () => {
+  const material = loadMaterial().base;
   const same = (a, b) => JSON.stringify(a) === JSON.stringify(b);
   const inRange = (n, [low, high]) => n >= low && n <= high;
+  const colors = plain(Dopa.config.colors).map((c) => c.key);
+  // もとの盤のブロックと同じか。色のブロックは色も、特別な色（にじなど）は場所と大きさだけを見る（api.md 11.10節）
+  const fits = (b, v) => same(b.slice(1, 5), v.slice(1, 5)) && (!colors.includes(b[0]) || b[0] === v[0]);
   let seed = 23;
   const rand = () => (seed = (seed * 48271) % 2147483647) / 2147483647;
   for (const mode of MODES) {
@@ -214,11 +222,16 @@ test('11.1〜11.3節・T-507：どの島の盤も、面の行の大きさ・色�
       assert.equal(ids.length, rows.length, `島${island} ${mode}`);
       ids.forEach((id, i) => {
         const data = plain(boardData(mode, id));
-        const row = rows[i];
+        const row = plain(rows[i]);
         const where = `島${island} ${mode} ${i + 1}面 ${id}`;
         const walls = data.walls || [];
         assert.deepEqual([data.w, data.h, data.exits.length], [row.w, row.h, row.colors], where);
         assert.ok(inRange(walls.length, row.walls), `${where}：かべ ${walls.length}`);
+        for (const key of Object.keys(row).filter((k) => !BASIC.includes(k))) assert.ok(inRange(countOf(data, key), row[key]), `${where}：${key} が ${countOf(data, key)}`);
+        // 行にない特別な色は置かない（島1・2に、にじはない）
+        for (const b of data.blocks) if (!colors.includes(b[0])) assert.ok(row[b[0]] && row[b[0]][1] > 0, `${where}：${b[0]}`);
+        // どの出口の色にも、その色のブロックがある
+        for (const [color] of data.exits) assert.ok(data.blocks.some((b) => b[0] === color), `${where}：${color} の出口に合うブロックがない`);
         assert.deepEqual(plain(B.problems(data)), [], where);
         const g = G.load(data);
         const found = G.solve(g);
@@ -239,12 +252,14 @@ test('11.1〜11.3節・T-507：どの島の盤も、面の行の大きさ・色�
           assert.ok(x >= 0 && y >= 0 && x < data.w && y < data.h, `${where}：はみ出し`);
           assert.ok(!taken.has(`${x},${y}`) && !gates.has(`${x},${y}`), `${where}：かべ ${x},${y}`);
         }
-        looks.push(JSON.stringify([data.w, data.h, data.exits, [...data.blocks].map(String).sort(), walls.map(String).sort()]));
-        // D-066(3)・D-082：材料の盤のブロックを0〜2個はずして、かべを置いた盤。もとの盤は1つに決まる
-        if (!walls.length) return;
+        // 盤の見た目（仕掛けの一覧も入れる）
+        const extra = Object.keys(data).filter((k) => !['id', 'w', 'h', 'setups', 'par', 'exits', 'blocks'].includes(k)).sort().map((k) => [k, data[k].map(String).sort()]);
+        looks.push(JSON.stringify([data.w, data.h, data.exits, [...data.blocks].map((b) => JSON.stringify(b)).sort(), extra]));
+        // D-066(3)・D-082・11.10節：材料の盤のブロックを0〜2個はずして、仕掛けを足した盤。もとの盤は1つに決まる
+        if (island === 1) return;
         const from = material[mode].filter(
-          (d) => d.w === data.w && d.h === data.h && same(plain(d.exits), data.exits) && d.blocks.length - data.blocks.length <= 2
-            && data.blocks.every((b) => plain(d.blocks).some((v) => same(v, b))),
+          (d) => d.w === data.w && d.h === data.h && same(plain(d.exits), data.exits) && d.blocks.length - data.blocks.length >= 0 && d.blocks.length - data.blocks.length <= 2
+            && data.blocks.every((b) => plain(d.blocks).some((v) => fits(b, v))),
         );
         assert.equal(from.length, 1, `${where}：もとの盤 ${from.map((d) => d.id)}`);
         assert.ok(!island1.has(from[0].id), `${where}：もとの盤 ${from[0].id} は島1で使っている`);
@@ -253,7 +268,21 @@ test('11.1〜11.3節・T-507：どの島の盤も、面の行の大きさ・色�
     }
     assert.equal(new Set(looks).size, looks.length, `${mode}：同じ盤が2つの面にある`);
     assert.equal(new Set(bases).size, bases.length, `${mode}：同じもとの盤を2つの面で使う ${bases}`);
-    assert.equal(bases.length, Dopa.config.islands.slice(1).flatMap((i) => i[mode]).filter((r) => r.walls[1] > 0).length, mode);
+    assert.equal(bases.length, Dopa.config.islands.slice(1).flatMap((i) => i[mode]).length, mode);
+  }
+});
+
+// api.md 11.10節の表の、ステージ 3 の行（T-514）。config を読まずに書き写す
+test('11.10節の表：ステージ 3 の通常10面とドパモード10面の、大きさ・色・下ごしらえ・にじ・かべの数', () => {
+  const normal = [
+    [5, 6, 3, [1, 1], [1, 2], [0, 0]], [5, 6, 4, [1, 2], [1, 2], [0, 0]], [6, 7, 3, [2, 3], [1, 2], [0, 0]], [6, 7, 4, [2, 3], [1, 2], [0, 0]], [5, 6, 3, [0, 0], [2, 3], [0, 0]],
+    [6, 7, 4, [3, 3], [2, 3], [2, 4]], [6, 7, 3, [3, 3], [2, 3], [2, 4]], [6, 7, 4, [4, 4], [2, 3], [3, 5]], [5, 6, 3, [0, 0], [2, 3], [0, 0]], [6, 8, 4, [4, 5], [2, 3], [3, 6]],
+  ];
+  const dopa = Array.from({ length: 10 }, (_, i) => [5, 6, 3, [0, 0], i < 2 ? [1, 2] : [2, 3], i < 2 ? [0, 0] : [0, 2]]);
+  const island = plain(Dopa.config.islands[2]);
+  assert.deepEqual([island.key, island.label], ['rainbow', 'ステージ 3']);
+  for (const [mode, want] of [['normal', normal], ['dopa', dopa]]) {
+    assert.deepEqual(island[mode].map((r) => [r.w, r.h, r.colors, r.setups, r.rainbow, r.walls]), want, mode);
   }
 });
 
