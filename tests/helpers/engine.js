@@ -18,8 +18,9 @@ function engineFiles() {
   return order.map((name) => path.join(ENGINE_DIR, name));
 }
 
-function run(files) {
-  const sandbox = { console };
+// files を、1つの新しい世界に順に読み込む。more は、その世界に足すもの（画面のファイルを読むときの localStorage など）
+function run(files, more) {
+  const sandbox = { console, ...more };
   sandbox.globalThis = sandbox;
   const context = vm.createContext(sandbox);
   for (const file of files) {
@@ -61,4 +62,4 @@ function loadConfig() {
   return structuredClone(loadEngine().config);
 }
 
-module.exports = { loadEngine, loadPoolEngine, loadMadeEngine, loadWallEngine, loadRainbowEngine, loadConfig, engineFiles, ROOT, ENGINE_DIR, POOL_FILE, madeFile };
+module.exports = { run, loadEngine, loadPoolEngine, loadMadeEngine, loadWallEngine, loadRainbowEngine, loadConfig, engineFiles, ROOT, ENGINE_DIR, POOL_FILE, madeFile };
