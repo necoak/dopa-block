@@ -119,7 +119,7 @@
   // =========================================================================
   // 入れるのは、できている島だけ。1つが1面で、その面に置く盤の条件（盤そのものは Dopa.boards.islands）。
   // w・h は横と縦のマス、colors は色の数、setups は下ごしらえ（出さずに置き直す手）の最少の数の幅（両端を含む）、
-  // walls は、かべの数の幅（両端を含む）。
+  // walls は、かべの数の幅（両端を含む）。rainbow は、にじの数の幅（両端を含む。ない行は0個。docs/api.md 11.10節）。
   // label は画面に出す名前。両方のモードで同じなので、漢字は使わない（D-074）
   const islands = [
     {
@@ -158,10 +158,28 @@
       // かべの数のほかは、10面とも同じ条件。1・2面めは紹介なので、かべを少なくする
       dopa: Array.from({ length: 10 }, (_, i) => ({ w: 5, h: 6, colors: 3, setups: [0, 0], walls: i < 2 ? [1, 2] : [2, 4] })),
     },
+    {
+      key: 'rainbow', // にじ（どの色の出口からも出られるブロック）の島。後半は、かべも少し混ぜる
+      label: 'ステージ 3',
+      normal: [
+        { w: 5, h: 6, colors: 3, setups: [1, 1], rainbow: [1, 2], walls: [0, 0] }, // 1 やさしい（にじの紹介）
+        { w: 5, h: 6, colors: 4, setups: [1, 2], rainbow: [1, 2], walls: [0, 0] }, // 2 やさしい
+        { w: 6, h: 7, colors: 3, setups: [2, 3], rainbow: [1, 2], walls: [0, 0] }, // 3 ふつう
+        { w: 6, h: 7, colors: 4, setups: [2, 3], rainbow: [1, 2], walls: [0, 0] }, // 4 ふつう
+        { w: 5, h: 6, colors: 3, setups: [0, 0], rainbow: [2, 3], walls: [0, 0] }, // 5 息抜き（スイスイ）
+        { w: 6, h: 7, colors: 4, setups: [3, 3], rainbow: [2, 3], walls: [2, 4] }, // 6 ふつう
+        { w: 6, h: 7, colors: 3, setups: [3, 3], rainbow: [2, 3], walls: [2, 4] }, // 7 ふつう
+        { w: 6, h: 7, colors: 4, setups: [4, 4], rainbow: [2, 3], walls: [3, 5] }, // 8 難しい
+        { w: 5, h: 6, colors: 3, setups: [0, 0], rainbow: [2, 3], walls: [0, 0] }, // 9 息抜き（スイスイ）
+        { w: 6, h: 8, colors: 4, setups: [4, 5], rainbow: [2, 3], walls: [3, 6] }, // 10 山場
+      ],
+      // にじとかべの数のほかは、10面とも同じ条件。1・2面めは紹介なので、にじを少なくして、かべは置かない
+      dopa: Array.from({ length: 10 }, (_, i) => ({ w: 5, h: 6, colors: 3, setups: [0, 0], rainbow: i < 2 ? [1, 2] : [2, 3], walls: i < 2 ? [0, 0] : [0, 2] })),
+    },
   ];
 
   // まだ作っていない島の名前（docs/api.md 11.1節）。読むのは一覧だけ。島ができたら islands に足して、ここから外す
-  const islandsSoon = ['ステージ 3', 'ステージ 4', 'ステージ 5'];
+  const islandsSoon = ['ステージ 4', 'ステージ 5'];
 
   // 半分の面の数（docs/stage-plan.md 3節「前半と後半」。D-068）。通常で始められるのは、半分の始め（1面めと、セーブポイントの6面め）だけ
   const halfStages = 5;

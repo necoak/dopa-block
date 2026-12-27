@@ -494,6 +494,42 @@ test('10回めの試遊の版が書いた保存（32場面。ステージ2の途
   }
 });
 
+test('10回めの試遊の版で、ステージ2の10面めまで済んだ保存：3-1 が次に遊ぶ所になり、そこから遊べる。★・スコア・記録・途中の回は残る', () => {
+  const saved = Object.fromEntries(PLAYED['0bb47f2']);
+  const read = (name) => ({ before: JSON.parse(saved[name]), after: parsed(saved[name]) });
+  // [保存の名前, ステージ2まで済んだモード, 残る途中の回]
+  const table = [
+    ['通常：ステージ2をクリアした結果（ドパモードは途中）', ['normal'], ['dopa']],
+    ['ドパモード：ステージ2をクリアした結果（通常は2回めの途中）', ['normal', 'dopa'], ['normal']],
+    ['通常：2回めのステージ2をクリアした結果（両方のモードとも、ステージ2まで済み）', ['normal', 'dopa'], []],
+    ['通常：3回めの 2-1 の途中（両方のモードとも、ステージ2まで済み）', ['normal', 'dopa'], ['normal']],
+  ];
+  for (const [name, modes, running] of table) {
+    const { before, after: { data, broken } } = read(name);
+    assert.equal(broken, false, name);
+    for (const key of ['stars', 'scores', 'shown']) {
+      for (const mode of ['normal', 'dopa']) {
+        assert.deepEqual(data.progress[key][mode].slice(0, 2), before.progress[key][mode], `${name} ${key} ${mode}`);
+        assert.deepEqual(data.progress[key][mode][2], ZERO, `${name} ${key} ${mode}：ステージ3はまだ0`);
+      }
+    }
+    assert.deepEqual([data.progress.records, data.progress.shards, data.runs], [before.progress.records, before.progress.shards, before.runs], name);
+    assert.deepEqual(['normal', 'dopa'].filter((mode) => data.runs[mode]), running, name);
+    for (const mode of modes) {
+      const { now, islands } = plain(Dopa.progress.map(data.progress, mode));
+      assert.deepEqual([now, islands[2].open, islands[2].stages.map((s) => s.open)], [{ island: 3, stage: 1 }, true, [true, ...Array(9).fill(false)]], `${name} ${mode}`);
+      // 始めて、書いて読んでも、その回と前の★が残る
+      const state = E.create({ seed: 1, mode, ...now });
+      const again = parsed(S.serialize({ ...data, runs: { ...data.runs, [mode]: state } }));
+      assert.deepEqual([again.broken, again.data.runs[mode], again.data.progress], [false, plain(state), data.progress], `${name} ${mode}`);
+      assert.deepEqual([state.island, state.stage, state.board.blocks.some((b) => b.color === 'rainbow')], [3, 1, true]);
+    }
+  }
+  // まだ済んでいないモードでは、ステージ3は開かない
+  const { after } = read(table[0][0]);
+  assert.equal(plain(Dopa.progress.map(after.data.progress, 'dopa')).islands[2].open, false);
+});
+
 test('試遊の版の途中の回（9回めの26個と、10回めの39個）：読んだあと、結果まで続けて遊べる（途中で書いて読み直しても同じ）', () => {
   for (const [version, count] of [['c671554', 26], ['0bb47f2', 39]]) {
     let runs = 0;

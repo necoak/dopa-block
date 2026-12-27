@@ -88,7 +88,7 @@ test('企画書5節「評価」：言葉・順・区切り・かけらの倍率�
 test('ステージ制 5・6節と「島1の盤」の表：できている島とまだの島を合わせると5つ。島1の10面の盤の大きさ・色・下ごしらえが表と同じで、かべはない', () => {
   // 島ができたら、islandsSoon の先頭から islands の終わりへ移る（docs/api.md 11.1節）。名前は、どこまでできていても、合わせて順にこの5つ
   assert.deepEqual([...config.islands.map((i) => i.label), ...config.islandsSoon], ['ステージ 1', 'ステージ 2', 'ステージ 3', 'ステージ 4', 'ステージ 5']);
-  assert.deepEqual(config.islands.slice(0, 2).map((i) => i.key), ['start', 'wall']);
+  assert.deepEqual(config.islands.slice(0, 3).map((i) => i.key), ['start', 'wall', 'rainbow']);
   assert.equal(new Set(config.islands.map((i) => i.key)).size, config.islands.length);
   for (const label of [...config.islands.map((i) => i.label), ...config.islandsSoon]) assert.match(label, /^[ぁ-ゖァ-ヺー 0-9]+$/, 'どちらのモードも同じ名前なので、漢字は使えない');
   const [start] = config.islands;
@@ -105,6 +105,18 @@ test('島2（かべ）：面ごとの盤の大きさ・色・下ごしらえの�
   const rows = (list) => list.map(([w, h, colors, setups, walls]) => ({ w, h, colors, setups, walls }));
   assert.deepEqual(config.islands[1].normal, rows(table));
   assert.deepEqual(config.islands[1].dopa, rows(Array.from({ length: 10 }, (_, i) => [5, 6, 3, [0, 0], i < 2 ? [1, 2] : [2, 4]])));
+});
+
+test('島3（にじ）：面ごとの盤の大きさ・色・下ごしらえ・にじ・かべの幅が、docs/api.md 11.10節の表と同じ。島1・2の行には、にじの項目がない', () => {
+  const table = [
+    [5, 6, 3, [1, 1], [1, 2], [0, 0]], [5, 6, 4, [1, 2], [1, 2], [0, 0]], [6, 7, 3, [2, 3], [1, 2], [0, 0]], [6, 7, 4, [2, 3], [1, 2], [0, 0]], [5, 6, 3, [0, 0], [2, 3], [0, 0]],
+    [6, 7, 4, [3, 3], [2, 3], [2, 4]], [6, 7, 3, [3, 3], [2, 3], [2, 4]], [6, 7, 4, [4, 4], [2, 3], [3, 5]], [5, 6, 3, [0, 0], [2, 3], [0, 0]], [6, 8, 4, [4, 5], [2, 3], [3, 6]],
+  ];
+  const rows = (list) => list.map(([w, h, colors, setups, rainbow, walls]) => ({ w, h, colors, setups, rainbow, walls }));
+  assert.deepEqual(config.islands[2].normal, rows(table));
+  assert.deepEqual(config.islands[2].dopa, rows(Array.from({ length: 10 }, (_, i) => [5, 6, 3, [0, 0], ...(i < 2 ? [[1, 2], [0, 0]] : [[2, 3], [0, 2]])])));
+  assert.equal(config.islands[2].label, 'ステージ 3');
+  for (const { normal, dopa } of config.islands.slice(0, 2)) for (const row of [...normal, ...dopa]) assert.ok(!('rainbow' in row));
 });
 
 test('ステージ制 3節（D-068）：島は前半5面・後半5面。どの島のどちらのモードも、半分ずつにちょうど分かれる', () => {

@@ -135,30 +135,48 @@ test('島の面ごとの盤：config.islands と同じ順・同じ数で、そ�
   });
 });
 
-test('島2の盤：もとの盤は1つに決まり、島1の盤でも、島2のほかの面のもとの盤でもない（D-066(3)・D-082）', () => {
+// 島 k（0から）の面ごとの盤 [面, データ]
+const stagesOf = (k, kind) => game.islands[k][kind].map((id, i) => [i + 1, game[kind].find((d) => d.id === id)]);
+const isRainbow = ([color]) => color === 'rainbow';
+const playedAlone = (data, player, seed) => Real.sim.playBoard({ board: Real.board.fromData(data), player, seed });
+
+test('島2からの盤：もとの盤は1つに決まり、島1の盤でも、ほかの面（前の島も）のもとの盤でもない（D-066(3)・D-082・D-086）', () => {
+  // にじのブロックは、もとの色が分からないので、場所と大きさだけをくらべる
   const same = (a, b) => JSON.stringify(a) === JSON.stringify(b);
+  const from = (v, u) => same(v.slice(1), u.slice(1)) && (isRainbow(v) || v[0] === u[0]);
   for (const kind of ['normal', 'dopa']) {
     const used = new Set(game.islands[0][kind]);
-    for (const id of game.islands[1][kind]) {
-      const b = game[kind].find((d) => d.id === id);
-      const bases = boards[kind].filter((d) => d.w === b.w && d.h === b.h && same(d.exits, b.exits) && b.blocks.every((v) => d.blocks.some((u) => same(u, v))));
+    for (const { id, w, h, exits, blocks } of game.islands.flatMap((_, k) => (k ? stagesOf(k, kind).map(([, b]) => b) : []))) {
+      const bases = boards[kind].filter((d) => d.w === w && d.h === h && same(d.exits, exits) && blocks.every((v) => d.blocks.some((u) => from(v, u))));
       assert.equal(bases.length, 1, id);
       assert.ok(!used.has(bases[0].id), `${id}：もとの盤 ${bases[0].id} は、もう使っている`);
       used.add(bases[0].id);
     }
+    assert.equal(used.size, 10 * game.islands.length);
   }
 });
 
-test('島2の通常の10面：始めに下ごしらえを済ませると「さいこー！」。目先の自動プレイ（シード1〜80）は、置き直しの上限に着かない（docs/api.md 11.9節。2手先は long.js）', async () => {
+test('島2からの通常の10面：始めに下ごしらえを済ませると「さいこー！」。目先の自動プレイ（シード1〜80）は、置き直しの上限に着かない（docs/api.md 11.9節。2手先は long.js）', async () => {
   const { findFrontSetups } = await tool;
-  game.islands[1].normal.forEach((id, i) => {
-    const b = game.normal.find((d) => d.id === id);
-    const board = Real.board.fromData(b);
-    let state = Real.engine.create({ island: 2, from: { stage: i + 1 } });
-    for (const { id: block, to } of findFrontSetups(Real, board, b.setups).moves) state = Real.engine.apply(state, { type: 'move', id: block, to }).state;
-    assert.deepEqual([state.phase, Real.engine.view(state).clear.grade], ['clear', 'best'], id);
-    for (let seed = 1; seed <= 80; seed += 1) assert.ok(Real.sim.playBoard({ board, player: 'greedy', seed }).cleared, `${id} シード${seed}`);
-  });
+  for (let k = 1; k < game.islands.length; k += 1) {
+    for (const [stage, b] of stagesOf(k, 'normal')) {
+      let state = Real.engine.create({ island: k + 1, from: { stage } });
+      for (const { id: block, to } of findFrontSetups(Real, Real.board.fromData(b), b.setups).moves) state = Real.engine.apply(state, { type: 'move', id: block, to }).state;
+      assert.deepEqual([state.phase, Real.engine.view(state).clear.grade], ['clear', 'best'], b.id);
+      for (let seed = 1; seed <= 80; seed += 1) assert.ok(playedAlone(b, 'greedy', seed).cleared, `${b.id} シード${seed}`);
+    }
+  }
+});
+
+test('島3の盤：にじの見せ場。1面め（両方のモード）は、始めにすぐ出せるにじが1個以上。通常の2面めからと、ドパモードの3面めからは、始めにすぐ出せないにじが1個以上（docs/backlog.md T-514 の3）', () => {
+  for (const kind of ['normal', 'dopa']) {
+    for (const [stage, b] of stagesOf(2, kind)) {
+      const open = openIds(B.fromData(b));
+      const ready = b.blocks.flatMap((v, id) => (isRainbow(v) ? [open.includes(id)] : []));
+      if (stage === 1) assert.ok(ready.includes(true), b.id);
+      if (stage >= (kind === 'normal' ? 2 : 3)) assert.ok(ready.includes(false), b.id);
+    }
+  }
 });
 
 test('試作の6面（島の始めの3面）は、id も中身も変えない（docs/backlog.md T-201 の2。画面の見本と自己テストが名前で使う）', async () => {
