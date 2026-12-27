@@ -120,6 +120,18 @@
     ['x', 'y', 'w', 'h'].forEach(function (k) { node.setAttribute('data-' + k, b[k]); });
   }
 
+  // かべ。となりのかべと盤の枠に、すき間なくつなげて、1つの塊に見せる。つながない側だけ、すき間と丸みを付ける
+  function drawWall(c, b) {
+    var node = place(el('span', { class: 'wall', 'data-wall': true, 'data-x': c.x, 'data-y': c.y }), { x: c.x, y: c.y, w: 1, h: 1 });
+    [['top', 0, -1], ['right', 1, 0], ['bottom', 0, 1], ['left', -1, 0]].forEach(function (s) {
+      var x = c.x + s[1];
+      var y = c.y + s[2];
+      var joined = x < 0 || y < 0 || x >= b.w || y >= b.h || b.walls.some(function (k) { return k.x === x && k.y === y; });
+      if (joined) node.style.setProperty('--' + s[0], '0');
+    });
+    return node;
+  }
+
   function drawBlock(b) {
     var node = kit.jelly(b);
     node.setAttribute('data-block', b.id);
@@ -137,7 +149,7 @@
     dom.landing = el('span', { class: 'landing' });
     dom.aim = el('span', { class: 'aim' });
     dom.fx = el('div', { class: 'fx', 'aria-hidden': 'true' });
-    dom.inner = el('div', { class: 'tray-in' }, [cells].concat(b.exits.map(function (e) { return drawGate(e, b); }), [dom.landing]));
+    dom.inner = el('div', { class: 'tray-in' }, [cells].concat(b.walls.map(function (c) { return drawWall(c, b); }), b.exits.map(function (e) { return drawGate(e, b); }), [dom.landing]));
     b.blocks.forEach(function (k) {
       nodes[k.id] = drawBlock(k);
       dom.inner.appendChild(nodes[k.id]);
@@ -247,6 +259,22 @@
     var node = el('div', { class: 'saved', 'data-saved-now': true, role: 'status' }, [flag, el('span', { 'data-nowrap': true, text: words().saved })]);
     dom.head.querySelector('.stat-stage').appendChild(node);
     return node;
+  }
+
+  // はじめてかべが出る面の、1手めを動かすまで：れんぞくの数字の場所に、説明を1行。
+  // タップとアイテムは手数に数えないので、まだ何も消していないことも見る（数字が出るときは、必ず消えている）
+  function firstWall() {
+    var at = null;
+    Dopa.config.islands.forEach(function (island, i) {
+      island[view.mode].forEach(function (s, k) { if (!at && s.walls[1]) at = { island: i + 1, stage: k + 1 }; });
+    });
+    return Boolean(at) && view.island === at.island && view.stage === at.stage;
+  }
+  function syncWallNote() {
+    var old = dom.streak.querySelector('[data-wall-note]');
+    var on = view.phase === 'play' && !view.moves.used && !view.shards.stage && firstWall();
+    if (old && !on) dom.streak.removeChild(old);
+    if (!old && on) dom.streak.appendChild(el('div', { class: 'streak', 'data-wall-note': true }, [el('span', { 'data-nowrap': true, text: 'かべは とおれないよ' })]));
   }
 
   function drawItems() {
@@ -370,6 +398,7 @@
     showPlus(r.events);
     syncOver();
     syncItems();
+    syncWallNote();
     syncStuck(action.type === 'undo');
     r.events.forEach(function (e) { if (e.type === 'movesLow') warn(e); });
     if (view.phase === 'over') at(time + ui.timing().over.wait, showOver); // 最後の1手が見えてから
@@ -518,8 +547,9 @@
     var block = view.board.blocks.filter(function (b) { return b.id === moved.id; })[0];
     markPlace(node, block);
     node.style.transform = '';
-    var off = hand.from ? shift(hand.from.x - block.x, hand.from.y - block.y) : shift(0, 0);
-    animate(node, [Object.assign({ easing: 'cubic-bezier(.2,.8,.4,1)' }, off), Object.assign({ offset: 0.55 }, shift(0, 0, 'scale(1.04,.96)')), shift(0, 0)], { duration: ui.timing().settle });
+    var way = hand.from ? homeward(block, hand.from, 0.55) : [shift(0, 0)];
+    if (way.length < 2) way[0].easing = 'cubic-bezier(.2,.8,.4,1)';
+    animate(node, way.concat([Object.assign({ offset: 0.55 }, shift(0, 0, 'scale(1.04,.96)')), shift(0, 0)]), { duration: ui.timing().settle });
     ui.sound.play('land');
     return ui.timing().settle;
   }
@@ -1117,6 +1147,7 @@
     drawBoard();
     drawHead();
     drawItems();
+    syncWallNote();
     if (r.events.some(function (e) { return e.type === 'stageStarted' && e.save; })) dropLater(drawSaved(), ui.timing().saved);
     enterBlocks();
     armHint();
@@ -1264,6 +1295,23 @@
     while (way.length > 1 && straight(d, a, way[1])) way.shift();
     while (way.length > 1 && straight(d, way[way.length - 2], b)) way.pop();
     return way.concat([b]);
+  }
+
+  // 離したあと、見えていた位置 from からブロック b のマスへ滑る道（着く手前まで。着くのは share のところ）。
+  // ふつうは、まっすぐ。かべのある盤で、まっすぐでは重なるときだけ、かべを通らない道に沿う
+  function homeward(b, from, share) {
+    var d = { id: b.id, cells: {} };
+    var spots = [from];
+    if (view.board.walls.length) {
+      Dopa.board.reach(view.board, b.id).forEach(function (r) { d.cells[r.x + ',' + r.y] = r; });
+      spots = spots.concat(route(d, from, b).slice(0, -1));
+    }
+    var total = lengthOf(from, spots.concat([b]));
+    var run = 0;
+    return spots.map(function (p, i) {
+      if (i) run += far(spots[i - 1], p);
+      return Object.assign({ offset: total ? (share * run) / total : 0 }, shift(p.x - b.x, p.y - b.y));
+    });
   }
 
   function lengthOf(from, way) {
@@ -1481,7 +1529,7 @@
   // 元のマスへ戻す（中断、始めのマスで離した）
   function putBack(d) {
     var T = ui.timing();
-    if (far(d.seen, d.block) > 0.01) animate(d.node, [shift(d.seen.x - d.block.x, d.seen.y - d.block.y), shift(0, 0)], { duration: T.settle, easing: 'cubic-bezier(.2,.8,.4,1)' });
+    if (far(d.seen, d.block) > 0.01) animate(d.node, homeward(d.block, d.seen, 1).concat([shift(0, 0)]), { duration: T.settle, easing: 'cubic-bezier(.2,.8,.4,1)' });
   }
 
   function dropPointers() {
@@ -1638,6 +1686,7 @@
     drawHead();
     drawItems();
     syncStreak();
+    syncWallNote();
     syncStuck();
     showOver();
     // 見本を人が触ったら動かす。「おわる」を1回押したあと、ほかを触ったら元に戻す

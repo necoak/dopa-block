@@ -54,6 +54,7 @@
     var now = run ? { island: run.island, stage: run.stage } : map.now;
     var ring = null;
     var nodes = [];
+    var many = map.islands.filter(function (i) { return i.open; }).length > 1; // 主ボタンに、ステージの名前も入れるか
     var foot = el('div', { class: 'm-foot' });
     var openAt = o.still ? 0 : performance.now() + ui.timing().guard; // タイトルのボタンの連打で、すぐ始まらないように
 
@@ -71,7 +72,7 @@
       foot.textContent = '';
       foot.appendChild(el('button', {
         type: 'button',
-        class: 'mode primary',
+        class: many && run && !resume ? 'mode primary long' : 'mode primary',
         'data-primary': true,
         'data-resume': resume ? o.mode : null,
         'data-start': resume ? null : at.stage,
@@ -79,7 +80,7 @@
         onclick: function () { go(ring); },
       }, [
         word(resume ? 'つづきから' : 'はじめる'),
-        el('span', { class: 'mode-note', 'data-nowrap': true }, [at.stage + 'めんめ', run && !resume ? el('span', { 'data-ends': true, text: '・つづきは おわるよ' }) : null]),
+        el('span', { class: 'mode-note', 'data-nowrap': true }, [(many ? map.islands[at.island - 1].label + '・' : '') + at.stage + 'めんめ', run && !resume ? el('span', { 'data-ends': true, text: '・つづきは おわるよ' }) : null]),
       ]));
     }
 

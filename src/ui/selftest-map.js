@@ -131,7 +131,9 @@
     check($all('[data-ring]').length === 1 && $all('[data-now]').length === 1, '輪か「いま」が1つでない');
     var main = $all('[data-primary]');
     var resume = Boolean(run) && sameSpot(ring, now);
-    var words = resume ? 'つづきから' + ring.stage + 'めんめ' : 'はじめる' + ring.stage + 'めんめ' + (run ? '・つづきは おわるよ' : '');
+    var open = map.islands.filter(function (i) { return i.open; });
+    var where = (open.length > 1 ? 'ステージ ' + ring.island + '・' : '') + ring.stage + 'めんめ'; // 2つ以上開いているときだけ、ステージも
+    var words = resume ? 'つづきから' + where : 'はじめる' + where + (run ? '・つづきは おわるよ' : '');
     check(main.length === 1 && main[0].textContent === words && attr(main[0], 'data-resume') === (resume ? mode : null), '主ボタンが「' + (main[0] && main[0].textContent) + '」');
     check(attr(main[0], 'data-start') === (resume ? null : String(ring.stage)) && attr(main[0], 'data-start-island') === (resume ? null : String(ring.island)) && $all('[data-ends]').length === (run && !resume ? 1 : 0), '主ボタンの目印');
     var more = $all('[data-more]');
@@ -195,8 +197,10 @@
     pick: [1, function () { return cleared() === 7 && stage(8).hasAttribute('data-now') && $('[data-ends]'); }],
     dopa: [8, function () { return cleared() === 7 && $all('button[data-stage]').length === 8 && !$('[data-save]') && $('[data-start="8"]'); }],
     save: [6, function () { return cleared() === 5 && $('[data-saved]') && $('[data-start="6"]'); }],
+    // 1つめのステージが全部済んで、2つめの3面めの途中
+    two: [spot(2, 3), function () { return cleared() === STAGES + 2 && $('[data-resume="normal"]') && $all('[data-island][data-open]').length === 2 && $('[data-island="2"] [data-stage="3"][data-now]') && !$('[data-more]'); }],
     // 入っているステージは全部★3つで、輪は、その次のステージの1面め（全部済んでいれば、いちばん先のステージ）
-    full: [function () { return after(goldOnes()); }, function () { return goldOnes() && cleared() === goldOnes() * STAGES && $('[data-gold] [data-gold-star]') && $('[data-stars="3"]') && $('[data-stars="4"]') && dataMap('normal').islands[0].score > 9999 && !$('[data-more]') === !(goldOnes() === LAST && Dopa.config.islandsSoon.length); }],
+    full: [function () { return after(goldOnes()); }, function () { return goldOnes() === LAST && cleared() === goldOnes() * STAGES && $('[data-gold] [data-gold-star]') && $('[data-stars="3"]') && $('[data-stars="4"]') && dataMap('normal').islands[0].score > 9999 && !$('[data-more]') === !(goldOnes() === LAST && Dopa.config.islandsSoon.length); }],
   };
   ui.registerSelfTest('一覧：面・★・輪・旗・スコア・主ボタンが Dopa.progress.map のとおりで、重ならず、輪の面が見えている', function (ctx) {
     var spec = SPECS[ctx.params.preset || ''];
@@ -476,6 +480,33 @@
       need(list.scrollTop > 0 && ring.top >= rect(list).top + 6 && ring.bottom + 6 <= rect(list).bottom, '入り切らない面が見えていない');
     } finally {
       app.style.height = '';
+    }
+    return true;
+  });
+
+  // 最後の面をクリアして一覧へ来ると、次のステージが開いて、輪も主ボタンも、その1面めにある
+  map('ステージ1をクリアすると、ステージ2が開いて、1面めに輪がある。主ボタン1回で始まり、2面めからは、かべの説明が出ない', 'two', async function () {
+    for (var i = 0; i < 2; i++) {
+      var mode = ['normal', 'dopa'][i];
+      kit.openWith(ui.app.createFixed(mode, { stage: STAGES }), had(mode, many(STAGES - 1, 2)));
+      toMap(mode);
+      need(!wrongMap() && !$('[data-island="2"]').hasAttribute('data-open') && text('.mode-note') === STAGES + 'めんめ', mode + '：クリアの前の形が違う ' + wrongMap());
+      click('[data-resume]');
+      if (i) kit.tapOut();
+      else kit.solve('n196', 27);
+      need(view().phase === 'clear', mode + '：消し切れない');
+      await kit.skipCard();
+      need(ui.app.screen === 'result' && $('[data-primary][data-go="map"]'), mode + '：結果の主ボタンが、一覧へでない');
+      click('[data-primary]');
+      kit.settleMap();
+      need(!wrongMap(spot(2, 1)) && $('[data-island="2"]').hasAttribute('data-open') && $all('[data-island="2"] [data-half]').length === 2, mode + '：ステージ2が開かない ' + wrongMap(spot(2, 1)));
+      need($('[data-primary]').textContent === 'はじめるステージ 2・1めんめ', mode + '：主ボタンが「' + $('[data-primary]').textContent + '」');
+      click('[data-primary]');
+      need(ui.app.screen === 'play' && sameSpot(view(), spot(2, 1)) && view().mode === mode && $('[data-wall]') && $('[data-wall-note]') && !kit.mismatch(), mode + '：すぐ始まらないか、かべか説明がない');
+      if (!i) continue;
+      kit.tapOut();
+      await kit.skipCard();
+      need(view().stage === 2 && $('[data-wall]') && !$('[data-wall-note]') && !kit.mismatch(), '2面めの形が違う ' + kit.mismatch());
     }
     return true;
   });

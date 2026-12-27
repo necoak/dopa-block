@@ -46,6 +46,13 @@
 
 .m-foot { flex: none; padding: 12px 16px 16px; }
 .map .m-foot .mode.primary { width: 100%; }
+/* いちばん長い小さい字（ステージの名前と「つづきは おわるよ」）は、狭い幅では再生の印の右に寄せて、1行に入れる */
+@media (max-width: 380px) {
+  .map .m-foot .long { padding-left: 48px; padding-right: 4px; }
+}
+@media (max-width: 340px) {
+  .map .m-foot .long .mode-note { font-size: var(--fs-min); line-height: 16.89px; }
+}
 
 /* ---- 一覧。中だけが縦に動く ---- */
 .m-list {

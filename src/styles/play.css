@@ -175,6 +175,23 @@ html:has(#app:is([data-screen="play"], [data-screen="clear"])) { overscroll-beha
   border-radius: 24%;
   background: var(--board-cell);
 }
+/* かべ。盤の枠と同じ色の、平たい1色（D-074）。つながる側（play.js の drawWall）は、すき間も丸みもない */
+.wall {
+  position: absolute;
+  left: calc(var(--cell) * var(--x));
+  top: calc(var(--cell) * var(--y));
+  width: var(--cell);
+  height: var(--cell);
+  --gap-wall: calc(var(--cell) * 0.035);
+  --round: calc(var(--cell) * 0.2);
+}
+.wall::before {
+  content: "";
+  position: absolute;
+  inset: calc(var(--gap-wall) * var(--top, 1)) calc(var(--gap-wall) * var(--right, 1)) calc(var(--gap-wall) * var(--bottom, 1)) calc(var(--gap-wall) * var(--left, 1));
+  border-radius: calc(var(--round) * var(--top, 1) * var(--left, 1)) calc(var(--round) * var(--top, 1) * var(--right, 1)) calc(var(--round) * var(--bottom, 1) * var(--right, 1)) calc(var(--round) * var(--bottom, 1) * var(--left, 1));
+  background: var(--board-wall);
+}
 .board .gate { transition: box-shadow 80ms; }
 .board .gate.lit {
   z-index: 3;
