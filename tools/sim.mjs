@@ -345,7 +345,7 @@ function stageRows(Dopa, island, rows) {
   });
 }
 
-// 評価の割合・スコア・かけら。模型6つがそろうまでの回数は、要るかけらの合計 ÷ 1回の平均
+// 評価の割合・スコア・かけら。模型が全部そろうまでの回数は、要るかけらの合計 ÷ 1回の平均
 function rewardRow(Dopa, name, rows) {
   const { gradeShares, scoreMean, shardsMean, unfinished } = Dopa.sim.stats(rows);
   const need = Dopa.config.models.reduce((sum, model) => sum + model.need, 0);
@@ -406,7 +406,7 @@ async function main() {
     [...PLAYERS, ['ドパモード（でたらめのタップ）', 'dopa']].map(([name, player]) => rewardRow(Dopa, island.label + ' ' + name, island[player])),
   );
   const grades = Dopa.config.rating.grades.map((g) => g.label);
-  console.log(table(rewards, ['自動プレイ', ...grades, 'スコア', 'かけら', '模型6つまで', '打ち切り']) + '\n');
+  console.log(table(rewards, ['自動プレイ', ...grades, 'スコア', 'かけら', '模型' + Dopa.config.models.length + 'つまで', '打ち切り']) + '\n');
 
   for (const { data, problems } of m.checks) if (problems.length) console.log('条件に合わない盤 ' + data.id + '：' + problems.join('、'));
   const shown = opts.only ? results.filter((r) => opts.only.includes(r.id)) : results;

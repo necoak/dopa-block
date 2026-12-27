@@ -5,7 +5,7 @@
 //   tests/helpers/pool.js         材料の盤。作った盤の全部。島の盤はここから選び、規則と判定のテストも使う。ゲームには入らない
 //   tests/helpers/pool-<島>.js    島2からの盤の材料。pool.js の盤に、仕掛け（かべ・にじ）を混ぜて作る（MADE の1項目が1つ）。これもゲームには入らない
 //   src/engine/boards.js          入っている盤。島の面で使う盤だけ
-// 島の盤を決める手順：--make で材料を作る → --check --pool の表を見て選ぶ → src/engine/boards.js の ISLANDS に id を書く →
+// 島の盤を決める手順：--make で材料を作る → --pick の表を見て選ぶ → src/engine/boards.js の ISLANDS に id を書く →
 // --use で、使う盤だけを材料から boards.js に写す → --check
 //
 //   node tools/boards.mjs --check            入っている全部の盤を、使う面の条件（docs/api.md 2.5節・11.2節）で確かめ、盤ごとに1行出す
@@ -21,11 +21,16 @@
 //   --make・--merge・--check に、盤の種類（MADE の名前。--walls かべの盤、--rainbow にじの盤）を付けると、その種類の組と材料のファイルを
 //                                            相手に、同じように作る・確かめる（--check は、もとの盤と、1枚だけで自動プレイに遊ばせた数も出す）。
 //                                            --use は、付けなくても、全部の材料から探す
+//   node tools/boards.mjs --pick --種類 --work フォルダ [--sets 6] [--n 400] [--fix 8=n705,5=d523]
+//                                            島1つ分の盤の組を作り、短い自動プレイで測って、選びたい順の表と、ISLANDS に貼れる行を出す
+//                                            （どの盤のファイルも書き換えない）。1回は2分以内。「続きがある」と出たら、同じコマンドをもう1度回す
+//       --sets N      組の数。--n N は、目先の自動プレイの回数（2手先は、その1割）
+//       --fix 面=id   その面の盤を決めうちにする（n はじまりが通常、d はじまりがドパモード）
 //       --seed N      乱数のシード（省くと 1）
 //       --workers N   並べて回す数（省くと CPU の数）
 //       --dry         --merge と --use で、書き出さずに、結果だけを見る
 //
-// 終了コード: 0 合格・書き出した / 1 条件に合わない盤がある・候補が足りない / 2 使い方の間違い
+// 終了コード: 0 合格・書き出した / 1 条件に合わない盤がある・候補が足りない / 2 使い方の間違い / 3 続きがある（--pick）
 //
 // - 盤を解く計算は、ここにだけ置く（src/ に入れない。遊んでいる端末では解かない）
 // - どこへ動けるか・出口の前かは、必ず Dopa.board に聞く。見つけた解き方は Dopa.board.move で指し直して確かめる
@@ -37,6 +42,7 @@
 //
 // export の関数は、テストと tools/sim.mjs も使う。
 
+import { createHash } from 'node:crypto';
 import { createRequire } from 'node:module';
 import { availableParallelism, tmpdir } from 'node:os';
 import { basename, join, dirname, relative } from 'node:path';
@@ -607,8 +613,8 @@ function isFirstRight(set, data, open) {
 
 // 種類 made の without の仕掛けを外した盤の、下ごしらえの最少の数。data の数（setups）までに解けなければ null、
 // 調べる盤の数の上限で打ち切ったら undefined
-function plainSetups(Dopa, made, data, setups, base, limit) {
-  const plain = MADE[made].without.reduce((now, name) => GIMMICKS[name].without(now, base), data);
+function plainSetups(Dopa, made, data, setups, base, limit, names = MADE[made].without) {
+  const plain = names.reduce((now, name) => GIMMICKS[name].without(now, base), data);
   let over = false;
   const found = findSetups(Dopa, Dopa.board.fromData(plain), { max: setups, limit, onLimit: () => (over = true) });
   return over ? undefined : found && found.setups;
@@ -656,9 +662,21 @@ function worthSolving(Dopa, set, data) {
 // 通常の盤1枚だけを、アイテムなし・面と同じ手数で、シード1〜SOLO で遊ばせる。{ clear, high, stray }：
 // clear はクリアの割合、high は「すごーい！」以上の割合（消し切った回のうち。tools/sim.mjs の面の表と同じ数え方）、
 // stray は置き直しの上限に着いた回数（着くのは、1度まちがうと迷い続ける盤。D-082）。上限は、手数のない回（playBoard）で見る。
-// 同じシードなら、どちらも同じ手を指すので、手数のある回で消し切ったシードは、指し直さなくてよい。
-// 遊ぶあいだだけ、島を、その盤1枚の1面だけのものに差しかえる
+// 同じシードなら、どちらも同じ手を指すので、手数のある回で消し切ったシードは、指し直さなくてよい
 function soloPlay(Dopa, place, data, player) {
+  const rows = soloRows(Dopa, place, data, player, { seeds: seedsTo(SOLO) });
+  const done = rows.filter((r) => r.cleared);
+  const high = done.filter((r) => ['best', 'great'].includes(r.log[0].grade));
+  const board = Dopa.board.fromData(data);
+  const stray = remembering(Dopa, () => rows.filter((r) => !r.cleared && !Dopa.sim.playBoard({ board, player, seed: r.seed }).cleared).length);
+  return { clear: done.length / SOLO, high: high.length / (done.length || 1), stray };
+}
+
+const seedsTo = (n) => Array.from({ length: n }, (_, i) => i + 1);
+
+// その盤1枚だけを、面と同じ手数で、シード seeds で遊ばせた回。items は、始めに持つアイテム。
+// 遊ぶあいだだけ、島を、その盤1枚の1面だけのものに差しかえる
+function soloRows(Dopa, place, data, player, { seeds, items = [] }) {
   const { config, boards } = Dopa;
   const { normal } = config.runs;
   const { startItems } = normal;
@@ -668,15 +686,8 @@ function soloPlay(Dopa, place, data, player) {
   try {
     Dopa.config = { ...config, islands: [{ ...config.islands[0], normal: [face] }] };
     Dopa.boards = { ...boards, normal: [{ ...data, id, par: data.blocks.length + data.setups }], islands: [{ normal: [id], dopa: [] }] };
-    normal.startItems = [];
-    return remembering(Dopa, () => {
-      const rows = Dopa.sim.many({ n: SOLO, mode: 'normal', player });
-      const done = rows.filter((r) => r.cleared);
-      const high = done.filter((r) => ['best', 'great'].includes(r.log[0].grade));
-      const board = Dopa.board.fromData(data);
-      const stray = rows.filter((r) => !r.cleared && !Dopa.sim.playBoard({ board, player, seed: r.seed }).cleared).length;
-      return { clear: done.length / SOLO, high: high.length / (done.length || 1), stray };
-    });
+    normal.startItems = items;
+    return remembering(Dopa, () => seeds.flatMap((seed) => Dopa.sim.many({ n: 1, seedFrom: seed, mode: 'normal', player })));
   } finally {
     normal.startItems = startItems;
     Object.assign(Dopa, { config, boards });
@@ -767,6 +778,8 @@ function improve(Dopa, set, start) {
 
 function runJob(Dopa, job) {
   if (job.check && job.check.made) return checkMade(Dopa, job.check.made, job.check.kind, job.check.data);
+  if (job.rate) return rateBoard(Dopa, job.rate);
+  if (job.play) return playSet(job.play);
   if (job.check) return checkBoard(Dopa, job.check.kind, job.check.data, job.check.stages);
   const out = [];
   for (let i = job.from; i < job.to; i += 1) {
@@ -776,8 +789,9 @@ function runJob(Dopa, job) {
   return out;
 }
 
-// 仕事を workers 個に分けて回す。返す並びは仕事の順。file は、仕事を受け取る道具（その中で serveJobs を呼んでおく）
-export function runJobs(jobs, workers, file = import.meta.url) {
+// 仕事を workers 個に分けて回す。返す並びは仕事の順。file は、仕事を受け取る道具（その中で serveJobs を呼んでおく）。
+// stop が true を返したら、残りの仕事は始めない（その答えは undefined）
+export function runJobs(jobs, workers, file = import.meta.url, stop = () => false) {
   return new Promise((done, fail) => {
     const results = new Array(jobs.length);
     let next = 0;
@@ -787,7 +801,7 @@ export function runJobs(jobs, workers, file = import.meta.url) {
       running += 1;
       let current = -1;
       const feed = () => {
-        if (next >= jobs.length) return worker.postMessage(null);
+        if (next >= jobs.length || stop()) return worker.postMessage(null);
         current = next;
         next += 1;
         return worker.postMessage(jobs[current]);
@@ -1092,15 +1106,18 @@ export const packBoard = (b) => {
   return [b.id, '' + b.w + b.h + b.setups, initials(b.exits), initials(b.blocks), ...extra.filter(Boolean)].join(' ');
 };
 
+// 島1つの、ISLANDS での書き方
+const idsOf = (ids) => '[' + ids.map((id) => "'" + id + "'").join(', ') + ']';
+const islandSource = ({ normal, dopa }) => '    {\n      normal: ' + idsOf(normal) + ',\n      dopa: ' + idsOf(dopa) + ',\n    },\n';
+
 // 盤のファイルの中身。by は書き出したコマンド。島の割り当て（boards.islands）は、入っている盤のファイルにだけある
 function sourceOf(boards, by, made) {
   const lines = (kind) => boards[kind].map((b) => "    '" + packBoard(b) + "',\n").join('');
-  const idsOf = (ids) => '[' + ids.map((id) => "'" + id + "'").join(', ') + ']';
   // 盤を使っている材料のファイル（id の番号で分かる）
   const kindOf = (b) => Object.values(MADE).filter((item) => Number(b.id.slice(1)) >= item.firstId).sort((p, q) => q.firstId - p.firstId)[0];
   const used = new Set([...boards.normal, ...boards.dopa].map(kindOf));
   const files = Object.values(MADE).filter((item) => used.has(item)).map((item) => item.label + 'のある盤は ' + poolNameOf(item)).join('、');
-  const islands = (boards.islands || []).map(({ normal, dopa }) => '    {\n      normal: ' + idsOf(normal) + ',\n      dopa: ' + idsOf(dopa) + ',\n    },\n').join('');
+  const islands = (boards.islands || []).map(islandSource).join('');
   return `'use strict';
 ${
     boards.islands
@@ -1214,12 +1231,12 @@ export function checkMade(Dopa, made, kind, data) {
 }
 
 // 盤を置ける組（大きさ・色の数・下ごしらえ・仕掛けの数が合うもの）
-const placesOf = (made, kind, data) =>
-  MADE[made].sets.filter(
-    (s) =>
-      s.kind === kind && s.w === data.w && s.h === data.h && s.colors === data.exits.length && within(data.setups, s.setups) &&
-      Object.entries(GIMMICKS).every(([name, { count }]) => within(count(data), rangeOf(s, name))),
-  );
+const placesOf = (made, kind, data) => MADE[made].sets.filter((s) => s.kind === kind && isPlace(s, data));
+
+// 盤を、組か面の行 s の条件（大きさ・色の数・下ごしらえ・仕掛けの数）で置けるか
+const isPlace = (s, data) =>
+  s.w === data.w && s.h === data.h && s.colors === data.exits.length && within(data.setups, s.setups) &&
+  Object.entries(GIMMICKS).every(([name, { count }]) => within(count(data), rangeOf(s, name)));
 
 // --check --<種類> の、盤ごとの行に足すもの。clear と high の数え方は soloPlay
 function madeCells(made, kind, data, { base, solo, openRainbows, plain }) {
@@ -1281,17 +1298,384 @@ async function check({ workers, pool, made }) {
 }
 
 // ---------------------------------------------------------------------------
+// 盤を選ぶ（--pick。docs/api.md 11.11節）
+// ---------------------------------------------------------------------------
+// 盤の組は、測る数で決め、時間では決めない。順は：材料の盤を1枚ずつ遊ばせる → でたらめに draws 組を引いて、よさそうな順に、
+// たがいに differ 枚以上ちがう組を tries × 出す組の数だけ残す → 少ない回数（first）で通しを測って、出す組を決める → 全部の列を測る
+const PICK = {
+  seconds: 85, // 1回のコマンドで、新しい仕事を始めるのをやめるまでの秒（2分以内に終わらせる。残りは次のコマンドで回すので、結果には関係しない）
+  draws: 10000,
+  differ: 5, // 通常の盤（決めうちの面が多ければ、決めうちでない面の数まで）
+  tries: 4,
+  first: 150,
+  solo: 240, // 通しの見当のために、盤1枚だけで目先に遊ばせる回数（80回だと、たまたまよかった盤ばかりを選んでしまう）
+  needed: 0.7, // 仕掛けが要る盤があれば、この割合で、その中から引く
+  shift: 0.09, // 通しの見当は、測った数より平均でこれだけ低く出る（ステージ2・3の48組で見た）ので、足して使う
+  lostAhead: 0.3, // 2手先が、1枚だけで遊んで消し切れない割合の、10面の合計の上限（こえると、通しが90%に届かないことがある）
+  lean: 0.1, // 難しい面どうしの、終わる割合の見当のちがいの上限（失敗が1つの面にかたよらないように）
+};
+// 目標（企画書「バランス設計」の I3・I7。測るのは tools/sim.mjs で、そこの数と同じ。best は、I3 の幅の中で先に選ぶ下限。D-083）
+export const PICK_GOAL = { greedy: [0.4, 0.6], best: 0.5, ahead: 0.9, hard: [8, 10], easyMost: 0.1 };
+const AHEAD_SHARE = 0.1; // 2手先まで読む自動プレイの回数（--n に対する割合。tools/sim.mjs と同じ）
+const PLAY_CHUNK = { greedy: 50, ahead: 5 }; // 1つの仕事で遊ぶ回数
+
+const shortHash = (...parts) => parts.reduce((hash, part) => hash.update(part).update('\n'), createHash('sha256')).digest('hex').slice(0, 16);
+const linesOf = (list) => list.map((data) => packBoard(data).split(' ').slice(1).join(' ')); // 盤の中身だけ（id は、材料を作り直すと変わる）
+
+// 残した答えを使ってよいかの目印：エンジン・もとの盤・この道具・面の表と仕掛け・前の島の盤のどれかが変わったら、答えを取り直す。
+// 盤を足す・島の盤を決めるだけの直し（MADE の試す数、boards.js）では変わらない
+function pickBasis(made) {
+  const { mix, without, at, sets } = MADE[made];
+  const engine = helper.engineFiles().filter((file) => file !== BOARDS_FILE);
+  const tool = readFileSync(fileURLToPath(import.meta.url), 'utf8').replace(/\nexport const MADE = \{[\s\S]*?\n\};\n/, '');
+  const faces = sets.map(({ count, tries, parts, ...set }) => set);
+  return shortHash(tool, ...[...engine, POOL_FILE].map((file) => readFileSync(file, 'utf8')), JSON.stringify([at, mix, without, faces, takenBoards(made, 'normal'), takenBoards(made, 'dopa')]));
+}
+
+// 作業フォルダに残す答え。ask([[名前, 仕事], …]) は、まだ答えのない仕事だけを回して残し、足りない数を返す
+function openAnswers({ made, work, workers }) {
+  const file = join(work, 'pick-' + made + '.json');
+  const basis = pickBasis(made);
+  const saved = existsSync(file) ? JSON.parse(readFileSync(file, 'utf8')) : { basis, answers: {} };
+  const { answers } = saved.basis === basis ? saved : { answers: {} };
+  const end = Date.now() + PICK.seconds * 1000;
+  return {
+    renewed: saved.basis !== basis,
+    of: (name) => answers[name],
+    async ask(asked) {
+      const jobs = asked.filter(([name]) => !answers[name]);
+      if (!jobs.length) return 0;
+      const found = await runJobs(jobs.map(([, job]) => job), workers, import.meta.url, () => Date.now() > end);
+      jobs.forEach(([name], i) => found[i] && (answers[name] = found[i]));
+      mkdirSync(work, { recursive: true });
+      writeFileSync(file + '.tmp', JSON.stringify({ basis, answers }));
+      renameSync(file + '.tmp', file);
+      return jobs.filter((_, i) => !found[i]).length;
+    },
+  };
+}
+
+// 並べて動かす側：材料の盤1つを、組に入れてよいか（checkMade）と、選ぶのに使う数。needed は、仕掛け（without。なければ mix の全部）を
+// 外すと下ごしらえの最少の数が変わる盤。alone は、通しの見当（guessRun）が使う、目先だけの割合：
+// clear はアイテムなしのクリア、best は「さいこー！」（アイテムをもらう）、saves は、消し切れなかった回のうち、アイテムが1つあれば
+// 助かった割合（アイテムごと。止まるまでは同じ手を指すので、消し切れなかったシードだけを指し直せばよい）
+function rateBoard(Dopa, { made, kind, data }) {
+  const { mix, without } = MADE[made];
+  const { problems, base, solo } = checkMade(Dopa, made, kind, data);
+  if (problems.length) return { problems };
+  const plain = plainSetups(Dopa, made, data, data.setups, poolBoards()[kind].find((d) => d.id === base), LIMIT, without.length ? without : mix);
+  const out = { problems, base, needed: plain !== undefined && plain !== data.setups };
+  if (kind === 'dopa') return out;
+  const { items, rating } = Dopa.config;
+  const place = placesOf(made, kind, data)[0];
+  const rows = soloRows(Dopa, place, data, 'greedy', { seeds: seedsTo(PICK.solo) });
+  const shareOf = (list, test) => list.filter(test).length / (list.length || 1);
+  const seeds = rows.filter((r) => !r.cleared).map((r) => r.seed);
+  const saves = items.map(({ key }) => [key, shareOf(soloRows(Dopa, place, data, 'greedy', { seeds, items: [key] }), (r) => r.cleared)]);
+  const alone = { clear: shareOf(rows, (r) => r.cleared), best: shareOf(rows, (r) => r.log[0].grade === rating.itemFor), saves: Object.fromEntries(saves) };
+  return { ...out, solo, alone };
+}
+
+// 並べて動かす側：盤の組 normal（10面の id）を島に置いて、runs のとおりに遊ばせる。{ n, cleared, seen, ended }：seen と ended は、
+// 面ごとの、着いた回と、そこで終わった回の数
+const worlds = {};
+function playSet({ made, normal, runs }) {
+  const { island, at } = MADE[made];
+  const Dopa = (worlds[made] = worlds[made] || loadMadeEngine(island));
+  Dopa.boards.islands[at] = { normal, dopa: [] };
+  const rows = Dopa.sim.many({ mode: 'normal', island: at + 1, ...runs });
+  const count = (test) => normal.map((_, i) => rows.filter((r) => r.log.some((s) => s.stage === i + 1 && test(s))).length);
+  return { n: rows.length, cleared: rows.filter((r) => r.cleared).length, seen: count(() => true), ended: count((s) => s.grade === null) };
+}
+
+// 組を作れない理由。code は、道具の終了コード
+const refuse = (message, code = 1) => {
+  throw Object.assign(new Error(message), { code });
+};
+
+// 種類 made の島の面の全部（20）。{ kind, stage, name, set, list, fixed }：set は面の組（MADE）、list は、その面に置ける材料の盤。
+// fix（{ normal: { 面: id }, dopa }）の面は、その盤だけ。置けない盤なら例外
+export function facesToPick(Dopa, made, fix = { normal: {}, dopa: {} }) {
+  const { at, sets } = MADE[made];
+  const isRight = (set, data) => isFirstRight(set, data, openBlocks(Dopa, Dopa.board.fromData(data)));
+  return ['normal', 'dopa'].flatMap((kind) =>
+    Dopa.config.islands[at][kind].map((place, i) => {
+      const stage = i + 1;
+      const name = (kind === 'dopa' ? 'ドパモードの' : '') + stage + '面め';
+      const set = sets.find((s) => s.kind === kind && s.stages.includes(stage));
+      const fixed = fix[kind][stage];
+      const list = Dopa.boards[kind].filter((data) => (!fixed || data.id === fixed) && isPlace(place, data) && isRight(set, data));
+      if (!list.length) refuse(fixed ? '--fix の ' + fixed + ' は、--' + made + ' の材料の、' + name + 'の条件に合う盤ではない' : name + 'の条件に合う盤が、材料にない', fixed ? 2 : 1);
+      return { kind, stage, name, set, list, fixed: Boolean(fixed) };
+    }),
+  );
+}
+
+// 1枚ずつ遊ばせた答え rateOf(kind, data) で、組に入れられない盤をはずした面：条件に合わない・もとの盤が前の島と重なる・置き直しの上限に着く
+// （checkMade）、「すごーい！」以上がかたよる（isFair）。残した盤に、答えと、始めに出せる数 open を付ける。1つの面に1枚もなければ、例外
+function keepGood(Dopa, faces, rateOf) {
+  return faces.map((face) => {
+    const whyNot = (data) => {
+      const { problems, solo } = rateOf(face.kind, data);
+      return problems[0] || (face.set.fair && !isFair(solo) && '「すごーい！」以上が、両方の自動プレイで100%か、両方で0%');
+    };
+    const list = face.list.filter((data) => !whyNot(data)).map((data) => ({ data, open: openBlocks(Dopa, Dopa.board.fromData(data)).length, ...rateOf(face.kind, data) }));
+    if (!list.length && face.fixed) refuse('--fix の ' + face.list[0].id + ' は、' + face.name + 'に置けない：' + whyNot(face.list[0]), 2);
+    if (!list.length) refuse(face.name + 'に置ける盤が、材料にない');
+    return { ...face, list };
+  });
+}
+
+// ドパモードの、息抜き（5・9面め）は、いちばん多い面（8・10面め）より、ブロックが少なく、始めに出せる数が多い
+function isCalm(chosen) {
+  const [five, nine, eight, ten] = [5, 9, 8, 10].map((stage) => chosen[stage - 1]);
+  return [five, nine].every((calm) => [eight, ten].every((full) => calm.data.blocks.length < full.data.blocks.length && calm.open > full.open));
+}
+
+// もとの盤が重ならない10面の並びを、でたらめに1つ引く。途中で置ける盤がなくなれば null
+function drawFaces(rng, faces) {
+  const used = new Set();
+  const chosen = [];
+  for (const { stage, list } of [...faces].sort((a, b) => a.list.length - b.list.length || a.stage - b.stage)) {
+    const left = list.filter((c) => !used.has(c.base));
+    if (!left.length) return null;
+    const needed = left.filter((c) => c.needed);
+    const c = rng.pick(needed.length && rng.int(100) < PICK.needed * 100 ? needed : left);
+    used.add(c.base);
+    chosen[stage - 1] = c;
+  }
+  return chosen;
+}
+
+const sumOf = (list, of) => list.reduce((sum, c) => sum + of(c), 0);
+const countNeeded = (chosen) => chosen.filter((c) => c.needed).length;
+
+// 目先の自動プレイの通しの見当。1枚だけで遊んだ数（alone）から、面の順に「持っているアイテムの数ごとの割合」を進める：消し切れない回は、
+// アイテムを1つずつ使って助かることがあり（もらったアイテムから使うとみなす。種類はどれも同じ確率）、「さいこー！」なら1つ増える。
+// { clear, ends }：ends は面ごとの、そこで終わる割合
+function guessRun(Dopa, chosen) {
+  const { rules, runs, items } = Dopa.config;
+  const { startItems } = runs.normal;
+  const most = rules.maxItems;
+  let have = Array.from({ length: most + 1 }, (_, k) => (k === startItems.length ? 1 : 0));
+  const ends = chosen.map(({ alone: { clear, best, saves } }) => {
+    const saveOf = (keys) => Dopa.util.average(keys.map((key) => saves[key]));
+    const [first, more] = [saveOf(startItems), saveOf(items.map((item) => item.key))];
+    const next = have.map(() => 0);
+    have.forEach((share, k) => {
+      next[Math.min(k + 1, most)] += share * best;
+      next[k] += share * (clear - best);
+      let lost = share * (1 - clear);
+      for (let left = k; left > 0; left -= 1) {
+        const save = left > startItems.length ? more : first;
+        next[left - 1] += lost * save;
+        lost *= 1 - save;
+      }
+    });
+    const [before, after] = [have, next].map((list) => list.reduce((a, b) => a + b, 0));
+    have = next;
+    return 1 - after / before;
+  });
+  return { clear: have.reduce((a, b) => a + b, 0) + PICK.shift, ends };
+}
+
+// 測る前の見当で、通常の10面が、よさそうか。{ near, flaws, off, needed }：near は通しが50%台か、flaws はほかのよくない所の数、
+// off は通しの、50%台のまん中からの遠さ
+function rankOf(Dopa, chosen) {
+  const { greedy, best, hard, easyMost } = PICK_GOAL;
+  const { clear, ends } = guessRun(Dopa, chosen);
+  const top = Math.max(...ends.filter((_, i) => !hard.includes(i + 1)));
+  const tough = hard.map((stage) => ends[stage - 1]);
+  const [least, most] = [Math.min(...tough), Math.max(...tough)];
+  const lostAhead = chosen.reduce((sum, c) => sum + 1 - c.solo.ahead.clear, 0);
+  const flaws = [top > easyMost, least <= top, most - least > PICK.lean, lostAhead > PICK.lostAhead].filter(Boolean).length;
+  return { near: within(clear, [best, greedy[1]]), flaws, off: Math.abs(clear - (best + greedy[1]) / 2), needed: countNeeded(chosen) };
+}
+
+// 面 faces（facesToPick）と、1枚ずつ遊ばせた答え rateOf から、組を count 個まで作る。[{ normal, dopa }]：どちらも、面の順の { data, base, solo, needed }。
+// 通常は、難しさの見当（rankOf）がよいもの → 仕掛けが要る盤の多いもの、の順に、たがいに differ 枚以上ちがうものを取る
+export function makeSets(Dopa, faces, rateOf, { seed, count }) {
+  const good = keepGood(Dopa, faces, rateOf);
+  const draw = (kind) => {
+    const rng = Dopa.rng.create('pick:' + seed + ':' + kind);
+    const mine = good.filter((face) => face.kind === kind);
+    return Array.from({ length: PICK.draws }, () => drawFaces(rng, mine)).filter(Boolean);
+  };
+  const dopa = draw('dopa').filter(isCalm).sort((a, b) => countNeeded(b) - countNeeded(a));
+  if (!dopa.length) refuse('ドパモードの10面を、もとの盤が重ならず、5・9面めが8・10面めより、ブロックが少なく、始めに出せる数が多いように並べられない（--fix があれば、その盤も見直す）');
+  const rows = draw('normal').map((chosen) => ({ chosen, ...rankOf(Dopa, chosen) }));
+  rows.sort((a, b) => b.near - a.near || a.flaws - b.flaws || b.needed - a.needed || a.off - b.off);
+  const differ = Math.min(PICK.differ, good.filter((face) => face.kind === 'normal' && !face.fixed).length);
+  const sets = [];
+  for (const { chosen } of rows) {
+    if (sets.length >= count) break;
+    const isNew = sets.every(({ normal }) => chosen.filter((c) => !normal.some((o) => o.data.id === c.data.id)).length >= Math.max(differ, 1));
+    if (isNew) sets.push({ normal: chosen, dopa: dopa[sets.length % dopa.length] });
+  }
+  if (!sets.length) refuse('通常の10面を、もとの盤が重ならないように並べられない（--fix があれば、その盤どうしも見直す）');
+  return sets;
+}
+
+// 組の通しの仕事 [[名前, 仕事], …]。シードは1から順（tools/sim.mjs と同じ）。名前は盤の中身で付ける
+function playJobs(made, { normal }, { n, player, stage = 1 }) {
+  const ids = normal.map((c) => c.data.id);
+  const name = shortHash(...linesOf(normal.map((c) => c.data)));
+  const jobs = [];
+  for (let at = 0; at < n; at += PLAY_CHUNK[player]) {
+    const runs = { n: Math.min(PLAY_CHUNK[player], n - at), seedFrom: at + 1, player, stage };
+    jobs.push([[name, player, stage, runs.seedFrom, runs.n].join(' '), { play: { made, normal: ids, runs } }]);
+  }
+  return jobs;
+}
+
+// その仕事の答えを足し合わせたもの。{ n, clear, ends }：ends は面ごとの { stage, rate, n }（着いた n 回のうち、そこで終わった割合）
+function playedOf(answers, jobs) {
+  const rows = jobs.map(([name]) => answers.of(name));
+  const n = sumOf(rows, (r) => r.n);
+  const ends = rows[0].seen.map((_, i) => {
+    const seen = sumOf(rows, (r) => r.seen[i]);
+    return { stage: i + 1, rate: sumOf(rows, (r) => r.ended[i]) / (seen || 1), n: seen };
+  });
+  return { n, clear: sumOf(rows, (r) => r.cleared) / n, ends };
+}
+
+// 難しい面のほかで、いちばん多く終わる面
+const topEasy = (ends) => ends.filter(({ stage }) => !PICK_GOAL.hard.includes(stage)).reduce((a, b) => (b.rate > a.rate ? b : a));
+
+// 測った組が I3・I7 に合うか。{ fit, why }：fit は 2 合う、1 きわ（合うが、いちばん近い目標まで、測った回数のぶれ1つ分もない）、0 合わない
+export function fitOf({ greedy, ahead, top }) {
+  const [low, high] = PICK_GOAL.greedy;
+  const tests = [
+    ['I3 目先が低い', greedy.clear - low, greedy.clear, greedy.n],
+    ['I3 目先が高い', high - greedy.clear, greedy.clear, greedy.n],
+    ['I3 2手先が低い', ahead.clear - PICK_GOAL.ahead, ahead.clear, ahead.n],
+    ['I7 ' + top.stage + '面め', PICK_GOAL.easyMost - top.rate, top.rate, top.n],
+  ];
+  const bad = tests.filter(([, room]) => room < 0);
+  const near = tests.filter(([, room, rate, n]) => room < Math.sqrt((rate * (1 - rate)) / n));
+  return { fit: bad.length ? 0 : near.length ? 1 : 2, why: (bad.length ? bad : near).map(([why]) => why).join('・') };
+}
+
+async function pick(opts) {
+  try {
+    return await pickSets(opts);
+  } catch (error) {
+    if (!Number.isInteger(error.code)) throw error;
+    console.error('組を作れない。' + error.message);
+    return error.code;
+  }
+}
+
+async function pickSets({ made, sets: count, n, seed, fix, work, workers }) {
+  const Dopa = loadMadeEngine(MADE[made].island);
+  const answers = openAnswers({ made, work, workers });
+  if (answers.renewed) console.log('エンジン・道具・面の表か、前の島の盤が変わったので、フォルダに残っていた答えは使わない');
+  const more = (left, what) => {
+    if (left) console.log('続きがある（' + what + '。あと ' + left + '）。同じコマンドを、もう1度回す（残した所から続く）');
+    return left;
+  };
+
+  const nameOf = (kind, data) => kind + ' ' + linesOf([data])[0];
+  const faces = facesToPick(Dopa, made, fix);
+  const slowFirst = [...faces].sort((a, b) => b.set.setups[1] - a.set.setups[1]); // 時間のかかるものから回す（並べたときの待ちが少ない）
+  const boards = new Map(slowFirst.flatMap(({ kind, list }) => list.map((data) => [nameOf(kind, data), { rate: { made, kind, data } }])));
+  if (more(await answers.ask([...boards]), '盤を1枚ずつ遊ばせている')) return 3;
+
+  const greedy = (set, times) => playJobs(made, set, { n: times, player: 'greedy' });
+  const tried = makeSets(Dopa, faces, (kind, data) => answers.of(nameOf(kind, data)), { seed, count: count * PICK.tries });
+  const first = Math.min(PICK.first, n);
+  if (more(await answers.ask(tried.flatMap((set) => greedy(set, first))), '組をしぼっている')) return 3;
+  const [low, high] = [PICK_GOAL.best, PICK_GOAL.greedy[1]];
+  const middle = (low + high) / 2;
+  const rough = tried.map((set) => {
+    const { clear, ends } = playedOf(answers, greedy(set, first));
+    const ok = within(clear, [low, high]) && topEasy(ends).rate <= PICK_GOAL.easyMost;
+    return { set, ok, off: Math.abs(clear - middle) };
+  });
+  const sets = rough.sort((a, b) => b.ok - a.ok || a.off - b.off).slice(0, count).map(({ set }) => set);
+
+  const jobsOf = (set) => ({
+    greedy: greedy(set, n),
+    ahead: playJobs(made, set, { n: Math.ceil(n * AHEAD_SHARE), player: 'ahead' }),
+    half: playJobs(made, set, { n, player: 'greedy', stage: Dopa.config.halfStages + 1 }),
+  });
+  if (more(await answers.ask(sets.flatMap((set) => Object.values(jobsOf(set)).flat())), '組を測っている')) return 3;
+  const rows = sets.map((set) => {
+    const played = Object.fromEntries(Object.entries(jobsOf(set)).map(([name, jobs]) => [name, playedOf(answers, jobs)]));
+    const top = topEasy(played.greedy.ends);
+    const fit = fitOf({ ...played, top });
+    return { set, ...played, top, ...fit, rank: fit.fit && played.greedy.clear < low ? 0.5 : fit.fit };
+  });
+  // 選びたい順：合う → きわ → 合うが目先が50%より低い → 合わない。同じなら、後半だけの割合が高いほう（D-083）
+  rows.sort((a, b) => b.rank - a.rank || b.half.clear - a.half.clear);
+  showSets(rows, { made, count, n });
+  return 0;
+}
+
+const rateText = (rate) => (rate * 100).toFixed(1) + '%';
+
+function showSets(rows, { made, count, n }) {
+  const letter = (i) => String.fromCharCode(65 + i);
+  const hard = PICK_GOAL.hard;
+  const head = ['組', 'I3・I7', '通し 目先', '後半だけ', '通し 2手先', 'ほかで最多', ...hard.map((stage) => stage + '面め'), '要る盤'];
+  const cells = rows.map(({ set, fit, why, greedy, ahead, half, top }, i) => [
+    letter(i),
+    ['合わない', 'きわ', '合う'][fit] + (why && '（' + why + '）'),
+    rateText(greedy.clear),
+    rateText(half.clear),
+    rateText(ahead.clear),
+    top.stage + '面め ' + rateText(top.rate),
+    ...hard.map((stage) => rateText(greedy.ends[stage - 1].rate)),
+    countNeeded(set.normal) + countNeeded(set.dopa) + '/' + (set.normal.length + set.dopa.length),
+  ]);
+  const width = (text) => Array.from(text).reduce((sum, c) => sum + (c > '\u2e80' ? 2 : 1), 0);
+  const widths = head.map((_, k) => Math.max(...[head, ...cells].map((row) => width(row[k]))));
+  const line = (row) => '| ' + row.map((text, k) => text + ' '.repeat(widths[k] - width(text))).join(' | ') + ' |';
+  const [low, high] = PICK_GOAL.greedy.map(percent);
+  const { mix, without } = MADE[made];
+  const removed = (without.length ? without : mix).map((name) => GIMMICKS[name].label).join('・');
+  console.log(
+    '盤の組（--' + made + '。目先 ' + n + '回・後半だけ ' + n + '回・2手先 ' + rows[0].ahead.n + '回）。上ほど、選びたい組\n\n' +
+      [line(head), '|' + widths.map((w) => '-'.repeat(w + 2)).join('|') + '|', ...cells.map(line)].join('\n') +
+      '\n\n合う：通しの目先が ' + low + '〜' + high + '、2手先が ' + percent(PICK_GOAL.ahead) + '以上（I3）、' + hard.join('・') + '面めのほかは、どの面も ' + percent(PICK_GOAL.easyMost) + '以下（I7）' +
+      '\nきわ：合っているが、目標のすぐそばで、全部の回数では外れやすい' +
+      '\nほかで最多：' + hard.join('・') + '面めのほかで、いちばん多く終わる面。面の割合は、着いた回のうち、そこで終わった回（目先）' +
+      '\n要る盤：' + removed + 'を外すと、下ごしらえの最少の数が変わる盤' +
+      '\n数は±5ポイントくらいぶれる。選んだら ISLANDS に貼って --use で写し、合否は tools/sim.mjs の全部の回数で決める\n',
+  );
+  if (rows.length < count) console.log('注意：条件に合って、たがいに十分ちがう組は、' + rows.length + '個だけ（--sets ' + count + '）\n');
+  rows.forEach(({ set }, i) => {
+    const needed = [set.normal, set.dopa].map((chosen, k) => chosen.flatMap((c, j) => (c.needed ? [(k ? 'ド' : '') + (j + 1)] : [])).join('・'));
+    console.log('組' + letter(i) + '（要る盤の面：' + (needed.filter(Boolean).join('・') || 'なし') + '）');
+    console.log(islandSource({ normal: set.normal.map((c) => c.data.id), dopa: set.dopa.map((c) => c.data.id) }));
+  });
+}
+
+// ---------------------------------------------------------------------------
 // 入口
 // ---------------------------------------------------------------------------
 const USAGE =
   '使い方: node tools/boards.mjs --check [' + ['pool', ...Object.keys(MADE)].map((name) => '--' + name).join(' か ') + '] ／ --use ／ --make [--only 面 [--part k/K]] [--work フォルダ] ／ --merge --work フォルダ\n' +
+  '        --pick --種類 --work フォルダ [--sets 組の数] [--n 回数] [--fix 8=n705,10=n720]\n' +
   '        どれにも [--seed N] [--workers N] [--dry]。--make・--merge に ' + Object.entries(MADE).map(([made, { label }]) => '--' + made + ' を付けると、' + label + 'の盤').join('、') + '。\n        面は ' + SETS.map((s) => s.name).join('・') + Object.entries(MADE).map(([made, { sets }]) => '。--' + made + ' では ' + sets.map((s) => s.name).join('・')).join('');
 
+// --fix の書き方 '8=n705,5=d523' を { normal: { 8: 'n705' }, dopa: { 5: 'd523' } } に（id の頭文字でモードが分かる）。書き方が正しくなければ null
+function fixOf(text) {
+  const out = { normal: {}, dopa: {} };
+  for (const part of text.split(',').filter(Boolean)) {
+    const [, stage, id, head] = /^([1-9]|10)=(([nd])\d{3,4})$/.exec(part) || [];
+    const faces = head && out[head === 'n' ? 'normal' : 'dopa'];
+    if (!faces || faces[stage]) return null;
+    faces[stage] = id;
+  }
+  return out;
+}
+
 function parseArgs(argv) {
-  const out = { mode: null, seed: 1, workers: availableParallelism(), only: null, part: null, work: null, dry: false, pool: false, made: null };
+  const out = { mode: null, seed: 1, workers: availableParallelism(), only: null, part: null, work: null, dry: false, pool: false, made: null, sets: null, n: null, fix: null };
   for (let i = 0; i < argv.length; i += 1) {
     const a = argv[i];
-    if (['--check', '--use', '--make', '--merge'].includes(a)) {
+    if (['--check', '--use', '--make', '--merge', '--pick'].includes(a)) {
       if (out.mode) return null;
       out.mode = a.slice(2);
     } else if (a === '--dry' || a === '--pool') out[a.slice(2)] = true;
@@ -1299,13 +1683,20 @@ function parseArgs(argv) {
       if (out.made) return null;
       out.made = a.slice(2);
     }
-    else if (a === '--seed' || a === '--workers') out[a.slice(2)] = Number(argv[(i += 1)]);
+    else if (['--seed', '--workers', '--sets', '--n'].includes(a)) out[a.slice(2)] = Number(argv[(i += 1)]);
+    else if (a === '--fix') out.fix = String(argv[(i += 1)]);
     else if (a === '--part') out.part = String(argv[(i += 1)]).split('/').map(Number);
     else if (a === '--only' || a === '--work') out[a.slice(2)] = argv[(i += 1)] || '';
     else return null;
   }
   const { mode, seed, workers, only, part, work, pool, made } = out;
   if (pool && made) return null;
+  if (mode === 'pick') {
+    if (!(made && work) || only !== null || part || out.dry) return null;
+    for (const [name, usual] of Object.entries({ sets: 6, n: 400, fix: '' })) if (out[name] === null) out[name] = usual;
+    out.fix = fixOf(out.fix);
+    if (!out.fix || ![out.sets, out.n].every((v) => Number.isInteger(v) && v >= 1) || out.sets > 26) return null; // 組の名前は A〜Z
+  } else if (out.sets !== null || out.n !== null || out.fix !== null) return null;
   if (only !== null && !setsNamed(only, made).length) return null;
   if (part && !(only && work && part.length === 2 && part.every(Number.isInteger) && part[0] >= 1 && part[0] <= part[1])) return null;
   if (work === '' || (mode === 'merge' && !(work && existsSync(work)))) return null;
@@ -1318,6 +1709,6 @@ if (!serveJobs(import.meta.url, runJob) && process.argv[1] && import.meta.url ==
     console.error(USAGE);
     process.exitCode = 2;
   } else {
-    process.exitCode = await { check, use, make, merge }[opts.mode](opts);
+    process.exitCode = await { check, use, make, merge, pick }[opts.mode](opts);
   }
 }
