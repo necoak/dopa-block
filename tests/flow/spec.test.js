@@ -13,7 +13,7 @@
 
 const test = require('./thread.js')(__filename); // 別のスレッドで走る（./thread.js）
 const assert = require('node:assert/strict');
-const { loadEngine, loadPoolEngine } = require('../helpers/engine.js');
+const { loadEngine, loadPoolEngine, loadWallEngine } = require('../helpers/engine.js');
 const { keyOf, solve } = require('./solver.js');
 const D = require('./design.js');
 
@@ -23,6 +23,7 @@ const B = Dopa.board;
 const E = Dopa.engine;
 const boards = structuredClone(Dopa.boards);
 const shipped = structuredClone(loadEngine().boards); // ゲームに入っている盤
+const wallMaterial = structuredClone(loadWallEngine().boards); // かべの盤の材料（tests/helpers/pool-wall.js。D-082）
 const deal = require('./deal.js')(Dopa);
 
 // ---- 盤を手で組む小道具（規則は持たない） ----
@@ -505,14 +506,20 @@ const REPORTED = {
   n006: [[6,4,6],[3,4,5],[14,2,5],[2,3,4],[8,3,0],[9,3,4],[13,3,5],[14,3,0],[15,5,3],[0,3,0],[3,4,0],[4,5,4],[6,2,6],[11,5,3],[12,4,3],[1,3,0],[5,1,5],[7,3,0],[10,1,5]],
 };
 
-test('4節：材料の盤は通常200・ドパモード100。ゲームに入るのは通常10・ドパモード10で、どれも材料の盤と同じで、ちょうど1つの面で使う（D-061）', () => {
+test('4節：材料の盤は通常200・ドパモード100（かべの盤の材料は別）。ゲームに入るのはステージごとに通常10・ドパモード10で、どれも材料の盤と同じで、ちょうど1つの面で使う（D-061・D-082）', () => {
   assert.deepEqual([boards.normal.length, boards.dopa.length], [200, 100]);
-  assert.deepEqual([shipped.normal.length, shipped.dopa.length], [10, 10]);
+  const count = shipped.islands.length;
+  assert.equal(count, loadEngine().config.islands.length);
+  assert.deepEqual([shipped.normal.length, shipped.dopa.length], [10 * count, 10 * count]);
   for (const mode of ['normal', 'dopa']) {
+    for (const island of shipped.islands) assert.equal(island[mode].length, 10, mode);
     const used = shipped.islands.flatMap((island) => island[mode]);
     assert.deepEqual(shipped[mode].map((d) => d.id).sort(), [...used].sort(), mode);
-    assert.equal(new Set(used).size, 10, `${mode}：2つの面で使う盤`);
-    for (const d of shipped[mode]) assert.deepEqual(d, boards[mode].find((x) => x.id === d.id), d.id);
+    assert.equal(new Set(used).size, 10 * count, `${mode}：2つの面で使う盤`);
+    for (const d of shipped[mode]) {
+      const from = [...boards[mode], ...wallMaterial[mode]].filter((x) => x.id === d.id);
+      assert.deepEqual(from, [d], `${d.id}：材料の盤とちがう`);
+    }
   }
 });
 
