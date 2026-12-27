@@ -1,14 +1,16 @@
 'use strict';
-// 保存の形 Dopa.save（docs/api.md 8節・11.6節、企画書7節「保存」、docs/backlog.md T-205・T-502・T-505・T-510・T-518）のテスト
+// 保存の形 Dopa.save（docs/api.md 8節・11.6節、企画書7節「保存」、docs/backlog.md T-205・T-502・T-505・T-510・T-518・T-524）のテスト
 // 本物の保存：saved-before-*.json は format 1、saved-c671554.json は9回めの試遊の版（format 2。いまは書かない run と bestScore が入っている）、
 // saved-0bb47f2.json は10回めの試遊の版（島が2つのときのもの）が、画面で遊んで書いたもの。公開した版の控え（saved-<版>.json）は、おわりの節。saved-format1.json は、盤を消す前のエンジンで作った format 1 の回と、足すかけらの数
 
 const test = require('node:test');
 const assert = require('node:assert/strict');
 const fs = require('node:fs');
+const os = require('node:os');
 const path = require('node:path');
+const { spawnSync } = require('node:child_process');
 const { loadEngine, ROOT } = require('../helpers/engine.js');
-const { boardsOf, loadScreen, makeSaves, playOut } = require('../helpers/make-saves.js');
+const { boardsOf, collectedOf, loadScreen, makeSaves, playOut } = require('../helpers/make-saves.js');
 const { freeze, plain, randomAction } = require('../helpers/boards.js');
 
 const Dopa = loadEngine();
@@ -590,16 +592,17 @@ test('6面めから始めた通常の回も、書いて読むと同じ形で残�
   assert.equal(E.view(E.apply(reload(state), { type: 'giveUp' }).state).result.restart, 6);
 });
 
-// ---- 公開した版ごとの保存の控え（docs/api.md 11.11節。T-518、D-092(4)・D-095） ----
+// ---- 公開した版ごとの保存の控え（docs/api.md 11.11節。T-518・T-524、D-092(4)・D-095・D-096） ----
 // saved-<版>.json は、公開する直前にその版で node tests/helpers/make-saves.js が書いたもの。あるだけ読む。
 // まだ1つもないときも空のまま合格にしないように、その場で作った控えにも、同じ確かめをかける
 
 const MODES = ['normal', 'dopa'];
 const RELEASED = fs.readdirSync(__dirname).map((name) => (name.match(/^saved-(\d+\.\d+(?:\.\d+)?)\.json$/) || [])[1]).filter(Boolean);
-const NOW = makeSaves();
+let made;
+const madeNow = () => (made = made || makeSaves()); // いまの版の控え。作れないときも、公開した版の控えは確かめる
 const datasOf = (control) => Object.values(control.saves).map((text) => JSON.parse(text));
 
-// 控えに、要る場面がそろっているか（docs/backlog.md T-518 の3）。足りないものの一覧
+// 控えに、要る場面がそろっているか（docs/backlog.md T-518 の3・T-524 の1）。足りないものの一覧
 function lacks(control) {
   const datas = datasOf(control);
   const count = control.islands.length;
@@ -619,6 +622,12 @@ function lacks(control) {
     全部済み: (d) => isEnded(d) && d.sound && MODES.every((mode) => control.islands.every((_, k) => isDone(d, mode, k))),
     音なしで始めのアイテムを替えた形: (d) => !d.sound && datas.some((o) => o.sound && isDone(o, 'dopa', count - 1) && o.startItems.join() !== d.startItems.join()),
   };
+  // 集めた物は、どの場面にも書いてある。模型は、その版にあったどれも、できたばかりの場面がある
+  const got = Object.keys(control.saves).map((name) => control.collected[name]);
+  list.場面ごとの集めた物 = () => got.every(Boolean);
+  const all = got.find((c) => c && !c.now);
+  list.模型が全部できたところ = () => all;
+  for (const [k, key] of (all ? all.done : []).entries()) list['模型 ' + key] = () => got.some((c) => c && c.done.length === k + 1 && c.done[k] === key);
   for (const mode of MODES) {
     control.islands.forEach((_, k) => {
       const at = `${mode} 島${k + 1} `;
@@ -631,12 +640,26 @@ function lacks(control) {
   return Object.keys(list).filter((name) => !datas.some(list[name]));
 }
 
+// 集めた物が減っていないか（D-096）。その保存 name で、できていた模型・始めに選べたアイテム was が、いま now でも残っている
+function checkCollected(name, was, now) {
+  const at = name + '：';
+  assert.deepEqual(was.done.filter((key) => !now.done.includes(key)), [], at + 'できていた模型が、作りかけに戻ったか、消えた');
+  assert.ok(!was.now || now.done.includes(was.now.key) || (now.now && now.now.key === was.now.key && now.now.left <= was.now.left), at + '作りかけの模型の残りが増えた');
+  assert.deepEqual(was.items.choices.filter((key) => !now.items.choices.includes(key)), [], at + '始めに選べるアイテムの種類が減った');
+  assert.ok(now.items.count >= was.items.count, at + '始めに選べるアイテムの数が減った');
+}
+
 // 控え control を、画面の保存のつなぎまで読み込んだ世界で読む。11.11節の全部を確かめる（どれかがちがえば例外）
 function checkControl(control, { Dopa: app, device }) {
   const { saved } = app.ui;
   const count = control.islands.length;
   // 盤が変わると、途中の回が消え、★とスコアの意味も変わる（D-095）
   assert.deepEqual(boardsOf(app).slice(0, count), control.islands, '公開した島の並びか、面の盤が変わった');
+  for (const [name, text] of Object.entries(control.saves)) {
+    const { data, broken } = app.save.parse(text);
+    assert.equal(broken, false, name + '：読めない');
+    checkCollected(name, control.collected[name], collectedOf(app, data.progress));
+  }
   const open = (text) => {
     for (const key of Object.keys(device)) delete device[key];
     device[control.key] = text;
@@ -651,7 +674,6 @@ function checkControl(control, { Dopa: app, device }) {
     const { progress: { stars, scores, shown, ...rest } } = old;
     for (const table of [stars, scores, shown]) assert.deepEqual([table.normal.length, table.dopa.length], [count, count], name);
     const want = { ...old, progress: { ...rest, stars: grown(stars), scores: grown(scores), shown: grown(shown) } };
-    assert.equal(app.save.parse(text).broken, false, name + '：読めない');
     const { format: _now, ...data } = open(text);
     assert.deepEqual(data, want, name + '：読んだ中身が、書いたものとちがう');
     for (const mode of MODES) {
@@ -687,26 +709,29 @@ function checkControl(control, { Dopa: app, device }) {
   }
 }
 
-// いまのゲームに、島を1つ足した世界（盤は島1のものを借りる）
+// 次の版の世界：島を1つ（盤は島1のものを借りる）と、うしろに模型を2つ足し、予告の名前を替え、版を上げる
 function loadGrown() {
   const screen = loadScreen();
   const { config, boards } = screen.Dopa;
   config.islands = [...config.islands, { ...config.islands[0], key: 'next', label: 'つぎの しま' }];
   boards.islands = [...boards.islands, boards.islands[0]];
+  config.models = [...config.models, ...['next1', 'next2'].map((key) => ({ ...config.models.at(-1), key, unlock: null }))];
+  config.islandsSoon = config.islandsSoon.map((label) => 'つぎの ' + label);
+  config.version += '.1';
   return screen;
 }
 
-test('保存の控えを作る道具：要る場面が全部そろい、2度作っても同じ。版と、画面が使うキーが入り、100KB まで', () => {
-  assert.deepEqual(lacks(NOW), []);
-  assert.deepEqual([NOW.version, NOW.key, NOW.islands.map((i) => i.key)], [Dopa.config.version, 'dopablock.v1', plain(Dopa.config.islands.map((i) => i.key))]);
-  assert.equal(JSON.stringify(makeSaves()), JSON.stringify(NOW));
-  // 島が3つのとき。島が増えれば、どの島も入れる分だけ増える
-  assert.ok(Buffer.byteLength(JSON.stringify(NOW, null, 1)) <= 100e3 + 20e3 * Math.max(0, NOW.islands.length - 3));
+test('保存の控えを作る道具：要る場面が全部そろい、2度作っても同じ。版と、画面が使うキーが入り、大きさは決まりの中', () => {
+  assert.deepEqual(lacks(madeNow()), []);
+  assert.deepEqual([madeNow().version, madeNow().key, madeNow().islands.map((i) => i.key)], [Dopa.config.version, 'dopablock.v1', plain(Dopa.config.islands.map((i) => i.key))]);
+  assert.equal(JSON.stringify(makeSaves()), JSON.stringify(madeNow()));
+  // 島3つで120KB、島が1つ増えるごとに25KBまで
+  assert.ok(Buffer.byteLength(JSON.stringify(madeNow(), null, 1)) <= 120e3 + 25e3 * Math.max(0, madeNow().islands.length - 3));
 });
 
-test('いまの版で作った控え：いまの版でも、島を1つ足した次の版でも、全部そのまま読めて、途中の回は結果まで遊べる。済んだモードでは次の島が開く', () => {
-  checkControl(NOW, loadScreen());
-  checkControl(NOW, loadGrown());
+test('いまの版で作った控え：いまの版でも、島と模型を足した次の版でも、全部そのまま読めて、途中の回は結果まで遊べる。済んだモードでは次の島が開く', () => {
+  checkControl(madeNow(), loadScreen());
+  checkControl(madeNow(), loadGrown());
 });
 
 test('控えの確かめは、変えてはいけないもの（stage-plan.md 11.8節）を変えると落ちる', () => {
@@ -722,12 +747,27 @@ test('控えの確かめは、変えてはいけないもの（stage-plan.md 11.
     'ドパモードの盤の入れ替え': [/島の並び/, ({ boards }) => (boards.islands[0].dopa = swap(boards.islands[0].dopa))],
     盤の中身: [/島の並び/, ({ boards }) => (boards.normal.find(({ id }) => id === boards.islands[0].normal[0]).blocks[0][0] = 'rainbow')],
     島を減らす: [/島の並び/, ({ config }) => (config.islands = config.islands.slice(0, -1))],
+    始めのアイテムを減らす: [/アイテムの種類が減った/, ({ config }) => (config.runs.normal.startItems = [])],
   };
-  for (const [name, [message, edit]] of Object.entries(breaks)) {
+  const fails = (name, control, [message, edit]) => {
     const screen = loadScreen();
     edit(screen.Dopa);
-    assert.throws(() => checkControl(NOW, screen), message, name);
-  }
+    assert.throws(() => checkControl(control, screen), message, name);
+  };
+  for (const [name, one] of Object.entries(breaks)) fails(name, madeNow(), one);
+
+  // 模型ごとに、必要数を1だけ上げる・消す・前に足す・1つ次と入れ替える・ごほうびを消す。その模型ができたばかりの場面だけで落ちる
+  const LOST = /作りかけに戻ったか/;
+  Dopa.config.models.forEach(({ key, unlock }, i, { length }) => {
+    const scene = '模型ができたところ：' + key;
+    const only = { ...madeNow(), saves: { [scene]: madeNow().saves[scene] } };
+    const models = (edit) => ({ config }) => (config.models = edit(Array.from(config.models)));
+    fails('必要数 ' + key, only, [LOST, models((list) => list.with(i, { ...list[i], need: list[i].need + 1 }))]);
+    fails('消す ' + key, only, [LOST, models((list) => list.toSpliced(i, 1))]);
+    fails('前に足す ' + key, only, [LOST, models((list) => list.toSpliced(i, 0, { key: 'new', label: 'あたらしい もけい', need: 1, unlock: null }))]);
+    if (i + 1 < length) fails('入れ替え ' + key, only, [LOST, models((list) => list.with(i, list[i + 1]).with(i + 1, list[i]))]);
+    if (unlock) fails('ごほうび ' + key, only, [/アイテムの(種類|数)が減った/, models((list) => list.with(i, { ...list[i], unlock: null }))]);
+  });
 });
 
 for (const version of RELEASED) test(`公開した版 ${version} の控え：全部そのまま読めて、途中の回は結果まで遊べる。面の盤も、公開したときのまま`, () => {
@@ -737,10 +777,43 @@ for (const version of RELEASED) test(`公開した版 ${version} の控え：全
   checkControl(control, loadScreen());
 });
 
-test('更新履歴（docs/changelog.md）の版の見出しごとに、保存の控えがある', () => {
-  const heads = fs.readFileSync(path.join(ROOT, 'docs', 'changelog.md'), 'utf8').match(/^## .*$/gm) || [];
-  for (const head of heads) {
-    const [, version] = head.match(/^## (\d+(?:\.\d+)+)/) || [];
-    assert.ok(RELEASED.includes(version), `「${head}」の控えがない。公開する版で node tests/helpers/make-saves.js --out tests/engine/saved-${version}.json を1度だけ回す`);
+test('控えを作る道具：ファイル名の版が config.version とちがえば、作らずに理由を言って2。場所は、どこから打ってもリポジトリの一番上から見る', () => {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'dopa-saves-'));
+  try {
+    const make = (out) => spawnSync(process.execPath, [path.join(ROOT, 'tests', 'helpers', 'make-saves.js'), '--out', out], { cwd: dir, encoding: 'utf8' });
+    const { version } = Dopa.config;
+    for (const name of [`saved-${version}.1.json`, `saved-${version}1.json`, 'saved.json']) {
+      const { status, stderr } = make(path.join(dir, name));
+      assert.equal(status, 2, name);
+      assert.ok(stderr.includes(`saved-${version}.json`) && stderr.includes(name), stderr);
+    }
+    assert.deepEqual(fs.readdirSync(dir), []);
+    const name = `saved-${version}.json`;
+    assert.equal(make(path.relative(ROOT, path.join(dir, name))).status, 0);
+    assert.deepEqual(JSON.parse(fs.readFileSync(path.join(dir, name), 'utf8')), JSON.parse(JSON.stringify(madeNow())));
+  } finally {
+    fs.rmSync(dir, { recursive: true, force: true });
+  }
+});
+
+// 更新履歴 text の、版の見出しのうち、直すもの。released は、控えのある版の一覧。
+// 版の番号（0.1 など）の入った見出しは、# の数・すき間・全角がちがっても、見出しと見る
+function headProblems(text, released) {
+  const heads = text.split(/\r?\n/).filter((line) => /^## /.test(line) || /^\s*#.*\d\s*\.\s*\d/.test(line.normalize('NFKC')));
+  return heads.flatMap((head) => {
+    const [, version] = head.match(/^## (\d+(?:\.\d+)+)（/) || [];
+    if (!version) return [`「${head}」の形を直す（「## 0.1（2026-12-31）」の形）`];
+    if (released.includes(version)) return [];
+    return [`「${head}」の控えがない。公開する版で node tests/helpers/make-saves.js --out tests/engine/saved-${version}.json を1度だけ回す`];
+  });
+}
+
+test('更新履歴（docs/changelog.md）の版の見出しごとに、保存の控えがある。見出しの形がちがえば、直すように言って落ちる', () => {
+  assert.deepEqual(headProblems(fs.readFileSync(path.join(ROOT, 'docs', 'changelog.md'), 'utf8'), RELEASED), []);
+  // 見逃さないことの確かめ
+  assert.deepEqual(headProblems('# 題\n\n文の中の 0.2 と ## 0.2\n\n## 0.1（2026-12-31）\n\n- 1.5倍\n', ['0.1']), []);
+  assert.match(headProblems('## 0.2（2026-12-31）', ['0.1']).join(), /控えがない/);
+  for (const head of ['# 0.1', '### 0.1（2026-12-31）', '##0.1（2026-12-31）', '##  0.1（2026-12-31）', ' ## 0.1（2026-12-31）', '## 0.1', '## v0.1（2026-12-31）', '＃＃ ０．１（2026-12-31）', '## はじめの版']) {
+    assert.match(headProblems(`# 題\n\n${head}\n`, ['0.1']).join(), /形を直す/, head);
   }
 });

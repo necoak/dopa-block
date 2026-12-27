@@ -5,19 +5,20 @@
 //
 // いまの src/engine/ と、画面の保存のつなぎ（src/ui/storage.js・saved.js）をそのまま読み込み、置き場（localStorage）だけを作りものにして、
 // 画面と同じ呼び方（load・begin・note・setSound・pick）で遊ぶ。残すのは、そのとき置き場に入っていた文字列そのもの
-// （保存の形は、ここでは組み立てない）。乱数はシードだけなので、同じ中身なら、同じファイルになる。
+// （保存の形は、ここでは組み立てない）。模型ができたところだけは、かけらの数を決めて、画面の見本と同じ呼び方（arrive）で書く。乱数はシードだけなので、同じ中身なら、同じファイルになる。
 //
 // 公開する直前に、その版で1度だけ作る。あとの版で作り直すと、前の版の保存でなくなるので、中身のちがう控えには上書きしない。
 // 読んで確かめるのは tests/engine/save.test.js。
 //
 // { version, key: 保存のキー,
 //   islands: [{ key, normal: [{ id, mark }…], dopa: […] }],   その版の、面ごとの盤と、中身の目印
-//   saves: { 名前: 保存の文字列 } }
+//   saves: { 名前: 保存の文字列 },
+//   collected: { 名前: { done, now, items } } }              その版で、その保存に見えていた、集めた物（collectedOf。D-096）
 
 const crypto = require('node:crypto');
 const fs = require('node:fs');
 const path = require('node:path');
-const { run, engineFiles, ROOT } = require('./engine.js');
+const { run, loadEngine, engineFiles, ROOT } = require('./engine.js');
 
 const MODES = ['normal', 'dopa'];
 const TRIES = 200; // ほしい場面になるまで試すシードの数
@@ -73,17 +74,32 @@ function boardsOf(Dopa) {
   });
 }
 
+// 積み上がり progress で見えている、集めた物。数はゲームの関数に聞く。
+// { done: できている模型の key, now: いま作っている { key, left: 残り }（全部できていれば null）, items: 始めに選べるアイテム { count, choices } }
+function collectedOf(Dopa, progress) {
+  const { models, current } = Dopa.progress.view(progress);
+  const { count, choices } = Dopa.progress.startItems(progress);
+  const now = models.find((m) => m.key === current);
+  return {
+    done: Array.from(models.filter((m) => m.done), (m) => m.key),
+    now: now ? { key: now.key, left: now.need - now.have } : null,
+    items: { count, choices: Array.from(choices) },
+  };
+}
+
 function makeSaves() {
   const { Dopa, device } = loadScreen();
   const { config, engine, ui: { saved } } = Dopa;
   const { key } = config.storage;
   const { islands } = config;
   const saves = {};
+  const collected = {};
 
   const text = () => device[key];
   const keep = (name, value = text()) => {
     if (saves[name] !== undefined) throw new Error('同じ名前の控えがある：' + name);
     saves[name] = value;
+    collected[name] = collectedOf(Dopa, Dopa.save.parse(value).data.progress);
   };
   // 閉じて、保存 value（undefined なら、まだ何もない端末）で開き直す
   const open = (value) => {
@@ -120,6 +136,7 @@ function makeSaves() {
   // 島の順に、どちらのモードも1度ずつクリアする：途中・札・クリアの結果
   const PLAYERS = { normal: 'greedy', dopa: 'random' };
   let now; // いまの端末の保存
+  let first; // はじめての回で、はじめに1つ出したところ
   let before; // 通常で、最後の島を始める前
   let half; // ドパモードの、最後の島の途中
   for (const mode of MODES) {
@@ -127,6 +144,7 @@ function makeSaves() {
       if (mode === 'normal' && k === islands.length - 1) before = now;
       const name = config.runs[mode].label + '：' + (k + 1) + '-';
       const got = play(now, mode, PLAYERS[mode], {
+        first: (s) => s.combo.outs > 0,
         // 通常は、出さずに置き直したあと（もどせる）
         middle: (s, events) => isPlay(s, 3) && s.combo.outs > 1 && (mode === 'dopa' || (placed(events) && s.history.length > 0)),
         clear: (s) => s.phase === 'clear' && s.stage === (mode === 'normal' ? s.stages : 1),
@@ -135,6 +153,7 @@ function makeSaves() {
       keep(name + '3 の途中', got.middle);
       keep(name + (mode === 'normal' ? '10' : '1') + ' の札', got.clear);
       keep(name + '10 まで消し切った結果', got.end);
+      first = first || got.first;
       now = got.end;
       half = got.middle;
     });
@@ -178,13 +197,33 @@ function makeSaves() {
   saved.pick(0);
   keep('全部のステージが済み、音なし・始めのアイテムを替えたところ');
 
-  return { version: config.version, key, islands: boardsOf(Dopa), saves };
+  // 模型が1つずつ、ちょうどできたところ。1つも余らないかけらなので、必要数が1でも増えると、作りかけに戻る。
+  // はじめての回を、1つ出しただけで「おわる」にした結果が、そのかけらに着いた形。始めのアイテムも、できた順に画面のつなぎが選び直す
+  open(first);
+  const ended = engine.apply(saved.data.runs.normal, { type: 'giveUp' }).state;
+  const { gained } = Dopa.progress.addRun(saved.data.progress, ended);
+  const at = (shards) => collectedOf(Dopa, { ...saved.data.progress, shards }).now;
+  for (let shards = 0, model = at(0); model; model = at(shards)) {
+    shards += model.left;
+    if (!(gained > 0 && gained <= shards)) throw new Error('模型ができるところまで、かけらを足せない');
+    saved.arrive(ended, shards - gained, {});
+    keep('模型ができたところ：' + model.key);
+  }
+
+  return { version: config.version, key, islands: boardsOf(Dopa), saves, collected };
 }
 
 function main(args) {
-  const [flag, out] = args.length === 1 && args[0].startsWith('--out=') ? ['--out', args[0].slice('--out='.length)] : args;
-  if (flag !== '--out' || !out || args.length > 2) {
+  const [flag, asked] = args.length === 1 && args[0].startsWith('--out=') ? ['--out', args[0].slice('--out='.length)] : args;
+  if (flag !== '--out' || !asked || args.length > 2) {
     console.error('使い方: node tests/helpers/make-saves.js --out tests/engine/saved-<版>.json');
+    return 2;
+  }
+  const out = path.resolve(ROOT, asked); // どこから打っても、リポジトリの一番上から見る
+  const { version } = loadEngine().config;
+  const name = `saved-${version}.json`;
+  if (path.basename(out) !== name) {
+    console.error(`作らない：いまの版（src/engine/config.js の version）は ${version} なので、ファイルの名前は ${name}（書かれたのは ${path.basename(out)}）`);
     return 2;
   }
   const control = makeSaves();
@@ -198,6 +237,6 @@ function main(args) {
   return 0;
 }
 
-module.exports = { loadScreen, playOut, boardsOf, makeSaves };
+module.exports = { loadScreen, playOut, boardsOf, collectedOf, makeSaves };
 
 if (require.main === module) process.exitCode = main(process.argv.slice(2));
