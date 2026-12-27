@@ -3,6 +3,7 @@
 // 企画書3・4節の文だけで組み立てる。実装の測定（node tools/boards.mjs --check、node tools/sim.mjs の I1・I2）の突き合わせに使う。
 //
 // - ブロックは、ほかのブロックとかべのないマスを縦横に進む。出口の前は、同じ色の出口のある辺に着いていて、幅が出口の範囲に収まるマス
+// - にじ（色が 'rainbow'。docs/api.md 11.10節）は、盤の全部の出口のどれの前でも出られる
 // - 出せるブロックを出して損をすることはない（消えると場所が空くだけ）。だから、下ごしらえの最少の数は
 //   「出せるものを全部出す → 出ないマスへの置き直し1手 → また全部出す」の幅優先で、初めて空になる段
 
@@ -15,9 +16,8 @@ function load(data) {
   const blocks = data.blocks.map(([color, x, y, w, h]) => ({ color, w, h, start: y * W + x }));
   // fronts[i][マス]：そのブロックがそこにいれば出口の前
   for (const b of blocks) {
-    const e = exits[b.color];
     b.front = new Uint8Array(W * H);
-    for (let y = 0; y + b.h <= H; y += 1) {
+    for (const e of b.color === 'rainbow' ? Object.values(exits) : [exits[b.color]]) for (let y = 0; y + b.h <= H; y += 1) {
       for (let x = 0; x + b.w <= W; x += 1) {
         const along = e.side === 'top' || e.side === 'bottom';
         const touches = e.side === 'top' ? y === 0 : e.side === 'bottom' ? y + b.h === H : e.side === 'left' ? x === 0 : x + b.w === W;
@@ -107,7 +107,7 @@ function outAll(g, pos, moves) {
 // 同じ色・大きさのブロックは区別しない
 function keyOf(g, pos) {
   const parts = [];
-  for (let i = 0; i < pos.length; i += 1) if (pos[i] >= 0) parts.push(`${g.blocks[i].color[0]}${g.blocks[i].w}${g.blocks[i].h}.${pos[i]}`);
+  for (let i = 0; i < pos.length; i += 1) if (pos[i] >= 0) parts.push(`${g.blocks[i].color}:${g.blocks[i].w}${g.blocks[i].h}.${pos[i]}`); // 色は全部の名前（赤と にじ は、頭文字が同じ）
   return parts.sort().join();
 }
 
@@ -186,4 +186,4 @@ function randomOrders(g, { n, rand, many = 3 }) {
   return { cleared, manyShare: rich / scenes };
 }
 
-module.exports = { load, startPos, openOf, outAll, solve, randomOrders, gridOf, paint, spotsOf };
+module.exports = { load, startPos, keyOf, openOf, outAll, solve, randomOrders, gridOf, paint, spotsOf };

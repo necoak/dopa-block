@@ -162,9 +162,7 @@ function search(data, moves, items, limit = 20000, pos = null) {
     let most = m;
     for (const k of KINDS) most += held[k] * (BONUS + cover[k]);
     if (count > most) return false;
-    const parts = [];
-    for (let i = 0; i < now.length; i += 1) if (now[i] >= 0) parts.push(`${g.blocks[i].color[0]}${g.blocks[i].w}${g.blocks[i].h}.${now[i]}`);
-    const key = `${parts.sort().join()}/${m}/${held.hammer}${held.bomb}${held.rocket}`;
+    const key = `${G.keyOf(g, now)}/${m}/${held.hammer}${held.bomb}${held.rocket}`;
     if (failed.has(key)) return false;
     nodes += 1;
     if (nodes > limit) throw CUT;
