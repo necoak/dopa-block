@@ -266,6 +266,7 @@ export function randomOrders(Dopa, board, { n, seed }) {
 // ---------------------------------------------------------------------------
 // 盤の条件（docs/api.md 2.5節の表。数は config.boardGen と config.islands）
 // ---------------------------------------------------------------------------
+const wallsOf = (data) => data.walls || []; // かべのない盤のデータには、walls がない
 const ID_FORM = { normal: /^n\d{3}$/, dopa: /^d\d{3}$/ };
 
 const ordersOf = (Dopa, board) => {
@@ -281,7 +282,8 @@ const stagesUsing = (Dopa, kind, id) =>
   Dopa.config.islands.flatMap((island, i) => island[kind].filter((_, j) => Dopa.boards.islands[i][kind][j] === id));
 
 // 盤1つの、条件に合わないところの一覧（なければ空）。kind は 'normal' ／ 'dopa'。
-// stages は、置ける面の条件 [{ w, h, colors, setups }]（どれか1つに合えばよい）。省くと、いま使っている面で、ちょうど1つでなければ不合格
+// stages は、置ける面の条件 [{ w, h, colors, setups, walls }]（どれか1つに合えばよい。walls がなければ、かべは0個）。
+// 省くと、いま使っている面で、ちょうど1つでなければ不合格
 export function checkBoard(Dopa, kind, data, stages = null) {
   const shape = [...Dopa.board.problems(data)];
   if (shape.length) return shape; // 形が崩れた盤は、解いてみない
@@ -290,9 +292,14 @@ export function checkBoard(Dopa, kind, data, stages = null) {
   const { boardGen } = Dopa.config;
   const places = stages || stagesUsing(Dopa, kind, data.id);
   if (!stages && places.length !== 1) out.push('使っている面が ' + places.length + 'つ（1つ）');
+  const within = (n, [low, high]) => n >= low && n <= high;
   const sameSize = places.filter((s) => s.w === data.w && s.h === data.h && s.colors === data.exits.length);
+  const sameSetups = sameSize.filter((s) => within(data.setups, s.setups));
   if (!sameSize.length) out.push('この大きさと色の数の面がない');
-  else if (!sameSize.some((s) => data.setups >= s.setups[0] && data.setups <= s.setups[1])) out.push('下ごしらえ ' + data.setups + '手の面がない');
+  else if (!sameSetups.length) out.push('下ごしらえ ' + data.setups + '手の面がない');
+  const walls = wallsOf(data).length;
+  const near = sameSetups.length ? sameSetups : sameSize;
+  if (near.length && !near.some((s) => within(walls, s.walls || [0, 0]))) out.push('かべ ' + walls + '個の面がない');
   if (tinyShare(data) > boardGen.maxTinyShare) out.push('1×1 のブロックの割合が ' + tinyShare(data).toFixed(2) + '（' + boardGen.maxTinyShare + '以下）');
   const open = openBlocks(Dopa, board).length;
   if (open < boardGen[kind].minOpen) out.push('始めに出せるブロックが ' + open + '個（' + boardGen[kind].minOpen + '個以上）');
@@ -315,8 +322,9 @@ export function checkBoard(Dopa, kind, data, stages = null) {
   return out;
 }
 
-// 左右の反転と色の入れ替えで同じになる盤は、同じ名前になる。色は、その色の出口の場所で書く（同じ色の出口は1つ）
-export function lookOf({ w, h, exits, blocks }) {
+// 左右の反転と色の入れ替えで同じになる盤は、同じ名前になる。色は、その色の出口の場所で書く（同じ色の出口は1つ）。
+// かべだけがちがう盤は、ちがう名前になる
+export function lookOf({ w, h, exits, blocks, walls = [] }) {
   const looks = [false, true].map((flip) => {
     const place = {};
     for (const [color, side, at, len] of exits) {
@@ -325,7 +333,8 @@ export function lookOf({ w, h, exits, blocks }) {
       place[color] = where + (flip && !upright ? w - at - len : at) + len;
     }
     const list = blocks.map(([color, x, y, bw, bh]) => place[color] + ':' + (flip ? w - x - bw : x) + y + bw + bh);
-    return Object.values(place).sort().join() + '|' + list.sort().join();
+    const solid = walls.map(([x, y]) => (flip ? w - 1 - x : x) + '' + y);
+    return [Object.values(place), list, solid].map((part) => part.sort().join()).join('|');
   });
   return w + 'x' + h + '|' + looks.sort()[0];
 }
@@ -714,7 +723,10 @@ function mergeTable(Dopa, rows) {
 
 // 盤のファイルの中での書き方（1盤1行の短い文字列。書き方の説明はファイルの先頭に書き出す）
 const initials = (items) => items.map(([color, side, ...rest]) => color[0] + (typeof side === 'string' ? side[0] : side) + rest.join('')).join('');
-export const packBoard = (b) => [b.id, '' + b.w + b.h + b.setups, initials(b.exits), initials(b.blocks)].join(' ');
+export const packBoard = (b) => {
+  const parts = [b.id, '' + b.w + b.h + b.setups, initials(b.exits), initials(b.blocks)];
+  return (wallsOf(b).length ? [...parts, b.walls.flat().join('')] : parts).join(' ');
+};
 
 // 盤のファイルの中身。by は書き出したコマンド。島の割り当て（boards.islands）は、入っている盤のファイルにだけある
 function sourceOf(boards, by) {
@@ -730,11 +742,12 @@ ${
 // 手で書き換えない。${by} が書き出したもの（確かめるのは --check --pool）。読むのは tests/helpers/engine.js の loadPoolEngine。`
   }
 //
-// 1行が1つの盤。空白で分けた4つを並べる：
+// 1行が1つの盤。空白で分けた4つ（かべのある盤は5つ）を並べる：
 //   id
 //   横・縦・下ごしらえの最少の数（1けたずつ）
 //   出口：1つが4文字。色の頭文字・辺の頭文字・始まり・幅
 //   ブロック：1つが5文字。色の頭文字・x・y・横・縦（並べた順が、盤の中での id）
+//   かべ：1つが2文字。x・y
 // 読み込むときに docs/api.md の形へ広げる。par は、通常ではブロックの数 ＋ 下ごしらえ、ドパモードでは null。
 
 (function (global) {
@@ -759,10 +772,10 @@ ${islands}  ];
   const colorOf = (initial) => Dopa.config.colors.find((c) => c.key[0] === initial).key;
 
   function unpack(line, hasPar) {
-    const [id, size, exits, blocks] = line.split(' ');
+    const [id, size, exits, blocks, walls] = line.split(' ');
     const [w, h, setups] = Array.from(size, Number);
     const list = blocks.match(/.{5}/g).map((b) => [colorOf(b[0]), ...Array.from(b.slice(1), Number)]);
-    return {
+    const board = {
       id,
       w,
       h,
@@ -771,6 +784,8 @@ ${islands}  ];
       exits: exits.match(/.{4}/g).map((e) => [colorOf(e[0]), SIDES.find((side) => side[0] === e[1]), Number(e[2]), Number(e[3])]),
       blocks: list,
     };
+    if (walls) board.walls = walls.match(/../g).map((at) => Array.from(at, Number));
+    return board;
   }
 
   Dopa.boards = {

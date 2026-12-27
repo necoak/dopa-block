@@ -47,12 +47,12 @@
     return like === null ? value === null : typeof value === typeof like;
   }
 
-  // 始めの盤 first から、ブロックが動いたか減っただけの盤か（重ならず、はみ出さない）
+  // 始めの盤 first から、ブロックが動いたか減っただけの盤か（重ならず、はみ出さない）。かべは、並びも入れて同じ（docs/api.md 11.3節）
   function isBoardFrom(board, first) {
     if (!isObject(board) || !Array.isArray(board.blocks) || board.w !== first.w || board.h !== first.h) return false;
-    if (JSON.stringify(board.exits) !== JSON.stringify(first.exits)) return false;
+    if (!['exits', 'walls'].every((key) => JSON.stringify(board[key]) === JSON.stringify(first[key]))) return false;
     const ids = new Set();
-    const cells = new Set();
+    const cells = new Set((first.walls || []).map(({ x, y }) => y * board.w + x)); // もう使っているマス
     return board.blocks.every((b) => {
       const was = isObject(b) && first.blocks.find((f) => f.id === b.id);
       if (!was || ids.has(b.id) || b.color !== was.color || b.w !== was.w || b.h !== was.h) return false;

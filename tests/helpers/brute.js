@@ -64,7 +64,12 @@ function scene(Dopa, rng, kits = KITS) {
   const items = { hammer: 0, bomb: 0, rocket: 0, ...rng.pick(kits) };
   const moves = rng.int(4);
   const source = rng.int(4) ? rng.pick(Dopa.boards.normal) : randomData(Dopa, rng, { w: 5 + rng.int(2), h: 6 + rng.int(3), colors: 3 + rng.int(2), fill: 0.8 });
-  let board = Dopa.board.fromData(source);
+  return crumble(Dopa, rng, Dopa.board.fromData(source), moves, items);
+}
+
+// 盤 start を、境目に近い場面に崩す：ブロックを抜いて、5手まで動かす。かべはそのまま
+function crumble(Dopa, rng, start, moves, items) {
+  let board = start;
   const far = moves + BONUS * KEYS.reduce((sum, k) => sum + items[k], 0) + items.hammer + (items.bomb + items.rocket) * 4;
   const count = Math.min(14, board.blocks.length, Math.max(1, far - 3 + rng.int(6)));
   board = { ...board, blocks: rng.shuffle(board.blocks).slice(0, count) };
@@ -76,4 +81,4 @@ function scene(Dopa, rng, kits = KITS) {
   return { board, moves, items };
 }
 
-module.exports = { clearable, scene };
+module.exports = { clearable, scene, crumble, KITS };

@@ -5,7 +5,8 @@
 // モード・れんぞく・手数・アイテムの残り・乱数・面は知らない（それは進行の層 Dopa.engine）。
 //
 // - 1つの操作で盤から変わるのは、引いた・押したブロック1個か、アイテムで壊したブロックだけ（企画書3節、D-020）
-// - 盤は素の値 { w, h, exits: [{ color, side, at, len }], blocks: [{ id, color, x, y, w, h }] }
+// - 盤は素の値 { w, h, exits: [{ color, side, at, len }], blocks: [{ id, color, x, y, w, h }] }。
+//   かべのある盤だけ walls: [{ x, y }] が付く（docs/api.md 11.2・11.3節）。かべは動かず、壊れず、1手で変わらない
 // - 引数の盤は書き換えない。返す盤は、変わらなかったブロックを引数の盤と共有する
 // - 同じ盤と同じ操作なら、いつも同じ steps を同じ順に返す（並べ方は docs/api.md 3.1節の表）
 //
@@ -41,11 +42,15 @@
     return side === 'top' || side === 'bottom';
   }
 
-  // マスごとに、いるブロック（いなければ null）。except のブロックは、いないものとして扱う
+  // マスの集まりの中の、かべのしるし。空いていない（null でない）ので、置けず、通れない
+  const WALL = {};
+
+  // マスごとに、いるブロック（いなければ null。かべのマスは WALL）。except のブロックは、いないものとして扱う
   function gridOf(board, except) {
     const w = board.w;
     const grid = [];
     for (let i = w * board.h; i > 0; i -= 1) grid.push(null);
+    for (const { x, y } of board.walls || []) grid[y * w + x] = WALL;
     for (const b of board.blocks) {
       if (b === except) continue;
       for (let y = b.y; y < b.y + b.h; y += 1) {
@@ -88,9 +93,9 @@
     return x + w === board.w;
   }
 
-  // 盤の形はそのままで、ブロックだけを入れ替えた盤
-  function withBlocks(board, blocks) {
-    return { w: board.w, h: board.h, exits: board.exits, blocks };
+  // 盤の形（かべも）はそのままで、ブロックだけを入れ替えた盤。かべのない盤には、walls を付けない
+  function withBlocks({ w, h, exits, walls }, blocks) {
+    return walls && walls.length ? { w, h, exits, blocks, walls } : { w, h, exits, blocks };
   }
 
   // -------------------------------------------------------------------------
@@ -196,16 +201,17 @@
   // -------------------------------------------------------------------------
   // block が、ほかのブロックを通り抜けて出口の前まで行く道のうち、重なるブロックの数が少ない → 短い →
   // 上右下左の順でいちばんよい1本を探し、その道で重なるブロックを、通る順（同じときは id の小さい順）に返す。
-  // 出口に収まらないなど、道が考えられなければ空
+  // かべは、盤の外と同じに通れない。出口に収まらない・かべで届かないなど、道が考えられなければ空
   function blockersOf(board, block) {
     const exit = exitOf(board, block.color);
     const grid = gridOf(board, block);
-    // そのマスに置いたときに重なるブロックの id
+    // そのマスに置いたときに重なるブロックの id。かべに重なるなら null
     const under = (x, y) => {
       const out = [];
       for (let cy = y; cy < y + block.h; cy += 1) {
         for (let cx = x; cx < x + block.w; cx += 1) {
           const b = grid[cy * board.w + cx];
+          if (b === WALL) return null;
           if (b && !out.includes(b.id)) out.push(b.id);
         }
       }
@@ -234,7 +240,8 @@
             const x = p.x + DX[d];
             const y = p.y + DY[d];
             if (x < 0 || y < 0 || x + block.w > board.w || y + block.h > board.h) continue;
-            put({ x, y, hits: p.hits.concat(under(x, y).filter((id) => !p.hits.includes(id))), way: p.way + d });
+            const more = under(x, y);
+            if (more) put({ x, y, hits: p.hits.concat(more.filter((id) => !p.hits.includes(id))), way: p.way + d });
           }
         }
       }
@@ -289,27 +296,25 @@
     const flip = Boolean(options && options.flip);
     const swap = (options && options.colors) || {};
     const colorOf = (color) => swap[color] || color;
-    return {
-      w: data.w,
-      h: data.h,
-      exits: data.exits.map(([color, side, at, len]) => ({
-        color: colorOf(color),
-        side: flip ? FLIPPED[side] : side,
-        at: flip && isVertical(side) ? data.w - at - len : at,
-        len,
-      })),
-      blocks: data.blocks.map(([color, x, y, w, h], id) => ({
-        id,
-        color: colorOf(color),
-        x: flip ? data.w - x - w : x,
-        y,
-        w,
-        h,
-      })),
-    };
+    const exits = data.exits.map(([color, side, at, len]) => ({
+      color: colorOf(color),
+      side: flip ? FLIPPED[side] : side,
+      at: flip && isVertical(side) ? data.w - at - len : at,
+      len,
+    }));
+    const blocks = data.blocks.map(([color, x, y, w, h], id) => ({
+      id,
+      color: colorOf(color),
+      x: flip ? data.w - x - w : x,
+      y,
+      w,
+      h,
+    }));
+    const walls = (data.walls || []).map(([x, y]) => ({ x: flip ? data.w - x - 1 : x, y }));
+    return withBlocks({ w: data.w, h: data.h, exits, walls }, blocks);
   }
 
-  // 「形が正しい」に反するところ（docs/api.md 2.5節の条件の表の1行目）
+  // 「形が正しい」に反するところ（docs/api.md 2.5節の条件の表の1行目。かべは11.3節）
   function problems(data) {
     if (!data || !isInt(data.w) || !isInt(data.h) || data.w < 1 || data.h < 1) return ['盤の大きさ（w・h）が正しくない'];
     if (!Array.isArray(data.exits) || !Array.isArray(data.blocks)) return ['出口（exits）かブロック（blocks）の一覧がない'];
@@ -350,6 +355,21 @@
       return used.push({ i, color, x, y, w, h });
     });
     for (const e of exits) if (!used.some((b) => b.color === e.color)) out.push(e.color + ' のブロックがない');
+
+    if (data.walls === undefined) return out;
+    if (!Array.isArray(data.walls)) return out.concat('かべ（walls）が一覧でない');
+    const walls = new Set();
+    data.walls.forEach((item, i) => {
+      const name = 'かべ' + i;
+      if (!Array.isArray(item) || item.length !== 2 || !item.every(isInt)) return out.push(name + '：[x, y] の整数の形でない');
+      const [x, y] = item;
+      if (x < 0 || y < 0 || x >= data.w || y >= data.h) return out.push(name + '：盤からはみ出している');
+      if (walls.has(y * data.w + x)) out.push(name + '：同じマスに2つある');
+      for (const b of used) if (x >= b.x && x < b.x + b.w && y >= b.y && y < b.y + b.h) out.push(name + '：ブロック' + b.i + ' と重なっている');
+      // 出口に接するマス ＝ 1×1 のブロックなら出口の前になるマス
+      for (const e of exits) if (isFront(data, e, x, y, 1, 1)) out.push(name + '：' + e.color + ' の出口に接している');
+      return walls.add(y * data.w + x);
+    });
     return out;
   }
 

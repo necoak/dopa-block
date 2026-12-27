@@ -64,11 +64,21 @@ const SCORE = {
 };
 const shapeOf = (board) => plain(board.blocks).map((b) => [b.color, b.x, b.y, b.w, b.h].join()).sort().join(' ');
 
-test('greedy・ahead：出せるものは先に全部出し、置き直す1手は、点がいちばん高く、その面でまだなっていない形になる手', () => {
-  for (const [player, ids] of [['greedy', ['n006', 'n080', 'n150']], ['ahead', ['n004', 'n031', 'n040']]]) {
+test('greedy・ahead：出せるものは先に全部出し、置き直す1手は、点がいちばん高く、その面でまだなっていない形になる手（かべのある盤でも）', () => {
+  // かべのある盤：材料の盤の、出口に接しない空きマスをかべにしたもの（アイテムなしで解ける）
+  const walled = {
+    かべ1: data(5, 6, [['red', 'left', 1, 2], ['blue', 'bottom', 3, 2], ['yellow', 'right', 3, 3], ['green', 'top', 2, 3]], [
+      ['green', 0, 0, 1, 2], ['green', 3, 1, 1, 1], ['green', 3, 0, 1, 1], ['blue', 1, 0, 1, 3], ['red', 2, 2, 3, 1], ['red', 2, 0, 1, 1], ['green', 1, 3, 1, 2], ['yellow', 2, 3, 2, 1], ['yellow', 4, 3, 1, 3], ['green', 0, 3, 1, 2], ['green', 4, 0, 1, 1],
+    ], [[2, 4], [3, 4], [0, 5], [1, 5]]),
+    かべ2: data(5, 6, [['red', 'right', 3, 2], ['blue', 'top', 1, 3], ['yellow', 'left', 3, 2], ['green', 'bottom', 0, 3]], [
+      ['yellow', 3, 4, 2, 1], ['green', 2, 2, 3, 1], ['red', 3, 5, 2, 1], ['blue', 0, 0, 3, 1], ['red', 2, 1, 1, 1], ['green', 0, 5, 1, 1], ['green', 1, 2, 1, 3], ['blue', 3, 0, 1, 2], ['yellow', 1, 5, 2, 1], ['red', 0, 4, 1, 1], ['green', 2, 3, 2, 1],
+    ], [[4, 0], [0, 1], [1, 1], [4, 1]]),
+  };
+  const boardOf = (id) => B.fromData(walled[id] || Dopa.boards.normal.find((d) => d.id === id));
+  for (const [player, ids] of [['greedy', ['n006', 'n080', 'n150', 'かべ1']], ['ahead', ['n004', 'n031', 'n040', 'かべ2']]]) {
     let puts = 0;
     for (const id of ids) {
-      const { list, result } = movesOf({ board: B.fromData(Dopa.boards.normal.find((d) => d.id === id)), player, seed: 3 });
+      const { list, result } = movesOf({ board: boardOf(id), player, seed: 3 });
       const seen = new Set();
       for (const { board, out, after } of list) {
         seen.add(shapeOf(board));

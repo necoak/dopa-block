@@ -3,13 +3,14 @@
 //
 // いちばん大事なのは「まだ消し切れるのに false と言わない」。答え合わせは、判定とは別の計算でする：
 // 下ごしらえの数は盤のデータ（tools/boards.mjs が解いた数）、アイテムは規則だけの総当たり（tests/helpers/brute.js）。
-// 数の多い答え合わせ（200盤を指し切る・場面1,000・総当たり3,000）は long.js にある。
+// 数の多い答え合わせ（200盤を指し切る・場面1,000・総当たり3,000。かべのある盤でも）は long.js にある。
 
 const test = require('node:test');
 const assert = require('node:assert/strict');
 const { loadEngine, loadPoolEngine } = require('../helpers/engine.js');
 const { data, freeze, plain } = require('../helpers/boards.js');
-const { clearable, scene } = require('../helpers/brute.js');
+const { clearable, scene, crumble, KITS } = require('../helpers/brute.js');
+const { solidData, wildBoard, partsOf, hasFarTwins } = require('../helpers/walls.js');
 
 const Dopa = loadPoolEngine(); // 材料の盤（通常200・ドパモード100）で確かめる
 const J = Dopa.judge;
@@ -129,7 +130,8 @@ test('手数0：アイテムがなければ false。どこに使っても、3手
   assert.equal(Object.keys(seen).length, 6, '3つとも、届く・届かないの両方を見た');
 });
 
-test('打ち切り：調べる盤は、1回の判定で多くても300。こえたら false と言わずに null。同じ場面はいつも同じ答えで、盤は書き換えない', () => {
+// 1回の判定で調べる盤は300まで。list は [{ board, n }]。打ち切った回数を返す
+function countBoards(list) {
   // vm の中の Set に入れた盤を数える（調べる盤は、必ず名前を Set に入れる）
   const { prototype } = Dopa.util.clone.constructor('return Set')();
   const { add } = prototype;
@@ -141,7 +143,7 @@ test('打ち切り：調べる盤は、1回の判定で多くても300。こえ�
     return add.call(this, value);
   };
   try {
-    for (const { board, n } of NORMAL.filter((_, i) => i % 4 === 0)) {
+    for (const { board, n } of list) {
       for (const [items, spare] of [[NONE, 3], [{ ...NONE, hammer: 1 }, 0], [{ ...NONE, hammer: 1 }, 2]]) {
         count = 0;
         const answer = J.canClear(board, n + spare, items);
@@ -158,7 +160,11 @@ test('打ち切り：調べる盤は、1回の判定で多くても300。こえ�
     prototype.add = add;
   }
   assert.equal(most, 300);
-  assert.ok(cut > 0);
+  return cut;
+}
+
+test('打ち切り：調べる盤は、1回の判定で多くても300。こえたら false と言わずに null。同じ場面はいつも同じ答えで、盤は書き換えない', () => {
+  assert.ok(countBoards(NORMAL.filter((_, i) => i % 4 === 0)) > 0);
   // 上限を0にすれば、下ごしらえを調べられない
   const { board, n } = byId('n006');
   assert.deepEqual([J.canClear(board, n + 2, NONE), withLimits({ boards: 0 }, () => J.canClear(board, n + 2, NONE))], [false, null]);
@@ -187,6 +193,83 @@ test('総当たりとくらべる（30場面。3,000場面は long.js）：本�
     assert.notEqual(said, !truth, JSON.stringify([truth, moves, items, plain(board)]));
   }
   assert.ok(seen.true >= 10 && seen.false >= 4, JSON.stringify(seen));
+});
+
+// ---- かべのある盤（docs/api.md 11.3節、docs/backlog.md T-506 の条件2） ----
+
+const line = (n, cellOf) => Array.from({ length: n }, (_, i) => cellOf(i));
+
+test('かべ：同じ種類の2個が、かべの両側にいても、まだ消し切れる回を終わらせない（docs/api.md 11.3節の例1・例2。左右の反転と、ブロックの並びの逆でも同じ）', () => {
+  // 例1：アイテムなしで解ける正しい盤。1×2 の赤が1つずつ、かべの左右にいて、どちらもまっすぐ上がれば出る
+  const one = data(5, 6, [['red', 'top', 0, 3]], [['red', 0, 4, 1, 2], ['red', 2, 4, 1, 2]], line(5, (i) => [1, i + 1]));
+  // 例2：かべで上下に分かれていて、上の赤は壊すしかない
+  const two = data(5, 6, [['red', 'bottom', 0, 2]], [['red', 0, 0, 1, 1], ['red', 4, 5, 1, 1]], line(5, (i) => [i, 2]));
+  for (const flip of [false, true]) {
+    for (const turned of [false, true]) {
+      const read = (d) => {
+        assert.deepEqual(plain(B.problems(d)), []);
+        const board = plain(B.fromData(d, { flip }));
+        return freeze(turned ? { ...board, blocks: [...board.blocks].reverse() } : board);
+      };
+      const first = read(one);
+      assert.equal(clearable(Dopa, first, 2, NONE), true);
+      assert.equal(J.canClear(first, 2, NONE), true);
+      assert.equal(J.need(first), 2);
+      assert.equal(J.canClear(first, 1, NONE), false);
+      const second = read(two);
+      const kit = { ...NONE, hammer: 1 };
+      assert.equal(clearable(Dopa, second, 1, kit), true);
+      assert.equal(J.canClear(second, 1, kit), null); // アイテムがあって手数が1以上なら、届くときも null（3.3節）
+      assert.equal(J.canClear(second, 1, NONE), false);
+      assert.equal(J.canClear(second, 3, NONE), false, 'かべの向こうからは、置き直しても出られない');
+      // 手数0：上を壊せば3手増えて、下が出る
+      assert.equal(J.canClear(second, 0, kit), true);
+      assert.deepEqual(plain(J.helps(second, kit)), ['hammer']);
+    }
+  }
+});
+
+test('かべ：総当たりとくらべる（120場面。3,000場面は long.js）：本当に届く場面を、1つも false と言わない', () => {
+  const rng = Dopa.rng.create('judge-walls');
+  const seen = { true: 0, false: 0, said: 0, split: 0, twins: 0 };
+  while (seen.true + seen.false < 120) {
+    const items = { ...NONE, ...rng.pick(KITS) };
+    const moves = rng.int(4);
+    const { board } = crumble(Dopa, rng, wildBoard(Dopa, rng), moves, items);
+    const truth = clearable(Dopa, board, moves, items, 300);
+    if (truth === null) continue;
+    const said = J.canClear(board, moves, items);
+    assert.notEqual(said, !truth, JSON.stringify([truth, moves, items, plain(board)]));
+    if (moves === 0) assert.equal(J.helps(board, items).length === 0, said === false);
+    seen[truth] += 1;
+    if (said === false) seen.said += 1;
+    if (partsOf(board) > 1) seen.split += 1;
+    if (hasFarTwins(Dopa, board)) seen.twins += 1;
+  }
+  assert.ok(seen.true >= 60 && seen.false >= 10 && seen.said >= seen.false * 0.8 && seen.split >= 20 && seen.twins >= 10, JSON.stringify(seen));
+});
+
+test('かべのある盤：ちょうど足りる手数では false と言わない。need は、下ごしらえの最少の数まで。調べる盤は、ここでも300まで', async () => {
+  const { findSetups } = await import('../../tools/boards.mjs');
+  const rng = Dopa.rng.create('judge-solid');
+  const list = [];
+  let no = 0;
+  for (let i = 0; i < 30; i += 1) {
+    const { data: d, board, setups, moves } = solidData(Dopa, findSetups, rng, Dopa.boards.normal);
+    list.push({ board: freeze(plain(board)), n: d.blocks.length });
+    assert.equal(needAll(board), d.par);
+    assert.ok(J.need(board) <= d.par);
+    if (setups && J.canClear(board, d.par - 1, NONE) === false) no += 1;
+    // 解き方のどの手のあとでも、残りの手数で届く
+    let now = board;
+    moves.forEach(({ id, to }, k) => {
+      assert.notEqual(J.canClear(now, d.par - k, NONE), false);
+      now = B.move(now, id, to).board;
+    });
+    assert.equal(now.blocks.length, 0);
+  }
+  assert.ok(no >= 8, `1手少ないと気づいた ${no}`);
+  assert.ok(countBoards(list) > 0);
 });
 
 test('ドパモードでは、判定を1度も呼ばない（手数を数えないので、終わりにならない）', () => {

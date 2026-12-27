@@ -2,11 +2,12 @@
 // 材料の盤（tools/boards.mjs の先頭）。Dopa.boards = { normal, dopa }。ゲームには入らない。
 // 手で書き換えない。node tools/boards.mjs --make --seed 1 が書き出したもの（確かめるのは --check --pool）。読むのは tests/helpers/engine.js の loadPoolEngine。
 //
-// 1行が1つの盤。空白で分けた4つを並べる：
+// 1行が1つの盤。空白で分けた4つ（かべのある盤は5つ）を並べる：
 //   id
 //   横・縦・下ごしらえの最少の数（1けたずつ）
 //   出口：1つが4文字。色の頭文字・辺の頭文字・始まり・幅
 //   ブロック：1つが5文字。色の頭文字・x・y・横・縦（並べた順が、盤の中での id）
+//   かべ：1つが2文字。x・y
 // 読み込むときに docs/api.md の形へ広げる。par は、通常ではブロックの数 ＋ 下ごしらえ、ドパモードでは null。
 
 (function (global) {
@@ -322,10 +323,10 @@
   const colorOf = (initial) => Dopa.config.colors.find((c) => c.key[0] === initial).key;
 
   function unpack(line, hasPar) {
-    const [id, size, exits, blocks] = line.split(' ');
+    const [id, size, exits, blocks, walls] = line.split(' ');
     const [w, h, setups] = Array.from(size, Number);
     const list = blocks.match(/.{5}/g).map((b) => [colorOf(b[0]), ...Array.from(b.slice(1), Number)]);
-    return {
+    const board = {
       id,
       w,
       h,
@@ -334,6 +335,8 @@
       exits: exits.match(/.{4}/g).map((e) => [colorOf(e[0]), SIDES.find((side) => side[0] === e[1]), Number(e[2]), Number(e[3])]),
       blocks: list,
     };
+    if (walls) board.walls = walls.match(/../g).map((at) => Array.from(at, Number));
+    return board;
   }
 
   Dopa.boards = {

@@ -445,6 +445,7 @@ Dopa.rng = { create, toSeed };
 
 
 
+
 (function (global) {
 const Dopa = (global.Dopa = global.Dopa || {});
 
@@ -476,10 +477,14 @@ return side === 'top' || side === 'bottom';
 }
 
 
+const WALL = {};
+
+
 function gridOf(board, except) {
 const w = board.w;
 const grid = [];
 for (let i = w * board.h; i > 0; i -= 1) grid.push(null);
+for (const { x, y } of board.walls || []) grid[y * w + x] = WALL;
 for (const b of board.blocks) {
 if (b === except) continue;
 for (let y = b.y; y < b.y + b.h; y += 1) {
@@ -523,8 +528,8 @@ return x + w === board.w;
 }
 
 
-function withBlocks(board, blocks) {
-return { w: board.w, h: board.h, exits: board.exits, blocks };
+function withBlocks({ w, h, exits, walls }, blocks) {
+return walls && walls.length ? { w, h, exits, blocks, walls } : { w, h, exits, blocks };
 }
 
 
@@ -640,6 +645,7 @@ const out = [];
 for (let cy = y; cy < y + block.h; cy += 1) {
 for (let cx = x; cx < x + block.w; cx += 1) {
 const b = grid[cy * board.w + cx];
+if (b === WALL) return null;
 if (b && !out.includes(b.id)) out.push(b.id);
 }
 }
@@ -668,7 +674,8 @@ for (let d = 0; d < 4; d += 1) {
 const x = p.x + DX[d];
 const y = p.y + DY[d];
 if (x < 0 || y < 0 || x + block.w > board.w || y + block.h > board.h) continue;
-put({ x, y, hits: p.hits.concat(under(x, y).filter((id) => !p.hits.includes(id))), way: p.way + d });
+const more = under(x, y);
+if (more) put({ x, y, hits: p.hits.concat(more.filter((id) => !p.hits.includes(id))), way: p.way + d });
 }
 }
 }
@@ -723,24 +730,22 @@ function fromData(data, options) {
 const flip = Boolean(options && options.flip);
 const swap = (options && options.colors) || {};
 const colorOf = (color) => swap[color] || color;
-return {
-w: data.w,
-h: data.h,
-exits: data.exits.map(([color, side, at, len]) => ({
+const exits = data.exits.map(([color, side, at, len]) => ({
 color: colorOf(color),
 side: flip ? FLIPPED[side] : side,
 at: flip && isVertical(side) ? data.w - at - len : at,
 len,
-})),
-blocks: data.blocks.map(([color, x, y, w, h], id) => ({
+}));
+const blocks = data.blocks.map(([color, x, y, w, h], id) => ({
 id,
 color: colorOf(color),
 x: flip ? data.w - x - w : x,
 y,
 w,
 h,
-})),
-};
+}));
+const walls = (data.walls || []).map(([x, y]) => ({ x: flip ? data.w - x - 1 : x, y }));
+return withBlocks({ w: data.w, h: data.h, exits, walls }, blocks);
 }
 
 
@@ -784,6 +789,21 @@ else if ((isVertical(exit.side) ? w : h) > exit.len) out.push(name + '：' + col
 return used.push({ i, color, x, y, w, h });
 });
 for (const e of exits) if (!used.some((b) => b.color === e.color)) out.push(e.color + ' のブロックがない');
+
+if (data.walls === undefined) return out;
+if (!Array.isArray(data.walls)) return out.concat('かべ（walls）が一覧でない');
+const walls = new Set();
+data.walls.forEach((item, i) => {
+const name = 'かべ' + i;
+if (!Array.isArray(item) || item.length !== 2 || !item.every(isInt)) return out.push(name + '：[x, y] の整数の形でない');
+const [x, y] = item;
+if (x < 0 || y < 0 || x >= data.w || y >= data.h) return out.push(name + '：盤からはみ出している');
+if (walls.has(y * data.w + x)) out.push(name + '：同じマスに2つある');
+for (const b of used) if (x >= b.x && x < b.x + b.w && y >= b.y && y < b.y + b.h) out.push(name + '：ブロック' + b.i + ' と重なっている');
+
+for (const e of exits) if (isFront(data, e, x, y, 1, 1)) out.push(name + '：' + e.color + ' の出口に接している');
+return walls.add(y * data.w + x);
+});
 return out;
 }
 
@@ -794,6 +814,7 @@ Dopa.board = { fromData, problems, reach, path, exitFrom, move, tap, area, targe
 <script>
 /* ---- src/engine/boards.js ---- */
 'use strict';
+
 
 
 
@@ -846,10 +867,10 @@ const SIDES = ['top', 'right', 'bottom', 'left'];
 const colorOf = (initial) => Dopa.config.colors.find((c) => c.key[0] === initial).key;
 
 function unpack(line, hasPar) {
-const [id, size, exits, blocks] = line.split(' ');
+const [id, size, exits, blocks, walls] = line.split(' ');
 const [w, h, setups] = Array.from(size, Number);
 const list = blocks.match(/.{5}/g).map((b) => [colorOf(b[0]), ...Array.from(b.slice(1), Number)]);
-return {
+const board = {
 id,
 w,
 h,
@@ -858,6 +879,8 @@ par: hasPar ? list.length + setups : null,
 exits: exits.match(/.{4}/g).map((e) => [colorOf(e[0]), SIDES.find((side) => side[0] === e[1]), Number(e[2]), Number(e[3])]),
 blocks: list,
 };
+if (walls) board.walls = walls.match(/../g).map((at) => Array.from(at, Number));
+return board;
 }
 
 Dopa.boards = {
@@ -871,6 +894,7 @@ islands: ISLANDS,
 <script>
 /* ---- src/engine/judge.js ---- */
 'use strict';
+
 
 
 
@@ -925,6 +949,7 @@ let left;
 let kinds;
 let cellLo;
 let cellHi;
+let room;
 const CODES = 1 << 14;
 
 
@@ -935,20 +960,28 @@ left = Dopa.config.judge.boards;
 kinds = [];
 cellLo = new Int32Array(CODES);
 cellHi = new Int32Array(CODES);
+room = cellsOf({ x: 0, y: 0, w: board.w, h: board.h });
+for (const { x, y } of board.walls || []) {
+const at = y * ROW + x;
+room[at < HALF ? 0 : 1] &= ~(1 << at);
+}
 return sorted(
 board.blocks.map((block) => {
 const { id, color, x, y, w, h } = block;
 const k = (Dopa.config.colors.findIndex(({ key }) => key === color) * ROW + w) * ROW + h;
-if (!kinds[k]) {
-kinds[k] = { w, h, lo: 0, hi: 0 };
+const code = k * 64 + y * ROW + x;
+kinds[k] = kinds[k] || { w, h, lo: 0, hi: 0 };
 
+
+
+if (!(cellLo[code] | cellHi[code])) {
 for (const spot of Dopa.board.reach(Object.assign({}, board, { blocks: [block] }), id)) {
 const at = spot.y * ROW + spot.x;
 [cellLo[k * 64 + at], cellHi[k * 64 + at]] = cellsOf({ x: spot.x, y: spot.y, w, h });
 if (spot.exit) kinds[k][at < HALF ? 'lo' : 'hi'] |= 1 << at;
 }
 }
-return k * 64 + y * ROW + x;
+return code;
 }),
 );
 }
@@ -986,7 +1019,7 @@ hi = areaHi;
 
 
 function freeOf(codes) {
-let [lo, hi] = cellsOf({ x: 0, y: 0, w: board.w, h: board.h });
+let [lo, hi] = room;
 for (const code of codes) {
 lo &= ~cellLo[code];
 hi &= ~cellHi[code];
@@ -1553,6 +1586,7 @@ w: board.w,
 h: board.h,
 exits: board.exits.map((e) => ({ color: e.color, mark: markOf(e.color), side: e.side, at: e.at, len: e.len })),
 blocks: board.blocks.map((b) => ({ id: b.id, color: b.color, mark: markOf(b.color), x: b.x, y: b.y, w: b.w, h: b.h })),
+walls: (board.walls || []).map(({ x, y }) => ({ x, y })),
 },
 blocksLeft,
 moves: {
@@ -1860,9 +1894,9 @@ return like === null ? value === null : typeof value === typeof like;
 
 function isBoardFrom(board, first) {
 if (!isObject(board) || !Array.isArray(board.blocks) || board.w !== first.w || board.h !== first.h) return false;
-if (JSON.stringify(board.exits) !== JSON.stringify(first.exits)) return false;
+if (!['exits', 'walls'].every((key) => JSON.stringify(board[key]) === JSON.stringify(first[key]))) return false;
 const ids = new Set();
-const cells = new Set();
+const cells = new Set((first.walls || []).map(({ x, y }) => y * board.w + x));
 return board.blocks.every((b) => {
 const was = isObject(b) && first.blocks.find((f) => f.id === b.id);
 if (!was || ids.has(b.id) || b.color !== was.color || b.w !== was.w || b.h !== was.h) return false;
@@ -2025,7 +2059,7 @@ const MAX_PUTS = 60;
 
 
 const frontOf = (board, id) => Dopa.board.reach(board, id).find((p) => p.exit);
-const withBlocks = (board, blocks) => ({ w: board.w, h: board.h, exits: board.exits, blocks });
+const withBlocks = (board, blocks) => Object.assign({}, board, { blocks });
 const without = (board, id) => withBlocks(board, board.blocks.filter((b) => b.id !== id));
 
 const openCount = (board) => board.blocks.filter((b) => frontOf(board, b.id)).length;

@@ -10,6 +10,7 @@
 // - バクダン・ロケット：1度も動かしていないブロックは、いまの盤で当たる分しか壊せない。動かしてから当てたブロックは、
 //   その1手が、出す1手と同じだけかかっている
 // - アイテムは、手数が0のときに使うと手数が増える（config.items の stuckMoves）。だから手数は、多くても、増える分を全部足した数
+// - かべ（docs/api.md 11.3節）は動かず、壊れないので、上のどれも変わらない。マス目を作るときに、空きマスから除くだけ
 //
 // 下ごしらえの数え方は tools/boards.mjs と同じ（出せるものを全部出す → 置き直し1手ずつの幅優先）。
 // 遊んでいる端末で毎手動くので、マスの集まりを32ビットの整数2つ（lo・hi）で持つ：横8マスずつ並べた64マスで、
@@ -53,6 +54,7 @@
   let kinds; // 種類ごとの大きさ { w, h } と、出口の前のマスの集まり { lo, hi }
   let cellLo; // code ごとの、そこにいるときのマスの集まり
   let cellHi;
+  let room; // ブロックが1つもないときの空きマス [lo, hi]（盤のマスから、かべを除いたもの）
   const CODES = 1 << 14; // code の数（色4つ × 横8 × 縦8 × 64マス）
 
   // 盤を入れて、その codes を返す。調べられない大きさの盤なら null
@@ -63,20 +65,28 @@
     kinds = [];
     cellLo = new Int32Array(CODES);
     cellHi = new Int32Array(CODES);
+    room = cellsOf({ x: 0, y: 0, w: board.w, h: board.h });
+    for (const { x, y } of board.walls || []) {
+      const at = y * ROW + x;
+      room[at < HALF ? 0 : 1] &= ~(1 << at);
+    }
     return sorted(
       board.blocks.map((block) => {
         const { id, color, x, y, w, h } = block;
         const k = (Dopa.config.colors.findIndex(({ key }) => key === color) * ROW + w) * ROW + h;
-        if (!kinds[k]) {
-          kinds[k] = { w, h, lo: 0, hi: 0 };
-          // ほかにブロックがなければ、置けるところの全部へ行ける
+        const code = k * 64 + y * ROW + x;
+        kinds[k] = kinds[k] || { w, h, lo: 0, hi: 0 };
+        // 置けるマスと出口の前は、同じ種類のブロックの1個ずつの「ほかにブロックがなければ行けるところ」を合わせたもの。
+        // かべで分かれた盤では、種類の1個めだけを見ると、向こう側のブロックを「出られない」と読んで、まだできる回を終わらせる。
+        // もう集めたところにいるブロックは、行けるところも同じなので、飛ばす
+        if (!(cellLo[code] | cellHi[code])) {
           for (const spot of Dopa.board.reach(Object.assign({}, board, { blocks: [block] }), id)) {
             const at = spot.y * ROW + spot.x;
             [cellLo[k * 64 + at], cellHi[k * 64 + at]] = cellsOf({ x: spot.x, y: spot.y, w, h });
             if (spot.exit) kinds[k][at < HALF ? 'lo' : 'hi'] |= 1 << at;
           }
         }
-        return k * 64 + y * ROW + x;
+        return code;
       }),
     );
   }
@@ -112,9 +122,9 @@
     }
   }
 
-  // codes を置いたときの空きマス [lo, hi]
+  // codes を置いたときの空きマス [lo, hi]。かべのマスは、いつも空いていない
   function freeOf(codes) {
-    let [lo, hi] = cellsOf({ x: 0, y: 0, w: board.w, h: board.h });
+    let [lo, hi] = room;
     for (const code of codes) {
       lo &= ~cellLo[code];
       hi &= ~cellHi[code];

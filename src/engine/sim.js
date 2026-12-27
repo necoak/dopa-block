@@ -20,7 +20,7 @@
   // 盤を読む
   // -------------------------------------------------------------------------
   const frontOf = (board, id) => Dopa.board.reach(board, id).find((p) => p.exit);
-  const withBlocks = (board, blocks) => ({ w: board.w, h: board.h, exits: board.exits, blocks });
+  const withBlocks = (board, blocks) => Object.assign({}, board, { blocks }); // かべも引き継ぐ
   const without = (board, id) => withBlocks(board, board.blocks.filter((b) => b.id !== id));
 
   const openCount = (board) => board.blocks.filter((b) => frontOf(board, b.id)).length;

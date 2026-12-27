@@ -408,6 +408,7 @@
         h: board.h,
         exits: board.exits.map((e) => ({ color: e.color, mark: markOf(e.color), side: e.side, at: e.at, len: e.len })),
         blocks: board.blocks.map((b) => ({ id: b.id, color: b.color, mark: markOf(b.color), x: b.x, y: b.y, w: b.w, h: b.h })),
+        walls: (board.walls || []).map(({ x, y }) => ({ x, y })), // かべのない盤でも、いつも配列
       },
       blocksLeft,
       moves: {

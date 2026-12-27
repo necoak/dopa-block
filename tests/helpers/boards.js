@@ -1,9 +1,9 @@
 'use strict';
 // 規則のテストで使う、盤を作る小道具。規則そのものは持たない（期待値はテストのほうに書く）。
 
-// 盤のデータ（docs/api.md 2.5節の形）。exits は [色, 辺, 始まり, 幅]、blocks は [色, x, y, w, h]
-function data(w, h, exits, blocks) {
-  return { w, h, exits, blocks };
+// 盤のデータ（docs/api.md 2.5節の形）。exits は [色, 辺, 始まり, 幅]、blocks は [色, x, y, w, h]、walls は [x, y]（ない盤では省く）
+function data(w, h, exits, blocks, walls) {
+  return walls ? { w, h, exits, blocks, walls } : { w, h, exits, blocks };
 }
 
 // 中まで全部凍らせる。エンジンが引数を書き換えたら、その場で例外になる

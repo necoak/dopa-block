@@ -1,7 +1,7 @@
 'use strict';
 // 時間のかかるエンジンのテスト。ふだんの `node --test tests/` には入らない（tests/index.js は *.test.js だけを拾う）。
 //
-//   node --test tests/engine/long.js    これだけを回す（約1分半）
+//   node --test tests/engine/long.js    これだけを回す（約3分）
 //
 // 盤の道具（tools/boards.mjs）の「盤探し」（docs/api.md 9.5節）と、クリア不能の判定（Dopa.judge。3.3節）の答え合わせ。
 // 盤・道具・規則・判定を変えたときに回す。
@@ -14,7 +14,8 @@ const path = require('node:path');
 const vm = require('node:vm');
 const { loadPoolEngine } = require('../helpers/engine.js');
 const { plain } = require('../helpers/boards.js');
-const { clearable, scene } = require('../helpers/brute.js');
+const { clearable, scene, crumble, KITS } = require('../helpers/brute.js');
+const { solidData, solidWild, wildBoard, partsOf, hasFarTwins } = require('../helpers/walls.js');
 
 const Dopa = loadPoolEngine(); // 材料の盤（通常200・ドパモード100）で確かめる
 const tool = import('../../tools/boards.mjs');
@@ -123,4 +124,77 @@ test('判定：規則だけの総当たりと3,000場面でくらべる。アイ
     if (said === false) seen.said += 1;
   }
   assert.ok(seen.yes >= 1000 && seen.no >= 300 && seen.said >= seen.no * 0.9, JSON.stringify(seen));
+});
+
+// ---- かべのある盤（docs/api.md 11.3節、docs/backlog.md T-506 の条件2・4） ----
+
+// アイテムなしで解けるかべの盤。材料の盤から作ったものと、しきりのある、でたらめな盤を半分ずつ
+const solidBoard = (findSetups, rng, i) => (i % 2 ? solidWild(Dopa, findSetups, rng) : solidData(Dopa, findSetups, rng, Dopa.boards.normal).board);
+
+test('かべ：規則だけの総当たりと、2通りの盤の3,000場面でくらべる。アイテム0〜2個で本当に届く場面を、1つも false と言わない', async () => {
+  const { findSetups } = await tool;
+  const rng = Dopa.rng.create('judge-walls-long');
+  const none = () => ({ yes: 0, no: 0, said: 0, skipped: 0 });
+  const seen = { solid: none(), wild: none(), split: none(), twins: none() };
+  for (const kind of ['solid', 'wild']) {
+    for (let i = 0; seen[kind].yes + seen[kind].no < 1500; i += 1) {
+      const start = kind === 'solid' ? solidBoard(findSetups, rng, i) : wildBoard(Dopa, rng);
+      for (let k = 0; k < 2; k += 1) {
+        const items = { hammer: 0, bomb: 0, rocket: 0, ...rng.pick(KITS) };
+        const moves = rng.int(4);
+        const { board } = crumble(Dopa, rng, start, moves, items);
+        assert.ok(board.walls.length > 0);
+        const truth = clearable(Dopa, board, moves, items, 1000);
+        const said = Dopa.judge.canClear(board, moves, items);
+        if (truth !== null) assert.notEqual(said, !truth, JSON.stringify([truth, moves, items, plain(board)]));
+        if (moves === 0) assert.equal(Dopa.judge.helps(board, items).length === 0, said === false);
+        const groups = [kind].concat(partsOf(board) > 1 ? 'split' : [], hasFarTwins(Dopa, board) ? 'twins' : []);
+        for (const name of groups) {
+          seen[name][truth === null ? 'skipped' : truth ? 'yes' : 'no'] += 1;
+          if (truth === false && said === false) seen[name].said += 1;
+        }
+      }
+    }
+  }
+  const text = JSON.stringify(seen);
+  console.log('かべの場面：' + text);
+  const { solid, wild, split, twins } = seen;
+  assert.ok(solid.said + wild.said >= (solid.no + wild.no) * 0.8 && solid.no + wild.no >= 400, text);
+  for (const [group, least] of [[split, 500], [twins, 300]]) assert.ok(group.yes + group.no >= least && group.yes >= group.no, text);
+});
+
+test('かべ：でたらめに動かしたあとも、必ず解ける（120盤・1,200場面）。判定の下ごしらえの数は、上限を外せば findSetups といつも同じ', async () => {
+  const { findSetups } = await tool;
+  const other = loadPoolEngine();
+  Object.assign(other.config.judge, { boards: Infinity, deep: Infinity });
+  const rng = Dopa.rng.create('judge-walls-setups');
+  const seen = {};
+  let scenes = 0;
+  let cut = 0;
+  for (let i = 0; i < 120; i += 1) {
+    const start = solidBoard(findSetups, rng, i);
+    let board = start;
+    for (let k = 0; k < 10; k += 1) {
+      if (k === 5) board = start;
+      // 前の半分は、置き直すだけ（ブロックが減らないまま、散らかっていく）。あとの半分は、出ることもある
+      for (let j = 0; j < 2 && board.blocks.length > 1; j += 1) {
+        const { id } = rng.pick(board.blocks);
+        const spots = Dopa.board.reach(board, id).filter((p) => k >= 5 || !p.exit);
+        if (spots.length) board = Dopa.board.move(board, id, rng.pick(spots)).board || board;
+      }
+      const found = findSetups(Dopa, board, { max: 48, limit: 30000 });
+      if (!found) {
+        // 探す上限で打ち切ったのか、本当に解けないのか。上限のない判定で、解けることまで確かめる
+        assert.equal(other.judge.canClear(board, board.blocks.length + 12, { hammer: 0, bomb: 0, rocket: 0 }), true, JSON.stringify(plain(board)));
+        cut += 1;
+        continue;
+      }
+      scenes += 1;
+      assert.equal(other.judge.need(board) - board.blocks.length, found.setups, JSON.stringify(plain(board)));
+      seen[found.setups] = (seen[found.setups] || 0) + 1;
+    }
+  }
+  console.log('かべの途中の場面：下ごしらえの数 ' + JSON.stringify(seen) + '、打ち切り ' + cut);
+  assert.ok([0, 1, 2, 3, 4].every((n) => seen[n] >= 20), JSON.stringify(seen));
+  assert.ok(scenes >= 1000 && cut <= 24, `数えた場面 ${scenes}、打ち切り ${cut}`);
 });
