@@ -2,7 +2,7 @@
 // 実装と関係のない、規則の数え方（持ち主：qa）。`Dopa.board` も `tools/boards.mjs` も呼ばず、盤のデータ（docs/api.md 2.5節の形）から
 // 企画書3・4節の文だけで組み立てる。実装の測定（node tools/boards.mjs --check、node tools/sim.mjs の I1・I2）の突き合わせに使う。
 //
-// - ブロックは、ほかのブロックのないマスを縦横に進む。出口の前は、同じ色の出口のある辺に着いていて、幅が出口の範囲に収まるマス
+// - ブロックは、ほかのブロックとかべのないマスを縦横に進む。出口の前は、同じ色の出口のある辺に着いていて、幅が出口の範囲に収まるマス
 // - 出せるブロックを出して損をすることはない（消えると場所が空くだけ）。だから、下ごしらえの最少の数は
 //   「出せるものを全部出す → 出ないマスへの置き直し1手 → また全部出す」の幅優先で、初めて空になる段
 
@@ -27,7 +27,9 @@ function load(data) {
       }
     }
   }
-  return { W, H, blocks };
+  // かべ（docs/api.md 11.3節。T-506）：ブロックが重ならないマス。動かず、壊れない
+  const walls = (data.walls || []).map(([x, y]) => y * W + x);
+  return { W, H, blocks, walls };
 }
 
 const startPos = (g) => Int16Array.from(g.blocks, (b) => b.start);
@@ -38,6 +40,7 @@ function paint(g, grid, i, at, v) {
 }
 function gridOf(g, pos) {
   const grid = new Uint8Array(g.W * g.H);
+  for (const at of g.walls) grid[at] = 1;
   for (let i = 0; i < g.blocks.length; i += 1) if (pos[i] >= 0) paint(g, grid, i, pos[i], 1);
   return grid;
 }
@@ -183,4 +186,4 @@ function randomOrders(g, { n, rand, many = 3 }) {
   return { cleared, manyShare: rich / scenes };
 }
 
-module.exports = { load, startPos, openOf, outAll, solve, randomOrders };
+module.exports = { load, startPos, openOf, outAll, solve, randomOrders, gridOf, paint, spotsOf };

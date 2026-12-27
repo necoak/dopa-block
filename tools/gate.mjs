@@ -3,9 +3,9 @@
 //
 //   node tools/gate.mjs                全部（ビルド → テスト → 静的チェック → 画面 → バランス）
 //   node tools/gate.mjs --quick        バランス（node tools/sim.mjs。数分かかる）を省く
-//   node tools/gate.mjs --long         長い通し（tests/flow/long.js・over.long.js・selftest-power.long.js・tests/engine/long.js：
+//   node tools/gate.mjs --long         長い通し（tests/flow/long.js・over.long.js・walls.long.js・selftest-power.long.js・tests/engine/long.js：
 //                                      1万回の通し、材料の300盤の数え直し、盤探し、「まだできるのに終わらせない」の多い回数、
-//                                      画面の自己テストの検出力）も回す。4〜5分
+//                                      かべの盤の確かめ、画面の自己テストの検出力）も回す。十数分
 //                                      区切り（マイルストーンの終わり）と、規則・盤・画面を変えたときに付ける
 //   node tools/gate.mjs --only build,test,check,long,screen,sim   回すものを選ぶ
 //   node tools/gate.mjs --shot         画面のゲートを e2e ではなく tools/shot.mjs で回す（実装の担当が自分で確かめるとき。
@@ -118,7 +118,7 @@ const gates = {
   },
   long() {
     // ふだんの node --test に入らない長いテスト。selftest-power は dist をビルドし直してブラウザで撮る（Chrome がなければ skip）
-    const files = ['tests/flow/long.js', 'tests/engine/long.js', 'tests/flow/over.long.js', 'tests/flow/selftest-power.long.js'];
+    const files = ['tests/flow/long.js', 'tests/engine/long.js', 'tests/flow/over.long.js', 'tests/flow/walls.long.js', 'tests/flow/selftest-power.long.js'];
     const r = node('--test', ...files);
     const n = (k) => pick(r.out, new RegExp(`^# ${k} (\\d+)`, 'm'));
     const skipped = Number(n('skipped') ?? 0) + Number(n('todo') ?? 0);
