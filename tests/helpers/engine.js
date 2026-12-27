@@ -11,6 +11,7 @@ const ROOT = path.join(__dirname, '..', '..');
 const ENGINE_DIR = path.join(ROOT, 'src', 'engine');
 const POOL_FILE = path.join(__dirname, 'pool.js');
 const WALL_FILE = path.join(__dirname, 'pool-wall.js');
+const RAINBOW_FILE = path.join(__dirname, 'pool-rainbow.js');
 
 function engineFiles() {
   const order = JSON.parse(fs.readFileSync(path.join(ENGINE_DIR, 'order.json'), 'utf8'));
@@ -43,13 +44,16 @@ function loadPoolEngine() {
   return Dopa;
 }
 
-// かべの盤の材料（pool-wall.js）だけを入れたエンジン。盤を選ぶ道具と、その材料のテストが使う。島の割り当てはゲームと同じ
-function loadWallEngine() {
+// かべの盤の材料（pool-wall.js）・にじの盤の材料（pool-rainbow.js）だけを入れたエンジン。盤を選ぶ道具と、その材料のテストが使う。
+// 島の割り当てはゲームと同じ
+function loadWith(file) {
   const { islands } = loadEngine().boards;
-  const Dopa = run(engineFiles().concat(WALL_FILE));
+  const Dopa = run(engineFiles().concat(file));
   Dopa.boards.islands = islands;
   return Dopa;
 }
+const loadWallEngine = () => loadWith(WALL_FILE);
+const loadRainbowEngine = () => loadWith(RAINBOW_FILE);
 
 // config だけを、このテストの世界（realm）の素のオブジェクトとして返す。
 // vm の中で作られた配列は別の realm の Array なので、そのまま assert.deepStrictEqual に
@@ -58,4 +62,4 @@ function loadConfig() {
   return structuredClone(loadEngine().config);
 }
 
-module.exports = { loadEngine, loadPoolEngine, loadWallEngine, loadConfig, engineFiles, ROOT, ENGINE_DIR, POOL_FILE, WALL_FILE };
+module.exports = { loadEngine, loadPoolEngine, loadWallEngine, loadRainbowEngine, loadConfig, engineFiles, ROOT, ENGINE_DIR, POOL_FILE, WALL_FILE, RAINBOW_FILE };

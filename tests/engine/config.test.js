@@ -85,9 +85,11 @@ test('企画書5節「評価」：言葉・順・区切り・かけらの倍率�
   for (const { label } of grades) assert.match(label, /^[ぁ-ゖァ-ヺー]+！$/, 'どちらのモードも同じ言葉なので、漢字は使えない');
 });
 
-test('ステージ制 5・6節と「島1の盤」の表：できている島は2つ。島1の10面の盤の大きさ・色・下ごしらえが表と同じで、かべはない', () => {
-  assert.deepEqual(config.islands.map((i) => [i.key, i.label]), [['start', 'ステージ 1'], ['wall', 'ステージ 2']]);
-  assert.deepEqual(config.islandsSoon, ['ステージ 3', 'ステージ 4', 'ステージ 5'], 'まだ作っていない島の名前（docs/api.md 11.1節）');
+test('ステージ制 5・6節と「島1の盤」の表：できている島とまだの島を合わせると5つ。島1の10面の盤の大きさ・色・下ごしらえが表と同じで、かべはない', () => {
+  // 島ができたら、islandsSoon の先頭から islands の終わりへ移る（docs/api.md 11.1節）。名前は、どこまでできていても、合わせて順にこの5つ
+  assert.deepEqual([...config.islands.map((i) => i.label), ...config.islandsSoon], ['ステージ 1', 'ステージ 2', 'ステージ 3', 'ステージ 4', 'ステージ 5']);
+  assert.deepEqual(config.islands.slice(0, 2).map((i) => i.key), ['start', 'wall']);
+  assert.equal(new Set(config.islands.map((i) => i.key)).size, config.islands.length);
   for (const label of [...config.islands.map((i) => i.label), ...config.islandsSoon]) assert.match(label, /^[ぁ-ゖァ-ヺー 0-9]+$/, 'どちらのモードも同じ名前なので、漢字は使えない');
   const [start] = config.islands;
   const table = [[5, 6, 3, 1], [5, 6, 4, 2], [6, 7, 3, 3], [6, 7, 4, 3], [5, 6, 3, 0], [6, 7, 4, 3], [6, 7, 3, 3], [6, 7, 4, 4], [5, 6, 3, 0], [6, 8, 4, 4]];

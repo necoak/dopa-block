@@ -260,7 +260,7 @@ test('自動プレイの stage：通常の6面めから始められる。省く�
   assert.deepEqual(plain(Dopa.sim.many({ n: 2, mode: 'normal', player: 'greedy', island: 1, stage: 6, seedFrom: 4 }))[0], row({ stage: 6 }));
 });
 
-// ---- 島2（かべの島。T-507）。ゲームと同じ、島が2つある世界で ----
+// ---- 島2（かべの島。T-507）。ゲームと同じ、できている島が全部ある世界で ----
 
 test('島2：面ごとに決まったかべの盤が出て、手数は盤の par から。通常は解き方どおり、ドパモードはでたらめのタップで、10面を消し切って結果に着く', async () => {
   const { findFrontSetups } = await tool;
@@ -273,7 +273,7 @@ test('島2：面ごとに決まったかべの盤が出て、手数は盤の par
     Real.boards.islands[1][mode].forEach((id, i) => {
       const d = plain(Real.boards[mode].find((b) => b.id === id));
       const v = plain(Real.engine.view(s));
-      assert.deepEqual([v.island, v.islandLabel, v.islands, v.stage, v.stages], [2, 'ステージ 2', 2, i + 1, 10]);
+      assert.deepEqual([v.island, v.islandLabel, v.islands, v.stage, v.stages], [2, 'ステージ 2', Real.config.islands.length, i + 1, 10]);
       assert.deepEqual([v.board.w, v.board.h, v.board.blocks.length, v.board.walls], [d.w, d.h, d.blocks.length, d.walls.map(([x, y]) => ({ x, y }))], id);
       assert.equal(v.moves.left, mode === 'normal' ? startMovesOf(d.par) : null, id);
       if (mode === 'normal') for (const { id: block, to } of findFrontSetups(Real, s.board, d.setups).moves) s = act(s, { type: 'move', id: block, to });
@@ -287,6 +287,6 @@ test('島2：面ごとに決まったかべの盤が出て、手数は盤の par
     });
     const { phase, result } = plain(Real.engine.view(s));
     assert.deepEqual([phase, result.cleared, result.reason, result.stage, result.grades], ['result', true, 'allClear', 10, Array(10).fill('best')], mode);
-    assert.deepEqual(plain(progress.stars[mode]), [Array(10).fill(0), Array(10).fill(4)], '★は島2の列だけに付く');
+    assert.deepEqual(plain(progress.stars[mode]), Array.from(Real.config.islands, (_, k) => Array(10).fill(k === 1 ? 4 : 0)), '★は島2の列だけに付く');
   }
 });

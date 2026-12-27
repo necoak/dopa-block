@@ -1,6 +1,6 @@
 'use strict';
 // 盤のデータ（入っている盤 src/engine/boards.js と、材料の盤 tests/helpers/pool.js）と、盤の道具（tools/boards.mjs）のテスト
-// （docs/api.md 2.5節・9.5節・11.2節、docs/backlog.md T-201・T-505・T-507）。入っている盤は、材料の盤の一部（島2の分は、かべの盤の材料 pool-wall.js から）。
+// （docs/api.md 2.5節・9.5節・11.2節、docs/backlog.md T-201・T-505・T-507）。入っている盤は、材料の盤の一部（島2はかべの盤の材料 pool-wall.js、島3はにじの盤の材料 pool-rainbow.js から）。
 // 形・数・par・始めに出せる数は、材料の300盤の全部を毎回確かめる。時間のかかる「下ごしらえの最少の数」は、入っている盤の全部と、材料の一部だけで、
 // 材料の全部は node tools/boards.mjs --check --pool が解く。「盤探し」は時間がかかるので long.js に分けた（H-015）。期待値の数は企画書4・6節から写したもので、config からは読まない。
 
@@ -8,7 +8,7 @@ const test = require('node:test');
 const assert = require('node:assert/strict');
 const fs = require('node:fs');
 const path = require('node:path');
-const { loadEngine, loadPoolEngine, loadWallEngine, ENGINE_DIR, POOL_FILE } = require('../helpers/engine.js');
+const { loadEngine, loadPoolEngine, loadWallEngine, loadRainbowEngine, ENGINE_DIR, POOL_FILE } = require('../helpers/engine.js');
 const { data, freeze, plain, randomData } = require('../helpers/boards.js');
 
 const Dopa = loadPoolEngine();
@@ -16,8 +16,8 @@ const Real = loadEngine(); // ゲームと同じ世界（島は全部）
 const game = freeze(plain(Real.boards)); // ゲームに入っている盤
 const B = Dopa.board;
 const boards = freeze(plain(Dopa.boards));
-const wallBoards = freeze(plain(loadWallEngine().boards));
-const material = { normal: [...boards.normal, ...wallBoards.normal], dopa: [...boards.dopa, ...wallBoards.dopa] }; // 島の盤を選ぶ材料の全部
+const made = [loadWallEngine, loadRainbowEngine].map((load) => freeze(plain(load().boards)));
+const material = { normal: [boards, ...made].flatMap((b) => b.normal), dopa: [boards, ...made].flatMap((b) => b.dopa) }; // 島の盤を選ぶ材料の全部
 const ALL = [...boards.normal.map((b) => ['normal', b]), ...boards.dopa.map((b) => ['dopa', b])];
 const tool = import('../../tools/boards.mjs');
 // 盤の形（大きさ・色の数・下ごしらえの数）ごとの始めの2盤。試作の6面も入る
@@ -49,7 +49,7 @@ test('入っている盤は、島の面の数だけ（島1つにつき20）。�
     assert.deepEqual(game[kind].map((b) => b.id), [...used].sort());
     for (const b of game[kind]) assert.deepEqual(b, material[kind].find((d) => d.id === b.id), b.id);
   }
-  assert.deepEqual([game.islands.length, game.normal.length, game.dopa.length], [2, 20, 20]);
+  assert.ok(game.islands.length >= 2);
   // ファイルは、道具（--use）が書き出したまま。島の割り当てに知らない id があれば、例外
   const { source } = useBoards(material, game.islands);
   assert.equal(fs.readFileSync(path.join(ENGINE_DIR, 'boards.js'), 'utf8'), source);
@@ -60,7 +60,7 @@ test('入っている盤の全部が、使う面の条件（docs/api.md 11.2節�
   const { checkAll, checkBoard } = await tool;
   const Game = loadEngine();
   const rows = checkAll(Game);
-  assert.equal(rows.length, 40);
+  assert.equal(rows.length, 20 * Game.config.islands.length);
   for (const { data: b, problems } of rows) assert.deepEqual(problems, [], b.id);
   const [island] = Game.boards.islands;
   const [first] = Game.boards.normal;
@@ -115,11 +115,15 @@ test('島の面ごとの盤：config.islands と同じ順・同じ数で、そ�
       assert.equal(island[kind].length, stages.length);
       island[kind].forEach((id, i) => {
         const b = game[kind].find((d) => d.id === id);
-        const { w, h, colors, setups: [min, max], walls: [few, many] } = stages[i];
+        const { w, h, colors, setups: [min, max], walls: [few, many], rainbow = [0, 0] } = stages[i];
         assert.deepEqual([b.w, b.h, b.exits.length], [w, h, colors], id);
         assert.ok(b.setups >= min && b.setups <= max, id);
+        const walls = b.walls ? b.walls.length : 0;
+        const rainbows = b.blocks.filter(([color]) => color === 'rainbow').length;
         if (k === 0) assert.deepEqual([few, many, b.walls], [0, 0, undefined], id);
-        else assert.ok(b.walls.length >= few && b.walls.length <= many && few > 0, id);
+        if (k === 1) assert.ok(few > 0, id); // 島2は、どの面にもかべがある
+        assert.ok(walls >= few && walls <= many, `${id}：かべ ${walls}`);
+        assert.ok(rainbows >= rainbow[0] && rainbows <= rainbow[1], `${id}：にじ ${rainbows}`);
         assert.ok(!used.has(id), id + ' を2つの面で使っている');
         used.add(id);
       });

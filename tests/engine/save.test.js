@@ -1,7 +1,7 @@
 'use strict';
 // 保存の形 Dopa.save（docs/api.md 8節・11.6節、企画書7節「保存」、docs/backlog.md T-205・T-502・T-505・T-510）のテスト
-// 本物の保存：saved-before-*.json は format 1、saved-c671554.json は9回めの試遊の版（format 2。いまは書かない run と bestScore が入っている）が、
-// 画面で遊んで書いたもの。saved-format1.json は、盤を消す前のエンジンで作った format 1 の回と、足すかけらの数
+// 本物の保存：saved-before-*.json は format 1、saved-c671554.json は9回めの試遊の版（format 2。いまは書かない run と bestScore が入っている）、
+// saved-0bb47f2.json は10回めの試遊の版（島が2つのときのもの）が、画面で遊んで書いたもの。saved-format1.json は、盤を消す前のエンジンで作った format 1 の回と、足すかけらの数
 
 const test = require('node:test');
 const assert = require('node:assert/strict');
@@ -12,11 +12,13 @@ const Dopa = loadEngine();
 const S = Dopa.save;
 const E = Dopa.engine;
 const ZERO = Array(10).fill(0);
-const NONE = [ZERO, ZERO]; // できている島は2つ。どの面もまだ
+// できている島の数だけ並べる。list は始めの島の分で、うしろは0（島が増えても、直さなくてよい）
+const upTo = (list) => Array.from(Dopa.config.islands, (_, k) => list[k] || ZERO);
+const NONE = upTo([]); // どの面もまだ
 const STARS = { normal: NONE, dopa: NONE };
 const RUNS = { normal: null, dopa: null };
 const EMPTY = { format: 2, progress: { shards: 0, records: { clears: 0, bestStage: 0, bestStreak: 0 }, stars: STARS, scores: STARS, shown: STARS }, sound: true, startItems: [], runs: RUNS, mode: null };
-const PROGRESS = { shards: 1234, records: { clears: 3, bestStage: 8, bestStreak: 31 }, stars: { normal: [[4, 3, 2, 1, 0, 0, 0, 0, 0, 0], ZERO], dopa: [[4, 4, 4, 4, 4, 4, 4, 4, 4, 4], [4, 3, 0, 0, 0, 0, 0, 0, 0, 0]] }, scores: { normal: [[900, 800, 700, 600, 0, 0, 0, 0, 0, 0], ZERO], dopa: [[1, 2, 3, 4, 5, 6, 7, 8, 9, 10], [11, 12, 0, 0, 0, 0, 0, 0, 0, 0]] }, shown: { normal: NONE, dopa: [[1, 2, 3, 4, 5, 6, 7, 8, 9, 9], ZERO] } };
+const PROGRESS = { shards: 1234, records: { clears: 3, bestStage: 8, bestStreak: 31 }, stars: { normal: upTo([[4, 3, 2, 1, 0, 0, 0, 0, 0, 0]]), dopa: upTo([[4, 4, 4, 4, 4, 4, 4, 4, 4, 4], [4, 3, 0, 0, 0, 0, 0, 0, 0, 0]]) }, scores: { normal: upTo([[900, 800, 700, 600, 0, 0, 0, 0, 0, 0]]), dopa: upTo([[1, 2, 3, 4, 5, 6, 7, 8, 9, 10], [11, 12, 0, 0, 0, 0, 0, 0, 0, 0]]) }, shown: { normal: NONE, dopa: upTo([[1, 2, 3, 4, 5, 6, 7, 8, 9, 9]]) } };
 // 途中の回 value を、モード mode の所に入れた保存。value が null なら、途中の回がない保存
 const dataAt = (mode, value) => ({ format: 2, progress: PROGRESS, sound: false, startItems: ['bomb'], runs: { ...RUNS, ...(value && { [mode]: value }) }, mode: 'dopa' });
 const dataOf = (state) => dataAt(state && state.mode, state);
@@ -312,7 +314,7 @@ test('途中の回はモードごと：片方だけが読めなければ、そ�
   const swapped = dopa.boards.map((plan, i) => (i === 9 ? { ...plan, id: 'd006' } : plan));
   const bad = {
     'ない': undefined, '数字': 5, '前の版': { ...dopa, v: dopa.v - 1 }, '島の番号がない回': old, 'ちがうモードの回': normal,
-    '知らない島': { ...dopa, island: 2 }, '島0': { ...dopa, island: 0 }, '島が文字': { ...dopa, island: '1' }, '島が null': { ...dopa, island: null }, '盤の順がちがう': { ...dopa, boards: [...dopa.boards.slice(1), dopa.boards[0]] },
+    '知らない島': { ...dopa, island: Dopa.config.islands.length + 1 }, 'ほかの島': { ...dopa, island: 2 }, '島0': { ...dopa, island: 0 }, '島が文字': { ...dopa, island: '1' }, '島が null': { ...dopa, island: null }, '盤の順がちがう': { ...dopa, boards: [...dopa.boards.slice(1), dopa.boards[0]] },
     'まだ来ていない面の盤が、割り当てとちがう': { ...dopa, boards: swapped },
     '反転した盤': { ...dopa, boards: dopa.boards.map((plan) => ({ ...plan, flip: true })) },
     '色を入れ替えた盤': { ...dopa, boards: dopa.boards.map((plan) => ({ ...plan, colors: { red: 'green', blue: 'yellow', yellow: 'blue', green: 'red' } })) },
@@ -336,17 +338,17 @@ test('mode：最後に遊んだモード。読めなければ null', () => {
 });
 
 test('★の配列が短い・長い・中身がおかしいときは、そこだけ0。ほかの★とかけらは残る', () => {
-  const [normal, second] = PROGRESS.stars.normal;
+  const [normal, ...rest] = PROGRESS.stars.normal; // rest は、1つめの島のほか
   const { dopa } = PROGRESS.stars;
   const read = (stars) => parsed(JSON.stringify({ ...dataOf(null), progress: { ...PROGRESS, stars } }));
   const same = (value, stars, name) => assert.deepEqual(read(value), { data: { ...dataOf(null), progress: { ...PROGRESS, stars: { ...PROGRESS.stars, ...stars } } }, broken: false }, name);
-  same({ normal: [[4, 3], second], dopa }, { normal: [[4, 3, 0, 0, 0, 0, 0, 0, 0, 0], ZERO] }, '面が足りない');
-  same({ normal: [[...normal, 3, 3], second], dopa }, {}, '面が多い');
-  same({ normal: [normal, second, normal], dopa }, {}, '島が多い');
+  same({ normal: [[4, 3], ...rest], dopa }, { normal: upTo([[4, 3, 0, 0, 0, 0, 0, 0, 0, 0]]) }, '面が足りない');
+  same({ normal: [[...normal, 3, 3], ...rest], dopa }, {}, '面が多い');
+  same({ normal: [normal, ...rest, normal], dopa }, {}, '島が多い');
   same({ normal: [], dopa }, { normal: NONE }, '島が足りない');
-  same({ normal: [normal], dopa: [dopa[0]] }, { dopa: [dopa[0], ZERO] }, '島が1つだけのころの保存');
-  same({ normal: [normal.map((v, i) => [5, -1, 1.5, '3'][i] ?? v), second], dopa }, { normal: NONE }, '値がおかしい');
-  same({ normal: [[4, null, 2, {}, 0], second], dopa }, { normal: [[4, 0, 2, 0, 0, 0, 0, 0, 0, 0], ZERO] }, 'ところどころおかしい');
+  same({ normal: [normal], dopa: [dopa[0]] }, { dopa: upTo([dopa[0]]) }, '島が1つだけのころの保存');
+  same({ normal: [normal.map((v, i) => [5, -1, 1.5, '3'][i] ?? v), ...rest], dopa }, { normal: NONE }, '値がおかしい');
+  same({ normal: [[4, null, 2, {}, 0], ...rest], dopa }, { normal: upTo([[4, 0, 2, 0, 0, 0, 0, 0, 0, 0]]) }, 'ところどころおかしい');
   same({ normal: '4444', dopa }, { normal: NONE }, '文字');
   same({ dopa }, { normal: NONE }, 'モードがない');
   for (const stars of [undefined, null, 5, 'x', []]) same(stars, STARS, String(stars));
@@ -417,23 +419,27 @@ test('format 1 の途中の回の版・型・数の範囲がおかしければ�
   assert.equal(parsed(S.serialize(dataOf(journey(3, 'normal', 40).states[40]))).data.progress.shards, PROGRESS.shards);
 });
 
-// ---- 9回めの試遊の版（c671554）の保存（T-505） ----
+// ---- 試遊の版の保存：9回め（c671554。T-505）と10回め（0bb47f2。T-514） ----
 
-const PLAYED = Object.entries(require('./saved-c671554.json'));
+const PLAYED = { c671554: Object.entries(require('./saved-c671554.json')), '0bb47f2': Object.entries(require('./saved-0bb47f2.json')) };
 
-test('9回めの試遊の版が書いた保存（21場面）：★・スコア・かけら・記録・途中の回・音・始めのアイテム・モードが、そのまま残る。落ちるのは run と bestScore だけで、増えるのは島2の分の0の列だけ', () => {
-  assert.equal(PLAYED.length, 21);
+// 版 version（島が count 個のとき）の保存を全部読む：★・スコア・かけら・記録・途中の回・音・始めのアイテム・モードが、そのまま残る。
+// 落ちるのは run と bestScore（9回めの版だけにある）で、増えるのは、あとからできた島の分の0の列だけ。返すのは、見た回の一覧と、読んだデータ
+function readAll(version, count) {
   const seen = new Set();
-  const grown = ({ normal, dopa }) => ({ normal: [...normal, ZERO], dopa: [...dopa, ZERO] });
+  const grown = ({ normal, dopa }) => ({ normal: upTo(normal), dopa: upTo(dopa) });
+  const all = [];
   let done = 0;
-  for (const [name, text] of PLAYED) {
-    const { run, ...want } = JSON.parse(text);
+  for (const [name, text] of PLAYED[version]) {
+    const { run = null, ...want } = JSON.parse(text);
     assert.equal(run, null, name);
     const { bestScore, ...records } = want.progress.records;
-    assert.deepEqual(Object.keys(bestScore), ['normal', 'dopa'], name);
+    if (version === 'c671554') assert.deepEqual(Object.keys(bestScore), ['normal', 'dopa'], name);
+    else assert.equal(bestScore, undefined, name);
     const { data, broken } = parsed(text);
+    all.push(data);
     const { stars, scores, shown } = want.progress;
-    assert.ok([stars, scores, shown].every((v) => v.normal.length === 1 && v.dopa.length === 1), name);
+    assert.ok([stars, scores, shown].every((v) => v.normal.length === count && v.dopa.length === count), name);
     const progress = { ...want.progress, records, stars: grown(stars), scores: grown(scores), shown: grown(shown) };
     assert.deepEqual([data, broken], [{ ...want, progress }, false], name);
     assert.deepEqual(parsed(S.serialize(data)), { data, broken: false }, name + '：書いて読み直しても同じ');
@@ -441,43 +447,74 @@ test('9回めの試遊の版が書いた保存（21場面）：★・スコア�
     const sum = (list) => list.flat().reduce((a, b) => a + b, 0);
     for (const mode of ['normal', 'dopa']) {
       const { now, islands } = plain(Dopa.progress.map(data.progress, mode));
-      const [island, second] = islands;
-      // 島1の10面めが済んでいれば、島2が開いて、その1面めが次に遊ぶ所になる
-      const isDone = want.progress.stars[mode][0][9] > 0;
-      assert.deepEqual([second.open, second.stars, second.score, now.island === 2], [isDone, 0, 0, isDone], name);
-      if (isDone) assert.deepEqual(now, { island: 2, stage: 1 }, name);
+      // その版の最後の島の10面めが済んでいて、次の島ができていれば、それが開いて、その1面めが次に遊ぶ所になる
+      const isDone = want.progress.stars[mode].every((list) => list[9] > 0);
+      const next = islands[count];
+      if (next) assert.deepEqual([next.open, next.stars, next.score, now.island === count + 1], [isDone, 0, 0, isDone], name);
+      if (isDone) assert.deepEqual(now, { island: next ? count + 1 : count, stage: 1 }, name);
       done += isDone ? 1 : 0;
-      assert.deepEqual(island.stages.map((s) => (s.crown ? 4 : s.stars)), want.progress.stars[mode][0], name);
+      assert.deepEqual(islands.slice(0, count).map((i) => i.stages.map((s) => (s.crown ? 4 : s.stars))), want.progress.stars[mode], name);
       assert.equal(plain(Dopa.progress.view(data.progress)).scores[mode], sum(want.progress.scores[mode]), name);
-      if (data.runs[mode]) seen.add(`${mode} ${data.runs[mode].phase} ${data.runs[mode].stage}`);
+      const { [mode]: state } = data.runs;
+      if (state) seen.add([mode, ...(count > 1 ? [state.island] : []), state.phase, state.stage].join(' '));
     }
   }
-  assert.ok(done > 0, '10面めが済んだ保存がない');
-  assert.deepEqual([...seen].sort(), ['dopa clear 1', 'dopa play 1', 'dopa play 2', 'normal clear 1', 'normal clear 10', 'normal clear 5', 'normal over 1', 'normal play 1', 'normal play 5', 'normal play 6', 'normal stuck 6']);
-  const last = parsed(PLAYED.at(-1)[1]).data;
+  assert.ok(done > 0, 'その版の最後の面が済んだ保存がない');
+  return { all, seen: [...seen].sort() };
+}
+
+test('9回めの試遊の版が書いた保存（21場面）：★・スコア・かけら・記録・途中の回・音・始めのアイテム・モードが、そのまま残る。落ちるのは run と bestScore だけで、増えるのは、あとからできた島の分の0の列だけ', () => {
+  assert.equal(PLAYED.c671554.length, 21);
+  assert.ok(Dopa.config.islands.length > 1);
+  const { all, seen } = readAll('c671554', 1);
+  assert.deepEqual(seen, ['dopa clear 1', 'dopa play 1', 'dopa play 2', 'normal clear 1', 'normal clear 10', 'normal clear 5', 'normal over 1', 'normal play 1', 'normal play 5', 'normal play 6', 'normal stuck 6']);
+  const last = all.at(-1);
   assert.deepEqual([last.sound, last.startItems, last.progress.records.clears], [false, ['bomb'], 1]);
   assert.ok(last.progress.shards > 2000 && last.progress.stars.normal[0].every((v) => v > 0) && last.progress.stars.dopa[0].every((v) => v === 4));
 });
 
-test('9回めの試遊の版の途中の回：読んだあと、結果まで続けて遊べる（途中で書いて読み直しても同じ）', () => {
-  let runs = 0;
-  for (const [name, text] of PLAYED) {
-    for (const saved of Object.values(parsed(text).data.runs).filter(Boolean)) {
-      const rng = Dopa.rng.create('played ' + runs);
-      runs += 1;
-      assert.deepEqual(plain(E.view(reload(saved))), plain(E.view(saved)), name);
-      let state = saved;
-      for (let i = 0; state.phase !== 'result'; i += 1) {
-        assert.ok(i < 3000, name);
-        const { events, state: next } = E.apply(state, randomAction(Dopa, rng, state));
-        for (const e of events) if (e.type === 'rejected') assert.ok(['noTarget', 'samePlace'].includes(e.reason), name); // 何もない所をねらったときと、動かさなかったときだけ
-        state = reload(next);
-        assert.deepEqual(plain(state), plain(next), name);
-      }
-      assert.ok(E.view(state).result.stage >= saved.stage);
+test('10回めの試遊の版が書いた保存（32場面。ステージ2の途中・クリアも）：全部そのまま残る。増えるのは、あとからできた島の分の0の列だけで、ステージ2の10面めが済んでいれば、3つめの島ができたときに開く', () => {
+  assert.equal(PLAYED['0bb47f2'].length, 32);
+  const { all, seen } = readAll('0bb47f2', 2);
+  // [モード 島 局面 面]
+  assert.deepEqual(seen, [
+    'dopa 1 clear 1', 'dopa 1 play 1', 'dopa 1 play 2', 'dopa 2 play 1', 'dopa 2 play 10', 'dopa 2 play 2',
+    'normal 1 clear 1', 'normal 1 clear 10', 'normal 1 play 1', 'normal 1 play 6',
+    'normal 2 clear 1', 'normal 2 clear 10', 'normal 2 over 8', 'normal 2 play 1', 'normal 2 play 3', 'normal 2 play 4', 'normal 2 play 6', 'normal 2 play 8', 'normal 2 stuck 6',
+  ]);
+  const both = all.filter((d) => ['normal', 'dopa'].every((mode) => d.progress.stars[mode][1][9] > 0));
+  assert.deepEqual(both.map((d) => d.progress.records.clears), [2, 3, 3], '両方のモードでステージ2まで済んだ保存');
+  for (const { progress, sound, startItems } of both) {
+    assert.deepEqual([sound, startItems, progress.records.bestStage], [false, ['rocket'], 20]);
+    for (const mode of ['normal', 'dopa']) {
+      assert.ok(progress.stars[mode].slice(0, 2).flat().every((v) => v > 0));
+      // スコアが0なのは、バクダンだけで消し切ったドパモードの 2-2 だけ
+      for (const key of ['scores', 'shown']) assert.deepEqual(progress[key][mode].slice(0, 2).flat().flatMap((v, i) => (v ? [] : [i])), mode === 'dopa' ? [11] : [], key);
     }
   }
-  assert.equal(runs, 26);
+});
+
+test('試遊の版の途中の回（9回めの26個と、10回めの39個）：読んだあと、結果まで続けて遊べる（途中で書いて読み直しても同じ）', () => {
+  for (const [version, count] of [['c671554', 26], ['0bb47f2', 39]]) {
+    let runs = 0;
+    for (const [name, text] of PLAYED[version]) {
+      for (const saved of Object.values(parsed(text).data.runs).filter(Boolean)) {
+        const rng = Dopa.rng.create('played ' + runs);
+        runs += 1;
+        assert.deepEqual(plain(E.view(reload(saved))), plain(E.view(saved)), name);
+        let state = saved;
+        for (let i = 0; state.phase !== 'result'; i += 1) {
+          assert.ok(i < 3000, name);
+          const { events, state: next } = E.apply(state, randomAction(Dopa, rng, state));
+          for (const e of events) if (e.type === 'rejected') assert.ok(['noTarget', 'samePlace'].includes(e.reason), name); // 何もない所をねらったときと、動かさなかったときだけ
+          state = reload(next);
+          assert.deepEqual(plain(state), plain(next), name);
+        }
+        assert.ok(E.view(state).result.stage >= saved.stage);
+      }
+    }
+    assert.equal(runs, count, version);
+  }
 });
 
 test('run に前の形の回が残っていても、読み飛ばすだけ（broken にせず、ほかは残す。かけらも足さない）', () => {
@@ -495,8 +532,8 @@ test('scores・shown がない format 2（T-502 の形）も、おかしいも�
   for (const key of ['scores', 'shown']) {
     const same = (value, want, name) => assert.deepEqual(read({ [key]: value }), { data: { ...dataOf(null), progress: { ...PROGRESS, [key]: want } }, broken: false }, key + ' ' + name);
     for (const value of [undefined, null, 5, 'x', [], {}]) same(value, STARS, String(value));
-    same({ normal: [[10, 20]], dopa: [[...ZERO, 5]] }, { normal: [[10, 20, ...ZERO.slice(2)], ZERO], dopa: NONE }, '長さ');
-    same({ normal: [[-1, 1.5, '3', null, {}, 1e300, 123456, true]], dopa: 'x' }, { normal: [[0, 0, 0, 0, 0, 0, 123456, 0, 0, 0], ZERO], dopa: NONE }, '中身');
+    same({ normal: [[10, 20]], dopa: [[...ZERO, 5]] }, { normal: upTo([[10, 20, ...ZERO.slice(2)]]), dopa: NONE }, '長さ');
+    same({ normal: [[-1, 1.5, '3', null, {}, 1e300, 123456, true]], dopa: 'x' }, { normal: upTo([[0, 0, 0, 0, 0, 0, 123456, 0, 0, 0]]), dopa: NONE }, '中身');
   }
   const { scores, shown, ...before } = PROGRESS;
   assert.deepEqual(parsed(JSON.stringify({ ...dataOf(null), progress: before })), { data: { ...dataOf(null), progress: { ...before, scores: STARS, shown: STARS } }, broken: false });

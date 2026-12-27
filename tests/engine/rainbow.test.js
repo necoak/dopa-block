@@ -1,6 +1,6 @@
 'use strict';
 // にじ（docs/api.md 11.10節、docs/backlog.md T-513）のテスト。規則・形の確かめ・エンジン・保存・自動プレイ・盤の道具。
-// クリア不能の判定は judge.test.js と long.js。入っている盤にはまだにじがないので、盤はテストの中で作る（tests/helpers/rainbow.js）。
+// クリア不能の判定は judge.test.js と long.js。規則は、テストの中で作った盤で見る（tests/helpers/rainbow.js）。
 
 const test = require('node:test');
 const assert = require('node:assert/strict');
@@ -196,9 +196,12 @@ test('problems：にじの出口と、どの出口にも収まらないにじを
   assert.deepEqual(b.blocks[2], { id: 2, color: RAINBOW, x: 1, y: 2, w: 3, h: 1 });
 });
 
-test('入っている盤と材料の盤には、まだにじがない。config の色は4つのままで、にじは別にある', () => {
+test('島1・島2の盤と材料の300盤には、にじがない（にじの島の盤の数は boards.test.js）。config の色は4つのままで、にじは別にある', () => {
   for (const Game of [Dopa, loadEngine()]) {
-    for (const d of [...Game.boards.normal, ...Game.boards.dopa]) assert.ok(!d.blocks.some(([color]) => color === RAINBOW), d.id);
+    const early = Game.boards.islands.slice(0, 2).flatMap((island) => [...island.normal, ...island.dopa]);
+    const boards = [...Game.boards.normal, ...Game.boards.dopa].filter((d) => Game === Dopa || early.includes(d.id));
+    assert.equal(boards.length, Game === Dopa ? 300 : 40);
+    for (const d of boards) assert.ok(!d.blocks.some(([color]) => color === RAINBOW), d.id);
     assert.equal(Game.config.colors.length, 4);
     assert.deepEqual(plain(Game.config.rainbow), { key: RAINBOW, label: 'にじ', mark: '∩' });
   }
