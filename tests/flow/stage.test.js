@@ -306,6 +306,7 @@ test('D-074・D-075：画面に出すステージの名前は、できている�
   const names = plain([...Dopa.config.islands.map((i) => i.label), ...Dopa.config.islandsSoon]);
   assert.ok(built >= 3, `できているステージは、ステージ 1〜3 より減らない：${built}`);
   assert.deepEqual(names, names.map((_, i) => `ステージ ${i + 1}`));
+  assert.ok(Dopa.config.islandsSoon.length <= 1, `まだのステージは、次の1つだけ（D-090(2)）：${Dopa.config.islandsSoon.join()}`);
   for (const mode of ['normal', 'dopa']) {
     for (let island = 1; island <= built; island += 1) {
       assert.equal(E.view(E.create({ seed: 1, mode, island })).islandLabel, names[island - 1], `${mode} ステージ ${island}`);
