@@ -8,5 +8,6 @@ test('T-509：一覧から始める通し（両モード・閉じて開き直し
   const { tally, faceOk } = sessions({ runs: 60, seed: 'session-short' });
   t.diagnostic(JSON.stringify(tally));
   assert.ok(tally.finished >= 60 && tally.cleared > 5 && tally.failed > 5 && tally.reload > 5 && tally.faces > 100, JSON.stringify(tally));
-  assert.ok(faceOk.normal[0].every((n) => n > 0) && faceOk.dopa[0].every((n) => n > 0), JSON.stringify(faceOk));
+  // 少ない回数でも、全部のステージの全部の面を消し切る（いちばん新しいステージが外れたら、ここで落ちる。T-516）
+  for (const mode of ['normal', 'dopa']) assert.ok(faceOk[mode].every((row) => row.every((n) => n > 0)), JSON.stringify(faceOk));
 });

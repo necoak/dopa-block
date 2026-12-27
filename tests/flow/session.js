@@ -11,7 +11,7 @@
 //   残った手数 × 200）、開いたステージと面、ステージのスコア、上がった面の印と新記録（前にクリアしたときとくらべる）、
 //   記録（クリアの回数・いちばん先の面・れんぞく）、模型。
 //
-// 「20面の通し」は、同じモードで、ステージ1の10面とステージ2の10面を全部消し切るまで（tally.journeys）。数えたら、また1面めから数える。
+// 「全部の面の通し」（いまは30面）は、同じモードで、できているステージの10面を全部消し切るまで（tally.journeys）。数えたら、また1面めから数える。
 // journeys を渡すと、その回数に届くまで回し、始める面は通しの次の面を選ぶことを多くする。
 
 const assert = require('node:assert/strict');
@@ -92,8 +92,11 @@ module.exports = function sessions({ runs: target, seed, journeys = 0 }) {
   const tally = {
     started: 0, finished: 0, cleared: 0, failed: 0, closedByNew: 0, reload: 0, reloadMidRun: 0, reloadClear: 0, switched: 0,
     from6: 0, restarted: 0, restartFront: 0, restartBack: 0, reselect: 0, faces: 0, up: 0, record: 0, noRecord: 0, gold: 0,
-    stuck: 0, over: 0, undo: 0, item: 0, fresh: 0, journeys: 0,
+    stuck: 0, over: 0, undo: 0, item: 0, fresh: 0, journeys: 0, rainbowOut: 0, rainbowBroken: 0,
   };
+  // ステージごとに数える（いちばん新しいステージが、本当に混ざったか。T-516）
+  const per = () => Array(count).fill(0);
+  const byIsland = { faces: per(), cleared: per(), failed: per(), reloadMidRun: per(), closedByNew: per(), restarted: per(), from6: per() };
   // いまの通しで消し切った面
   const seen = { normal: null, dopa: null };
   const newJourney = (mode) => {
@@ -131,6 +134,7 @@ module.exports = function sessions({ runs: target, seed, journeys = 0 }) {
     tally.finished += 1;
     tally[cleared ? 'cleared' : 'failed'] += 1;
     const k = island - 1;
+    byIsland[cleared ? 'cleared' : 'failed'][k] += 1;
     const scores = want.scores[mode][k];
     const before = total(want.shown[mode][k]);
     const expect = {
@@ -204,6 +208,7 @@ module.exports = function sessions({ runs: target, seed, journeys = 0 }) {
     if (device.text !== null) assert.deepEqual(after, before, `${label}：開き直したら変わった`);
     tally.reload += 1;
     if (MODES.some((m) => after.runs[m])) tally.reloadMidRun += 1;
+    for (const m of MODES) if (after.runs[m]) byIsland.reloadMidRun[after.runs[m].island - 1] += 1;
     if (MODES.some((m) => after.runs[m] && after.runs[m].phase === 'clear')) tally.reloadClear += 1;
   }
 
@@ -234,11 +239,15 @@ module.exports = function sessions({ runs: target, seed, journeys = 0 }) {
       }
       finish(mode, cleared, old.island, stage, label);
       tally.closedByNew += 1;
+      byIsland.closedByNew[old.island - 1] += 1;
     }
     const state = app.ui.saved.begin(tally.started + 1, mode, at);
     tally.started += 1;
     startsPerIsland[mode][at.island - 1] += 1;
-    if (at.stage === 6 && mode === 'normal') tally.from6 += 1;
+    if (at.stage === 6 && mode === 'normal') {
+      tally.from6 += 1;
+      byIsland.from6[at.island - 1] += 1;
+    }
     assert.deepEqual([state.mode, state.island, state.stage], [mode, at.island, at.stage], `${label}：始めの面`);
     counters[mode] = newCounter(mode, at.island, at.stage);
     // 始めのアイテム：模型で決まる数と種類（きょうりゅうでバクダン、おしろでロケット、ロボットで2つ）
@@ -256,6 +265,7 @@ module.exports = function sessions({ runs: target, seed, journeys = 0 }) {
     const state = app.ui.saved.data.runs[mode];
     const c = counters[mode];
     const stuck = state.phase === 'stuck';
+    const colors = new Map(Array.from(state.board.blocks, (b) => [b.id, b.color]));
     const r = app.engine.apply(state, action);
     assert.notEqual(r.events[0].type, 'rejected', `${label}：${JSON.stringify(action)} ${r.events[0].reason}`);
     if (action.type === 'move' || action.type === 'item') c.hist = copy(c);
@@ -274,6 +284,13 @@ module.exports = function sessions({ runs: target, seed, journeys = 0 }) {
         c.best = Math.max(c.best, c.streak);
       }
       if (e.type === 'blockBroken') c.cells += e.w * e.h;
+      // にじで出しても、消したマスと点の数え方は、ほかの色と同じ（上と下で、色を見ずに数える）。出た出口の色は、にじにだけ付く
+      if (e.type === 'blockOut') {
+        const rainbow = colors.get(e.id) === 'rainbow';
+        assert.equal(e.exit !== undefined, rainbow, `${label}：出た出口の色は、にじのときだけ`);
+        if (rainbow) tally.rainbowOut += 1;
+      }
+      if (e.type === 'blockBroken' && colors.get(e.id) === 'rainbow') tally.rainbowBroken += 1;
       if (e.type === 'undone') Object.assign(c, c.hist, { hist: null });
       if (e.type === 'stageRated') {
         cleared = true;
@@ -292,6 +309,7 @@ module.exports = function sessions({ runs: target, seed, journeys = 0 }) {
           newJourney(mode);
         }
         tally.faces += 1;
+        byIsland.faces[k] += 1;
       }
       if (e.type === 'runEnded') ended = e;
       if (e.type === 'stageStarted') {
@@ -430,6 +448,7 @@ module.exports = function sessions({ runs: target, seed, journeys = 0 }) {
     if (restart) {
       begin(mode, restart.at, label);
       tally.restarted += 1;
+      byIsland.restarted[restart.at.island - 1] += 1;
       tally[restart.at.stage === 1 ? 'restartFront' : 'restartBack'] += 1;
       restart = null;
     } else if (!app.ui.saved.data.runs[mode] || rng.int(5) === 0) {
@@ -462,5 +481,5 @@ module.exports = function sessions({ runs: target, seed, journeys = 0 }) {
   // さいごに、開き直しても同じ
   reopen('おわり');
   check('おわり');
-  return { tally, startsPerIsland, faceOk, want, visits };
+  return { tally, byIsland, startsPerIsland, faceOk, want, visits };
 };
