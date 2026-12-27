@@ -96,6 +96,10 @@
     // かべのある盤。ドパモードは、はじめてかべが出る面（説明が出る）
     { screen: 'play', preset: 'wall', run: { mode: 'normal', island: 2, from: THIRD } },
     { screen: 'play', preset: 'wall-dopa', run: { mode: 'dopa', island: 2 } },
+    // にじのある盤。ドパモードは、はじめてにじが出る面（説明が出る）。8面めは、にじとかべ
+    { screen: 'play', preset: 'rainbow', run: { mode: 'normal', island: 3, from: THIRD } },
+    { screen: 'play', preset: 'rainbow-dopa', run: { mode: 'dopa', island: 3 } },
+    { screen: 'play', preset: 'rainbow-wall', run: { mode: 'normal', island: 3, from: { stage: 8 } } },
     { screen: 'play', preset: 'blocked', run: { mode: 'dopa' }, look: { blocked: 3 } },
     {
       screen: 'play',

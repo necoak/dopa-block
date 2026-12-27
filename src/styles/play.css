@@ -512,6 +512,8 @@ html:has(#app:is([data-screen="play"], [data-screen="clear"])) { overscroll-beha
 }
 .streak b { font-size: calc(var(--streak) * 0.74); font-variant-numeric: tabular-nums; }
 .streak span { font-size: calc(var(--streak) * 0.36); }
+/* にじの説明は長いので、1行に入る大きさまで */
+.streak[data-rainbow-note] span { font-size: min(calc(var(--streak) * 0.36), calc((min(100vw, var(--app-max)) - 24px) / 14)); }
 .streak.big { color: var(--accent-deep); }
 .streak.big b { font-size: calc(var(--streak) * 0.96); }
 .streak.big span { font-size: calc(var(--streak) * 0.48); }
