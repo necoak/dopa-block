@@ -6,6 +6,8 @@
 [data-color="blue"] { --c: var(--block-blue); --c-hi: var(--block-blue-hi); --c-lo: var(--block-blue-lo); }
 [data-color="yellow"] { --c: var(--block-yellow); --c-hi: var(--block-yellow-hi); --c-lo: var(--block-yellow-lo); }
 [data-color="green"] { --c: var(--block-green); --c-hi: var(--block-green-hi); --c-lo: var(--block-green-lo); }
+/* にじ。体の4色は下の .jelly。ここは、ふち・印のふち・影の色 */
+[data-color="rainbow"] { --c: #ffffff; --c-hi: #ffffff; --c-lo: #5b3f96; }
 
 .jelly,
 .gate,
@@ -35,6 +37,11 @@
     inset 0 calc(var(--cell) * -0.09) calc(var(--cell) * 0.1) calc(var(--cell) * -0.03) var(--c-lo),
     inset 0 0 0 calc(var(--cell) * 0.03) var(--c),
     0 calc(var(--cell) * 0.05) calc(var(--cell) * 0.09) rgba(60, 25, 100, 0.28);
+}
+/* にじの体。4色が斜めになめらかに移る、1つながりの帯と白いふち（D-086(5)）。どの盤でも同じ */
+.jelly[data-color="rainbow"]::before {
+  border: calc(var(--cell) * 0.05) solid #ffffff;
+  background: linear-gradient(135deg, var(--block-red) 14%, var(--block-yellow) 38%, var(--block-green) 60%, var(--block-blue) 82%) border-box;
 }
 /* つや */
 .jelly::after {

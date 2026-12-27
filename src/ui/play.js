@@ -660,7 +660,7 @@
   function bump(e) {
     var T = ui.timing();
     var way = OUTWARD[e.side];
-    animate(dom.inner.querySelector('[data-exit="' + e.color + '"]'), [{ transform: 'scale(1)' }, { transform: 'scale(1.18)', filter: 'brightness(1.35)', offset: 0.35 }, { transform: 'scale(1)' }], { duration: T.bump });
+    animate(dom.inner.querySelector('[data-exit="' + (e.exit || e.color) + '"]'), [{ transform: 'scale(1)' }, { transform: 'scale(1.18)', filter: 'brightness(1.35)', offset: 0.35 }, { transform: 'scale(1)' }], { duration: T.bump });
     var gate = way[0] ? { x: way[0] < 0 ? 0 : view.board.w, y: e.y, w: 0, h: e.h } : { x: e.x, y: way[1] < 0 ? 0 : view.board.h, w: e.w, h: 0 };
     burst(dom.fx, gate, { color: e.color, count: Math.ceil(T.bits / 2), power: 0.7, way: way });
     var spot = { x: gate.x + gate.w / 2, y: gate.y + gate.h / 2 };
