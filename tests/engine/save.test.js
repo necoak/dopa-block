@@ -12,10 +12,11 @@ const Dopa = loadEngine();
 const S = Dopa.save;
 const E = Dopa.engine;
 const ZERO = Array(10).fill(0);
-const STARS = { normal: [ZERO], dopa: [ZERO] }; // できている島は1つ
+const NONE = [ZERO, ZERO]; // できている島は2つ。どの面もまだ
+const STARS = { normal: NONE, dopa: NONE };
 const RUNS = { normal: null, dopa: null };
 const EMPTY = { format: 2, progress: { shards: 0, records: { clears: 0, bestStage: 0, bestStreak: 0 }, stars: STARS, scores: STARS, shown: STARS }, sound: true, startItems: [], runs: RUNS, mode: null };
-const PROGRESS = { shards: 1234, records: { clears: 3, bestStage: 8, bestStreak: 31 }, stars: { normal: [[4, 3, 2, 1, 0, 0, 0, 0, 0, 0]], dopa: [[4, 4, 4, 4, 4, 4, 4, 4, 4, 4]] }, scores: { normal: [[900, 800, 700, 600, 0, 0, 0, 0, 0, 0]], dopa: [[1, 2, 3, 4, 5, 6, 7, 8, 9, 10]] }, shown: { normal: [ZERO], dopa: [[1, 2, 3, 4, 5, 6, 7, 8, 9, 9]] } };
+const PROGRESS = { shards: 1234, records: { clears: 3, bestStage: 8, bestStreak: 31 }, stars: { normal: [[4, 3, 2, 1, 0, 0, 0, 0, 0, 0], ZERO], dopa: [[4, 4, 4, 4, 4, 4, 4, 4, 4, 4], [4, 3, 0, 0, 0, 0, 0, 0, 0, 0]] }, scores: { normal: [[900, 800, 700, 600, 0, 0, 0, 0, 0, 0], ZERO], dopa: [[1, 2, 3, 4, 5, 6, 7, 8, 9, 10], [11, 12, 0, 0, 0, 0, 0, 0, 0, 0]] }, shown: { normal: NONE, dopa: [[1, 2, 3, 4, 5, 6, 7, 8, 9, 9], ZERO] } };
 // 途中の回 value を、モード mode の所に入れた保存。value が null なら、途中の回がない保存
 const dataAt = (mode, value) => ({ format: 2, progress: PROGRESS, sound: false, startItems: ['bomb'], runs: { ...RUNS, ...(value && { [mode]: value }) }, mode: 'dopa' });
 const dataOf = (state) => dataAt(state && state.mode, state);
@@ -335,18 +336,19 @@ test('mode：最後に遊んだモード。読めなければ null', () => {
 });
 
 test('★の配列が短い・長い・中身がおかしいときは、そこだけ0。ほかの★とかけらは残る', () => {
-  const [normal] = PROGRESS.stars.normal;
-  const [dopa] = PROGRESS.stars.dopa;
+  const [normal, second] = PROGRESS.stars.normal;
+  const { dopa } = PROGRESS.stars;
   const read = (stars) => parsed(JSON.stringify({ ...dataOf(null), progress: { ...PROGRESS, stars } }));
   const same = (value, stars, name) => assert.deepEqual(read(value), { data: { ...dataOf(null), progress: { ...PROGRESS, stars: { ...PROGRESS.stars, ...stars } } }, broken: false }, name);
-  same({ normal: [[4, 3]], dopa: [dopa] }, { normal: [[4, 3, 0, 0, 0, 0, 0, 0, 0, 0]] }, '面が足りない');
-  same({ normal: [[...normal, 3, 3]], dopa: [dopa] }, {}, '面が多い');
-  same({ normal: [normal, normal], dopa: [dopa] }, {}, '島が多い');
-  same({ normal: [], dopa: [dopa] }, { normal: [ZERO] }, '島が足りない');
-  same({ normal: [normal.map((v, i) => [5, -1, 1.5, '3'][i] ?? v)], dopa: [dopa] }, { normal: [ZERO] }, '値がおかしい');
-  same({ normal: [[4, null, 2, {}, 0]], dopa: [dopa] }, { normal: [[4, 0, 2, 0, 0, 0, 0, 0, 0, 0]] }, 'ところどころおかしい');
-  same({ normal: '4444', dopa: [dopa] }, { normal: [ZERO] }, '文字');
-  same({ dopa: [dopa] }, { normal: [ZERO] }, 'モードがない');
+  same({ normal: [[4, 3], second], dopa }, { normal: [[4, 3, 0, 0, 0, 0, 0, 0, 0, 0], ZERO] }, '面が足りない');
+  same({ normal: [[...normal, 3, 3], second], dopa }, {}, '面が多い');
+  same({ normal: [normal, second, normal], dopa }, {}, '島が多い');
+  same({ normal: [], dopa }, { normal: NONE }, '島が足りない');
+  same({ normal: [normal], dopa: [dopa[0]] }, { dopa: [dopa[0], ZERO] }, '島が1つだけのころの保存');
+  same({ normal: [normal.map((v, i) => [5, -1, 1.5, '3'][i] ?? v), second], dopa }, { normal: NONE }, '値がおかしい');
+  same({ normal: [[4, null, 2, {}, 0], second], dopa }, { normal: [[4, 0, 2, 0, 0, 0, 0, 0, 0, 0], ZERO] }, 'ところどころおかしい');
+  same({ normal: '4444', dopa }, { normal: NONE }, '文字');
+  same({ dopa }, { normal: NONE }, 'モードがない');
   for (const stars of [undefined, null, 5, 'x', []]) same(stars, STARS, String(stars));
 });
 
@@ -419,26 +421,38 @@ test('format 1 の途中の回の版・型・数の範囲がおかしければ�
 
 const PLAYED = Object.entries(require('./saved-c671554.json'));
 
-test('9回めの試遊の版が書いた保存（21場面）：★・スコア・かけら・記録・途中の回・音・始めのアイテム・モードが、そのまま残る。落ちるのは run と bestScore だけ', () => {
+test('9回めの試遊の版が書いた保存（21場面）：★・スコア・かけら・記録・途中の回・音・始めのアイテム・モードが、そのまま残る。落ちるのは run と bestScore だけで、増えるのは島2の分の0の列だけ', () => {
   assert.equal(PLAYED.length, 21);
   const seen = new Set();
+  const grown = ({ normal, dopa }) => ({ normal: [...normal, ZERO], dopa: [...dopa, ZERO] });
+  let done = 0;
   for (const [name, text] of PLAYED) {
     const { run, ...want } = JSON.parse(text);
     assert.equal(run, null, name);
     const { bestScore, ...records } = want.progress.records;
     assert.deepEqual(Object.keys(bestScore), ['normal', 'dopa'], name);
     const { data, broken } = parsed(text);
-    assert.deepEqual([data, broken], [{ ...want, progress: { ...want.progress, records } }, false], name);
+    const { stars, scores, shown } = want.progress;
+    assert.ok([stars, scores, shown].every((v) => v.normal.length === 1 && v.dopa.length === 1), name);
+    const progress = { ...want.progress, records, stars: grown(stars), scores: grown(scores), shown: grown(shown) };
+    assert.deepEqual([data, broken], [{ ...want, progress }, false], name);
     assert.deepEqual(parsed(S.serialize(data)), { data, broken: false }, name + '：書いて読み直しても同じ');
     // 図鑑・地図の数も、保存に入っていた数から出る
     const sum = (list) => list.flat().reduce((a, b) => a + b, 0);
     for (const mode of ['normal', 'dopa']) {
-      const [island] = plain(Dopa.progress.map(data.progress, mode)).islands;
+      const { now, islands } = plain(Dopa.progress.map(data.progress, mode));
+      const [island, second] = islands;
+      // 島1の10面めが済んでいれば、島2が開いて、その1面めが次に遊ぶ所になる
+      const isDone = want.progress.stars[mode][0][9] > 0;
+      assert.deepEqual([second.open, second.stars, second.score, now.island === 2], [isDone, 0, 0, isDone], name);
+      if (isDone) assert.deepEqual(now, { island: 2, stage: 1 }, name);
+      done += isDone ? 1 : 0;
       assert.deepEqual(island.stages.map((s) => (s.crown ? 4 : s.stars)), want.progress.stars[mode][0], name);
       assert.equal(plain(Dopa.progress.view(data.progress)).scores[mode], sum(want.progress.scores[mode]), name);
       if (data.runs[mode]) seen.add(`${mode} ${data.runs[mode].phase} ${data.runs[mode].stage}`);
     }
   }
+  assert.ok(done > 0, '10面めが済んだ保存がない');
   assert.deepEqual([...seen].sort(), ['dopa clear 1', 'dopa play 1', 'dopa play 2', 'normal clear 1', 'normal clear 10', 'normal clear 5', 'normal over 1', 'normal play 1', 'normal play 5', 'normal play 6', 'normal stuck 6']);
   const last = parsed(PLAYED.at(-1)[1]).data;
   assert.deepEqual([last.sound, last.startItems, last.progress.records.clears], [false, ['bomb'], 1]);
@@ -481,8 +495,8 @@ test('scores・shown がない format 2（T-502 の形）も、おかしいも�
   for (const key of ['scores', 'shown']) {
     const same = (value, want, name) => assert.deepEqual(read({ [key]: value }), { data: { ...dataOf(null), progress: { ...PROGRESS, [key]: want } }, broken: false }, key + ' ' + name);
     for (const value of [undefined, null, 5, 'x', [], {}]) same(value, STARS, String(value));
-    same({ normal: [[10, 20]], dopa: [[...ZERO, 5]] }, { normal: [[10, 20, ...ZERO.slice(2)]], dopa: [ZERO] }, '長さ');
-    same({ normal: [[-1, 1.5, '3', null, {}, 1e300, 123456, true]], dopa: 'x' }, { normal: [[0, 0, 0, 0, 0, 0, 123456, 0, 0, 0]], dopa: [ZERO] }, '中身');
+    same({ normal: [[10, 20]], dopa: [[...ZERO, 5]] }, { normal: [[10, 20, ...ZERO.slice(2)], ZERO], dopa: NONE }, '長さ');
+    same({ normal: [[-1, 1.5, '3', null, {}, 1e300, 123456, true]], dopa: 'x' }, { normal: [[0, 0, 0, 0, 0, 0, 123456, 0, 0, 0], ZERO], dopa: NONE }, '中身');
   }
   const { scores, shown, ...before } = PROGRESS;
   assert.deepEqual(parsed(JSON.stringify({ ...dataOf(null), progress: before })), { data: { ...dataOf(null), progress: { ...before, scores: STARS, shown: STARS } }, broken: false });

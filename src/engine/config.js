@@ -136,10 +136,28 @@
       // 10面とも同じ条件。下ごしらえなしで、どの順でも消し切れる盤
       dopa: Array.from({ length: 10 }, () => ({ w: 5, h: 6, colors: 3, setups: [0, 0], walls: [0, 0] })),
     },
+    {
+      key: 'wall', // かべ（通れないマス）の島
+      label: 'ステージ 2',
+      normal: [
+        { w: 5, h: 6, colors: 3, setups: [1, 1], walls: [2, 2] }, // 1 やさしい（かべの紹介）
+        { w: 5, h: 6, colors: 4, setups: [2, 2], walls: [2, 3] }, // 2 やさしい
+        { w: 6, h: 7, colors: 3, setups: [2, 3], walls: [3, 4] }, // 3 ふつう
+        { w: 6, h: 7, colors: 4, setups: [2, 3], walls: [3, 4] }, // 4 ふつう
+        { w: 5, h: 6, colors: 3, setups: [0, 0], walls: [2, 4] }, // 5 息抜き（スイスイ）
+        { w: 6, h: 7, colors: 4, setups: [3, 3], walls: [3, 5] }, // 6 ふつう
+        { w: 6, h: 7, colors: 3, setups: [3, 3], walls: [3, 5] }, // 7 ふつう
+        { w: 6, h: 7, colors: 4, setups: [4, 4], walls: [3, 6] }, // 8 難しい
+        { w: 5, h: 6, colors: 3, setups: [0, 0], walls: [2, 4] }, // 9 息抜き（スイスイ）
+        { w: 6, h: 8, colors: 4, setups: [4, 5], walls: [4, 6] }, // 10 山場
+      ],
+      // かべの数のほかは、10面とも同じ条件。1・2面めは紹介なので、かべを少なくする
+      dopa: Array.from({ length: 10 }, (_, i) => ({ w: 5, h: 6, colors: 3, setups: [0, 0], walls: i < 2 ? [1, 2] : [2, 4] })),
+    },
   ];
 
   // まだ作っていない島の名前（docs/api.md 11.1節）。読むのは一覧だけ。島ができたら islands に足して、ここから外す
-  const islandsSoon = ['ステージ 2', 'ステージ 3', 'ステージ 4', 'ステージ 5'];
+  const islandsSoon = ['ステージ 3', 'ステージ 4', 'ステージ 5'];
 
   // 半分の面の数（docs/stage-plan.md 3節「前半と後半」。D-068）。通常で始められるのは、半分の始め（1面めと、セーブポイントの6面め）だけ
   const halfStages = 5;

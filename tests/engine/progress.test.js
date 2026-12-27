@@ -10,6 +10,8 @@ const { freeze, plain } = require('../helpers/boards.js');
 
 const Dopa = loadEngine();
 const P = Dopa.progress;
+const ZERO = Array(10).fill(0);
+const NONE = [ZERO, ZERO]; // できている島は2つ。どの面もまだ
 const NAMES = ['house', 'dinosaur', 'rocket', 'castle', 'whale', 'robot'];
 const NEED = [300, 600, 1000, 1500, 2200, 3000];
 
@@ -61,7 +63,7 @@ test('addRun：記録は通常だけ。クリア回数・最高の面・最高�
 });
 
 test('最高のスコアは、モードごと・面ごとに addStars が残す。途中で終わった回でも、済んだ面の分は残る。addRun は変えない。下がらない', () => {
-  const at = (normal, dopa) => ({ normal: [[...normal, ...Array(8).fill(0)]], dopa: [[...dopa, ...Array(8).fill(0)]] });
+  const at = (normal, dopa) => ({ normal: [[...normal, ...Array(8).fill(0)], ZERO], dopa: [[...dopa, ...Array(8).fill(0)], ZERO] });
   const old = freeze({ ...plain(progressOf(0)), scores: at([200, 300], [100, 200]) });
   // 1面めと2面めを、それぞれのスコアで消し切って、おわった回
   const after = ({ scores, ...options }) => {
@@ -136,7 +138,6 @@ test('startItems：きょうりゅうでバクダン、おしろでロケット�
 
 // ---- ★と地図（docs/stage-plan.md 3・4節、docs/api.md 11.5節） ----
 
-const ZERO = Array(10).fill(0);
 // 島2つの、作りものの世界。2つめの島は、面が3つで、材料の盤から借りる
 function twoIslands() {
   const D = loadPoolEngine();
@@ -165,7 +166,7 @@ test('addStars：面のいちばんよかった★だけを残す。低い★で
   const cleared = (grade) => clearedAt(Dopa, { mode: 'normal', stage: 3, grade });
   const scoreOf = (grade) => Dopa.engine.view(cleared(grade)).clear.score;
   const good = plain(P.addStars(start, cleared('good')));
-  const only = (value) => ({ normal: [ZERO.map((_, i) => (i === 2 ? value : 0))], dopa: [ZERO] });
+  const only = (value) => ({ normal: [ZERO.map((_, i) => (i === 2 ? value : 0)), ZERO], dopa: NONE });
   const score = scoreOf('good');
   assert.deepEqual(good, { progress: { ...plain(start), stars: only(2), scores: only(score) }, stars: 2, crown: false, better: true, score, scoreBetter: true, islandScore: score });
   assert.deepEqual(plain(P.addStars(start, cleared('good'))), good, '同じ progress と state なら、いつも同じ');
@@ -186,7 +187,7 @@ test('addStars：面のいちばんよかった★だけを残す。低い★で
   }
   // モードごとに別。★が入っていない progress にも足せる
   const dopa = P.addStars(progressOf(5), clearedAt(Dopa, { mode: 'dopa', stage: 10, grade: 'best' }));
-  assert.deepEqual(plain(dopa.progress.stars), { normal: [ZERO], dopa: [[0, 0, 0, 0, 0, 0, 0, 0, 0, 4]] });
+  assert.deepEqual(plain(dopa.progress.stars), { normal: NONE, dopa: [[0, 0, 0, 0, 0, 0, 0, 0, 0, 4], ZERO] });
   assert.equal(dopa.progress.shards, 5);
 });
 
@@ -209,10 +210,10 @@ test('map：始めは島1だけが開き、始められるのは1面めだけ。
     const m = plain(P.map(Dopa.save.empty().progress, mode));
     assert.deepEqual(m, {
       now: { island: 1, stage: 1 },
-      islands: [{
-        island: 1, key: 'start', label: 'ステージ 1', open: true, cleared: false, gold: false, stars: 0, starsMax: 30, score: 0,
-        stages: ZERO.map((_, i) => ({ stage: i + 1, open: i === 0, cleared: false, stars: 0, crown: false, save: mode === 'normal' && i === 5, score: 0 })),
-      }],
+      islands: [['start', 'ステージ 1'], ['wall', 'ステージ 2']].map(([key, label], k) => ({
+        island: k + 1, key, label, open: k === 0, cleared: false, gold: false, stars: 0, starsMax: 30, score: 0,
+        stages: ZERO.map((_, i) => ({ stage: i + 1, open: k === 0 && i === 0, cleared: false, stars: 0, crown: false, save: mode === 'normal' && i === 5, score: 0 })),
+      })),
     });
     assert.deepEqual(plain(P.map(progressOf(0), mode)), m, '★の項目がなくても同じ');
   }
@@ -353,13 +354,13 @@ test('スコアはモードと島で混ざらない。map の島のスコアと 
 // 島1の結果に着いた回
 const endAt = (stage, reason, more) => freeze({ ...plain(Dopa.engine.create({ island: 1, ...more })), phase: 'result', reason, stage, rated: [] });
 const TEN = [100, 200, 300, 400, 500, 600, 700, 800, 900, 1000];
-const withScores = (progress, change) => freeze({ ...plain(progress), scores: { ...plain(progress.scores), normal: [progress.scores.normal[0].map((n, i) => change[i + 1] ?? n)] } });
+const withScores = (progress, change) => freeze({ ...plain(progress), scores: { ...plain(progress.scores), normal: [progress.scores.normal[0].map((n, i) => change[i + 1] ?? n), ZERO] } });
 
 test('addRun の island：はじめてのクリアは印なし。次のクリアで、前のクリアより上がった面と新記録に印。失敗をはさんでも数え落とさない', () => {
   const empty = plain(Dopa.save.empty().progress);
   const reload = (progress) => freeze(plain(Dopa.save.parse(Dopa.save.serialize({ ...plain(Dopa.save.empty()), progress })).data.progress));
-  const stars = { normal: [[4, 3, 2, 1, 1, 1, 1, 1, 1, 1]], dopa: [ZERO] };
-  let progress = freeze({ ...empty, stars, scores: { normal: [TEN], dopa: [ZERO] } });
+  const stars = { normal: [[4, 3, 2, 1, 1, 1, 1, 1, 1, 1], ZERO], dopa: NONE };
+  let progress = freeze({ ...empty, stars, scores: { normal: [TEN, ZERO], dopa: NONE } });
   const run = (state) => {
     const r = plain(P.addRun(progress, state));
     assert.deepEqual(plain(P.addRun(reload(progress), state)), r, '閉じて読み直しても同じ');
@@ -377,7 +378,7 @@ test('addRun の island：はじめてのクリアは印なし。次のクリア
     island: 1, label: 'ステージ 1', cleared: true, score: 5500, before: 0, record: false, gold: false,
     stages: TEN.map((score, i) => ({ stage: i + 1, stars: [3, 3, 2, 1][i] ?? 1, crown: i === 0, score, up: false })),
   });
-  assert.deepEqual(progress.shown, { normal: [TEN], dopa: [ZERO] });
+  assert.deepEqual(progress.shown, { normal: [TEN, ZERO], dopa: NONE });
   // 1つも上がらないクリア
   const same = run(endAt(10, 'allClear'));
   assert.deepEqual([same.score, same.before, same.record, ups(same)], [5500, 5500, false, []]);
@@ -393,11 +394,11 @@ test('addRun の island：はじめてのクリアは印なし。次のクリア
 
 test('addRun の island：前のクリアで0だった面には up を付けない。金は10面とも★3つ。もう1つのモードの shown に触らない。まだ結果でない回は null', () => {
   const empty = plain(Dopa.save.empty().progress);
-  const stars = { normal: [Array(10).fill(3)], dopa: [ZERO] };
-  const old = freeze({ ...empty, stars, scores: { normal: [TEN], dopa: [TEN] }, shown: { normal: [[0, 200, ...ZERO.slice(2)]], dopa: [ZERO.map(() => 7)] } });
+  const stars = { normal: [Array(10).fill(3), ZERO], dopa: NONE };
+  const old = freeze({ ...empty, stars, scores: { normal: [TEN, ZERO], dopa: [TEN, ZERO] }, shown: { normal: [[0, 200, ...ZERO.slice(2)], ZERO], dopa: [ZERO.map(() => 7), ZERO] } });
   const r = plain(P.addRun(old, endAt(10, 'allClear')));
   assert.deepEqual([r.island.gold, r.island.record, r.island.stages.filter((s) => s.up)], [true, true, []]);
-  assert.deepEqual(r.progress.shown, { normal: [TEN], dopa: [ZERO.map(() => 7)] });
+  assert.deepEqual(r.progress.shown, { normal: [TEN, ZERO], dopa: [ZERO.map(() => 7), ZERO] });
   assert.deepEqual([r.progress.stars, r.progress.scores], [stars, plain(old.scores)], '★とスコアは addStars だけが変える');
   const before = plain(P.addRun(old, Dopa.engine.create({ from: { stage: 10 } })));
   assert.deepEqual([before.island, before.progress.shown], [null, plain(old.shown)]);

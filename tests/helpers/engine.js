@@ -32,12 +32,14 @@ function run(files) {
 // エンジンを読み込んで globalThis.Dopa を返す。呼ぶたびに新しいコンテキストを作る
 const loadEngine = () => run(engineFiles());
 
-// 材料の盤（300。tools/boards.mjs の先頭）も入れたエンジン。盤をたくさん使うテストと、盤の道具が使う。
-// 島の割り当てはゲームと同じなので、材料の盤で遊ぶには、create の from.boards に id を書く
+// 材料の盤（300。tools/boards.mjs の先頭）を入れた、島1だけの世界のエンジン。盤をたくさん使うテストと、盤の道具が使う。
+// 島1の割り当てはゲームと同じ。島が増えても、ここの盤と島は変わらない（docs/api.md 11.9節。全部の島を見るのは loadEngine）。
+// 材料の盤で遊ぶには、create の from.boards に id を書く
 function loadPoolEngine() {
   const { islands } = loadEngine().boards;
   const Dopa = run(engineFiles().concat(POOL_FILE));
-  Dopa.boards.islands = islands;
+  Dopa.boards.islands = islands.slice(0, 1);
+  Dopa.config.islands = Dopa.config.islands.slice(0, 1);
   return Dopa;
 }
 

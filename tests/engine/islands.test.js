@@ -5,7 +5,7 @@
 
 const test = require('node:test');
 const assert = require('node:assert/strict');
-const { loadPoolEngine } = require('../helpers/engine.js');
+const { loadEngine, loadPoolEngine } = require('../helpers/engine.js');
 const { startMovesOf } = require('../helpers/design.js');
 const { freeze, plain } = require('../helpers/boards.js');
 
@@ -258,4 +258,35 @@ test('自動プレイの stage：通常の6面めから始められる。省く�
   assert.deepEqual([row({ stage: 6 }).log[0].stage, row({}).log[0].stage, row({ stage: 7 }).log[0].stage], [6, 1, 1]);
   assert.deepEqual(row({ stage: 1 }), row({}));
   assert.deepEqual(plain(Dopa.sim.many({ n: 2, mode: 'normal', player: 'greedy', island: 1, stage: 6, seedFrom: 4 }))[0], row({ stage: 6 }));
+});
+
+// ---- 島2（かべの島。T-507）。ゲームと同じ、島が2つある世界で ----
+
+test('島2：面ごとに決まったかべの盤が出て、手数は盤の par から。通常は解き方どおり、ドパモードはでたらめのタップで、10面を消し切って結果に着く', async () => {
+  const { findFrontSetups } = await tool;
+  const Real = loadEngine();
+  const act = (state, action) => Real.engine.apply(freeze(state), action).state;
+  for (const mode of ['normal', 'dopa']) {
+    const rng = Real.rng.create('island-2');
+    let s = Real.engine.create({ seed: 5, mode, island: 2 });
+    let progress = Real.save.empty().progress;
+    Real.boards.islands[1][mode].forEach((id, i) => {
+      const d = plain(Real.boards[mode].find((b) => b.id === id));
+      const v = plain(Real.engine.view(s));
+      assert.deepEqual([v.island, v.islandLabel, v.islands, v.stage, v.stages], [2, 'ステージ 2', 2, i + 1, 10]);
+      assert.deepEqual([v.board.w, v.board.h, v.board.blocks.length, v.board.walls], [d.w, d.h, d.blocks.length, d.walls.map(([x, y]) => ({ x, y }))], id);
+      assert.equal(v.moves.left, mode === 'normal' ? startMovesOf(d.par) : null, id);
+      if (mode === 'normal') for (const { id: block, to } of findFrontSetups(Real, s.board, d.setups).moves) s = act(s, { type: 'move', id: block, to });
+      for (let n = 0; s.phase === 'play'; n += 1) {
+        assert.ok(n < 500 && mode === 'dopa', id);
+        s = act(s, { type: 'tap', id: rng.pick(s.board.blocks).id });
+      }
+      assert.deepEqual(plain(Real.save.parse(Real.save.serialize({ ...plain(Real.save.empty()), mode, runs: { normal: null, dopa: null, [mode]: s } })).data.runs[mode]), plain(s), `${id}：書いて読んでも同じ`);
+      ({ progress } = Real.progress.addStars(progress, s));
+      s = act(s, { type: 'next' });
+    });
+    const { phase, result } = plain(Real.engine.view(s));
+    assert.deepEqual([phase, result.cleared, result.reason, result.stage, result.grades], ['result', true, 'allClear', 10, Array(10).fill('best')], mode);
+    assert.deepEqual(plain(progress.stars[mode]), [Array(10).fill(0), Array(10).fill(4)], '★は島2の列だけに付く');
+  }
 });

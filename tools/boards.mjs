@@ -928,7 +928,7 @@ function sourceOf(boards, by, walls = false) {
 ${
     boards.islands
       ? `// 入っている盤のデータ（docs/api.md 2.5節）。Dopa.boards = { normal, dopa, islands }。どの盤も、島の面のどれか1つで使う。
-// 手で書き換えるのは ISLANDS だけ。盤は ${by} が材料（tests/helpers/pool.js）から写したもの（確かめるのは --check）。`
+// 手で書き換えるのは ISLANDS だけ。盤は ${by} が材料（tests/helpers/ の pool.js と、かべのある盤は pool-wall.js）から写したもの（確かめるのは --check）。`
       : `// ${walls ? 'かべの盤の材料' : '材料の盤'}（tools/boards.mjs の先頭）。Dopa.boards = { normal, dopa }。ゲームには入らない。
 // 手で書き換えない。${by} が書き出したもの（確かめるのは --check ${walls ? '--walls' : '--pool'}）。読むのは tests/helpers/engine.js の ${walls ? 'loadWallEngine' : 'loadPoolEngine'}。`
   }

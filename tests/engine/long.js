@@ -12,7 +12,7 @@ const fs = require('node:fs');
 const os = require('node:os');
 const path = require('node:path');
 const vm = require('node:vm');
-const { loadPoolEngine } = require('../helpers/engine.js');
+const { loadEngine, loadPoolEngine } = require('../helpers/engine.js');
 const { plain } = require('../helpers/boards.js');
 const { clearable, scene, crumble, KITS } = require('../helpers/brute.js');
 const { solidData, solidWild, wildBoard, partsOf, hasFarTwins } = require('../helpers/walls.js');
@@ -197,4 +197,12 @@ test('かべ：でたらめに動かしたあとも、必ず解ける（120盤�
   console.log('かべの途中の場面：下ごしらえの数 ' + JSON.stringify(seen) + '、打ち切り ' + cut);
   assert.ok([0, 1, 2, 3, 4].every((n) => seen[n] >= 20), JSON.stringify(seen));
   assert.ok(scenes >= 1000 && cut <= 24, `数えた場面 ${scenes}、打ち切り ${cut}`);
+});
+
+test('入っている通常の盤の全部：2手先まで読む自動プレイ（シード1〜80）が、置き直しの上限に着かない（docs/api.md 11.9節）', () => {
+  const Real = loadEngine();
+  for (const data of Real.boards.normal) {
+    const board = Real.board.fromData(data);
+    for (let seed = 1; seed <= 80; seed += 1) assert.ok(Real.sim.playBoard({ board, player: 'ahead', seed }).cleared, `${data.id} シード${seed}`);
+  }
 });

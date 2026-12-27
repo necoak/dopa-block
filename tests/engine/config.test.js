@@ -85,14 +85,24 @@ test('企画書5節「評価」：言葉・順・区切り・かけらの倍率�
   for (const { label } of grades) assert.match(label, /^[ぁ-ゖァ-ヺー]+！$/, 'どちらのモードも同じ言葉なので、漢字は使えない');
 });
 
-test('ステージ制 5・6節と「島1の盤」の表：できている島は1つ。10面の盤の大きさ・色・下ごしらえが表と同じで、かべはない', () => {
-  assert.deepEqual(config.islands.map((i) => [i.key, i.label]), [['start', 'ステージ 1']]);
-  assert.deepEqual(config.islandsSoon, ['ステージ 2', 'ステージ 3', 'ステージ 4', 'ステージ 5'], 'まだ作っていない島の名前（docs/api.md 11.1節）');
+test('ステージ制 5・6節と「島1の盤」の表：できている島は2つ。島1の10面の盤の大きさ・色・下ごしらえが表と同じで、かべはない', () => {
+  assert.deepEqual(config.islands.map((i) => [i.key, i.label]), [['start', 'ステージ 1'], ['wall', 'ステージ 2']]);
+  assert.deepEqual(config.islandsSoon, ['ステージ 3', 'ステージ 4', 'ステージ 5'], 'まだ作っていない島の名前（docs/api.md 11.1節）');
   for (const label of [...config.islands.map((i) => i.label), ...config.islandsSoon]) assert.match(label, /^[ぁ-ゖァ-ヺー 0-9]+$/, 'どちらのモードも同じ名前なので、漢字は使えない');
   const [start] = config.islands;
   const table = [[5, 6, 3, 1], [5, 6, 4, 2], [6, 7, 3, 3], [6, 7, 4, 3], [5, 6, 3, 0], [6, 7, 4, 3], [6, 7, 3, 3], [6, 7, 4, 4], [5, 6, 3, 0], [6, 8, 4, 4]];
   assert.deepEqual(start.normal, table.map(([w, h, colors, n]) => ({ w, h, colors, setups: [n, n], walls: [0, 0] })));
   assert.deepEqual(start.dopa, Array.from({ length: 10 }, () => ({ w: 5, h: 6, colors: 3, setups: [0, 0], walls: [0, 0] })));
+});
+
+test('島2（かべ）：面ごとの盤の大きさ・色・下ごしらえの幅・かべの数の幅が、docs/api.md 11.1節の表と同じ', () => {
+  const table = [
+    [5, 6, 3, [1, 1], [2, 2]], [5, 6, 4, [2, 2], [2, 3]], [6, 7, 3, [2, 3], [3, 4]], [6, 7, 4, [2, 3], [3, 4]], [5, 6, 3, [0, 0], [2, 4]],
+    [6, 7, 4, [3, 3], [3, 5]], [6, 7, 3, [3, 3], [3, 5]], [6, 7, 4, [4, 4], [3, 6]], [5, 6, 3, [0, 0], [2, 4]], [6, 8, 4, [4, 5], [4, 6]],
+  ];
+  const rows = (list) => list.map(([w, h, colors, setups, walls]) => ({ w, h, colors, setups, walls }));
+  assert.deepEqual(config.islands[1].normal, rows(table));
+  assert.deepEqual(config.islands[1].dopa, rows(Array.from({ length: 10 }, (_, i) => [5, 6, 3, [0, 0], i < 2 ? [1, 2] : [2, 4]])));
 });
 
 test('ステージ制 3節（D-068）：島は前半5面・後半5面。どの島のどちらのモードも、半分ずつにちょうど分かれる', () => {
