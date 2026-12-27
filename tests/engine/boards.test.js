@@ -1,6 +1,6 @@
 'use strict';
 // 盤のデータ（入っている盤 src/engine/boards.js と、材料の盤 tests/helpers/pool.js）と、盤の道具（tools/boards.mjs）のテスト
-// （docs/api.md 2.5節・9.5節・11.2節、docs/backlog.md T-201・T-505・T-507）。入っている盤は、材料の盤の一部（島2はかべの盤の材料 pool-wall.js、島3はにじの盤の材料 pool-rainbow.js から）。
+// （docs/api.md 2.5節・9.5節・11.2節、docs/backlog.md T-201・T-505・T-507）。入っている盤は、材料の盤の一部（島2から先は、その島の材料 pool-<島の key>.js から。それぞれの材料は pool-made.test.js）。
 // 形・数・par・始めに出せる数は、材料の300盤の全部を毎回確かめる。時間のかかる「下ごしらえの最少の数」は、入っている盤の全部と、材料の一部だけで、
 // 材料の全部は node tools/boards.mjs --check --pool が解く。「盤探し」は時間がかかるので long.js に分けた（H-015）。期待値の数は企画書4・6節から写したもので、config からは読まない。
 
@@ -8,7 +8,7 @@ const test = require('node:test');
 const assert = require('node:assert/strict');
 const fs = require('node:fs');
 const path = require('node:path');
-const { loadEngine, loadPoolEngine, loadWallEngine, loadRainbowEngine, ENGINE_DIR, POOL_FILE } = require('../helpers/engine.js');
+const { loadEngine, loadPoolEngine, loadMadeEngine, ENGINE_DIR, POOL_FILE } = require('../helpers/engine.js');
 const { data, freeze, plain, randomData } = require('../helpers/boards.js');
 
 const Dopa = loadPoolEngine();
@@ -16,8 +16,6 @@ const Real = loadEngine(); // ゲームと同じ世界（島は全部）
 const game = freeze(plain(Real.boards)); // ゲームに入っている盤
 const B = Dopa.board;
 const boards = freeze(plain(Dopa.boards));
-const made = [loadWallEngine, loadRainbowEngine].map((load) => freeze(plain(load().boards)));
-const material = { normal: [boards, ...made].flatMap((b) => b.normal), dopa: [boards, ...made].flatMap((b) => b.dopa) }; // 島の盤を選ぶ材料の全部
 const ALL = [...boards.normal.map((b) => ['normal', b]), ...boards.dopa.map((b) => ['dopa', b])];
 const tool = import('../../tools/boards.mjs');
 // 盤の形（大きさ・色の数・下ごしらえの数）ごとの始めの2盤。試作の6面も入る
@@ -43,6 +41,9 @@ const openIds = (board) => board.blocks.filter((b) => B.reach(board, b.id).some(
 
 test('入っている盤は、島の面の数だけ（島1つにつき20）。どれも、ちょうど1つの面で使う。中身は材料の盤と同じ', async () => {
   const { useBoards } = await tool;
+  // 島の盤を選ぶ材料の全部（材料の盤と、島2から先の、それぞれの島の材料）
+  const all = [boards, ...Real.config.islands.slice(1).map(({ key }) => plain(loadMadeEngine(key).boards))];
+  const material = { normal: all.flatMap((b) => b.normal), dopa: all.flatMap((b) => b.dopa) };
   for (const kind of ['normal', 'dopa']) {
     const used = game.islands.flatMap((island) => island[kind]);
     assert.equal(used.length, 10 * game.islands.length);
@@ -104,10 +105,26 @@ test('盤の形：id は n004〜n203・d006〜d105 で重ならない。形が�
   }
 });
 
+// 人が選んで決めた盤（docs/backlog.md「島1の盤」の表、T-507・T-514）。ドパモードは面の条件が同じなので、入れ替わっても、ほかの決まりでは気づけない。
+// 公開した島の盤は、あとから替えない。島を足して公開すると決めたら、ここに1つ足す（なくても落ちない）
+const CHOSEN = [
+  {
+    normal: ['n004', 'n005', 'n006', 'n154', 'n129', 'n159', 'n066', 'n080', 'n130', 'n196'],
+    dopa: ['d006', 'd007', 'd008', 'd026', 'd037', 'd042', 'd035', 'd020', 'd040', 'd012'],
+  },
+  {
+    normal: ['n314', 'n325', 'n357', 'n367', 'n389', 'n412', 'n423', 'n445', 'n391', 'n473'],
+    dopa: ['d321', 'd338', 'd307', 'd320', 'd315', 'd306', 'd319', 'd314', 'd336', 'd327'],
+  },
+  {
+    normal: ['n501', 'n521', 'n557', 'n580', 'n601', 'n627', 'n660', 'n705', 'n602', 'n720'],
+    dopa: ['d502', 'd504', 'd522', 'd526', 'd523', 'd527', 'd528', 'd521', 'd525', 'd524'],
+  },
+];
+
 test('島の面ごとの盤：config.islands と同じ順・同じ数で、その面の条件に合い、どの盤も1度しか使わない（docs/api.md 11.2節）', () => {
   assert.equal(game.islands.length, Real.config.islands.length);
-  assert.deepEqual(game.islands[0].normal, ['n004', 'n005', 'n006', 'n154', 'n129', 'n159', 'n066', 'n080', 'n130', 'n196'], 'docs/backlog.md「島1の盤」の表');
-  assert.deepEqual(game.islands[0].dopa.slice(0, 3), ['d006', 'd007', 'd008']);
+  CHOSEN.forEach((island, k) => assert.deepEqual(game.islands[k], island, `島${k + 1} の盤が、選んだものとちがう`));
   const used = new Set();
   game.islands.forEach((island, k) => {
     for (const kind of ['normal', 'dopa']) {
