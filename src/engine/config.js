@@ -179,7 +179,7 @@
   ];
 
   // まだ作っていない島の名前（docs/api.md 11.1節）。読むのは一覧だけ。島ができたら islands に足して、ここから外す
-  const islandsSoon = ['ステージ 4', 'ステージ 5'];
+  const islandsSoon = ['ステージ 4'];
 
   // 半分の面の数（docs/stage-plan.md 3節「前半と後半」。D-068）。通常で始められるのは、半分の始め（1面めと、セーブポイントの6面め）だけ
   const halfStages = 5;

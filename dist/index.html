@@ -222,7 +222,7 @@ dopa: Array.from({ length: 10 }, (_, i) => ({ w: 5, h: 6, colors: 3, setups: [0,
 ];
 
 
-const islandsSoon = ['ステージ 4', 'ステージ 5'];
+const islandsSoon = ['ステージ 4'];
 
 
 const halfStages = 5;
@@ -6660,9 +6660,12 @@ list,
 foot,
 ]));
 
-var node = list.querySelector('[data-ring]').getBoundingClientRect();
+
+var half = list.querySelector('[data-ring]').parentNode;
 var box = list.getBoundingClientRect();
-if (node.bottom + node.height / 2 > box.bottom) list.scrollTop += node.top + node.height / 2 - box.top - box.height / 2;
+var end = half.parentNode.lastChild.getBoundingClientRect().bottom;
+if (end - half.parentNode.firstChild.getBoundingClientRect().top > box.height) end = half.getBoundingClientRect().bottom;
+list.scrollTop = Math.ceil(end - box.bottom);
 }
 
 ui.map = { render: render, face: face, value: value, gold: gold };

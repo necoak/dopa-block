@@ -134,10 +134,13 @@
       list,
       foot,
     ]));
-    // 輪の面が始めから見えていれば、いちばん上から。見えないときだけ、まん中あたりに
-    var node = list.querySelector('[data-ring]').getBoundingClientRect();
+    // 輪のあるステージが、名前から下の段まで見える所から始める。いちばん上のままで見えれば、動かない（scrollTop は0より上へは行かない）。
+    // ステージ1つが入り切らない低い画面では、輪のある段の終わりまで
+    var half = list.querySelector('[data-ring]').parentNode;
     var box = list.getBoundingClientRect();
-    if (node.bottom + node.height / 2 > box.bottom) list.scrollTop += node.top + node.height / 2 - box.top - box.height / 2;
+    var end = half.parentNode.lastChild.getBoundingClientRect().bottom;
+    if (end - half.parentNode.firstChild.getBoundingClientRect().top > box.height) end = half.getBoundingClientRect().bottom;
+    list.scrollTop = Math.ceil(end - box.bottom);
   }
 
   ui.map = { render: render, face: face, value: value, gold: gold };

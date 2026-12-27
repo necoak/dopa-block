@@ -90,6 +90,7 @@ test('ステージ制 5・6節と「島1の盤」の表：島の名前は、で�
   // 島ができたら、islandsSoon の先頭から islands の終わりへ移る（docs/api.md 11.1節）
   const labels = [...config.islands.map((i) => i.label), ...config.islandsSoon];
   assert.deepEqual(labels, labels.map((_, i) => `ステージ ${i + 1}`));
+  assert.ok(config.islandsSoon.length <= 1, 'まだの島の名前を出すのは、次の1つだけ（D-090）');
   assert.deepEqual(config.islands.slice(0, 3).map((i) => i.key), ['start', 'wall', 'rainbow']);
   assert.equal(new Set(config.islands.map((i) => i.key)).size, config.islands.length);
   for (const label of labels) assert.match(label, /^[ぁ-ゖァ-ヺー 0-9]+$/, 'どちらのモードも同じ名前なので、漢字は使えない');

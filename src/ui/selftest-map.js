@@ -56,6 +56,22 @@
     click('[data-mode="' + mode + '"]');
     need(ui.app.screen === 'map' && attr($('[data-map]'), 'data-map') === mode, mode + ' の一覧へ行けない');
     kit.settleMap();
+    need(!wrongStart(), mode + '：' + wrongStart());
+  }
+  // 開いたときの位置：輪のあるステージが、名前から下の段まで（輪の太さと★も）全部見えている。いちばん上のままで見えるなら、動いていない。
+  // 動いていれば、下の段の終わりが一覧の下のはし。ステージ1つが入り切らない低い画面では、見ない（輪の面が見えているかは places）
+  function wrongStart() {
+    var list = $('[data-list]');
+    var box = rect(list);
+    var island = $('[data-ring]').closest('[data-island]');
+    var name = rect(island.querySelector('h2')).top;
+    var last = island.querySelectorAll('[data-half]');
+    var end = rect(last[last.length - 1]).bottom;
+    if (end - name > box.height) return '';
+    var low = Math.max.apply(null, [end].concat([].slice.call(island.querySelectorAll('.m-node, .m-stars')).map(function (n) { return rect(n).bottom + (n.matches('[data-ring]') ? 6 : 0); })));
+    var where = '（一覧 ' + Math.round(box.top) + '〜' + Math.round(box.bottom) + '、ステージ ' + Math.round(name) + '〜' + Math.round(low) + '、動いた ' + Math.round(list.scrollTop) + '）';
+    if (name < box.top || low > box.bottom + 0.5) return '開いたとき、輪のあるステージが全部は見えていない' + where;
+    return list.scrollTop && end < box.bottom - 1.5 ? '開いたとき、要るより多く動いている' + where : '';
   }
   function hue(n) { return getComputedStyle(n).backgroundColor; }
   function shown(n) { // 小さな絵（svg）は、描いた所だけの箱
@@ -88,7 +104,9 @@
     var bad = [];
     var check = function (ok, why) { if (!ok) bad.push(why); };
     check(text('.m-head h1') === Dopa.config.runs[mode].label, 'モードの名前');
-    check($all('.m-list h2').map(function (n) { return n.textContent; }).join() === ['ステージ 1', 'ステージ 2', 'ステージ 3', 'ステージ 4', 'ステージ 5'].join(), 'ステージの並び（1から順に、上から下へ）');
+    check($all('.m-list h2').every(function (n, i) { return n.textContent === 'ステージ ' + (i + 1); }), 'ステージの並び（1から順に、上から下へ）');
+    check($all('.m-list h2').length === $all('.m-list > *').length, '名前のない行がある');
+    check(Dopa.config.islandsSoon.length <= 1, 'まだのステージが2つ以上ある');
     check($all('[data-island]').length === map.islands.length && $all('[data-island-soon]').length === Dopa.config.islandsSoon.length, 'できているステージと、まだのステージの数');
     check($all('.m-list > *').map(function (n) { return attr(n, 'data-island') || 'まだ'; }).join() === map.islands.map(function (i) { return i.island; }).concat(Dopa.config.islandsSoon.map(function () { return 'まだ'; })).join(), 'ステージの番号の並び');
     check($all('[data-stage]').length === map.islands.filter(function (i) { return i.open; }).length * STAGES, '面の数');
@@ -205,7 +223,7 @@
   ui.registerSelfTest('一覧：面・★・輪・旗・スコア・主ボタンが Dopa.progress.map のとおりで、重ならず、輪の面が見えている', function (ctx) {
     var spec = SPECS[ctx.params.preset || ''];
     if (!spec[1]()) return '見本の形でない';
-    return wrongMap(typeof spec[0] === 'function' ? spec[0]() : spec[0]) || { ok: true, detail: $all('[data-stage]').length + '面' };
+    return wrongMap(typeof spec[0] === 'function' ? spec[0]() : spec[0]) || wrongStart() || { ok: true, detail: $all('[data-stage]').length + '面' };
   }, { screen: 'map' });
 
   ui.registerSelfTest('一覧：影・つや・動き・絵を置かない（残すのは★と、小さなセーブの旗だけ）', function () {
@@ -482,6 +500,45 @@
       app.style.height = '';
     }
     return true;
+  });
+
+  map('開いたとき、輪のあるステージが、名前から下の段まで全部見える：どのステージのどの面に輪があっても、ステージをクリアして結果から来ても、ほかの面を押して開き直しても', null, async function () {
+    var modes = ['normal', 'dopa'];
+    var seen = 0;
+    modes.forEach(function (mode) {
+      Dopa.config.islands.forEach(function (_, i) {
+        for (var n = 1; n <= STAGES; n++) { // 途中の回が、どの面にあっても（見るのは toMap の中）
+          kit.openWith(runAt(mode, spot(i + 1, n)), hadAll(mode, upTo(i + 1, many(n - 1), 3)));
+          toMap(mode);
+          need(stage(n, i + 1).hasAttribute('data-ring'), '輪の所が違う');
+          seen++;
+        }
+        if (mode === 'normal') { // 前の段を押して、開き直す
+          tapStage(spot(1, 2));
+          toMap(mode);
+          need(stage(STAGES, i + 1).hasAttribute('data-ring'), '輪がもどらない');
+        }
+      });
+    });
+    // 最後の面の、最後の1個をハンマーで壊してクリアし、結果の主ボタンで来る（ステージ2 → 3 も、ここで見る）
+    for (var k = 0; k < modes.length * LAST; k++) {
+      var mode = modes[k % 2];
+      var island = Math.floor(k / 2) + 1;
+      var name = mode + '：ステージ' + island + 'をクリアしたあと：';
+      var run = Dopa.engine.create({ seed: 1, mode: mode, island: island, from: { stage: STAGES, items: { hammer: 99 } } });
+      while (run.board.blocks.length > 1) run = Dopa.engine.apply(run, { type: 'item', item: 'hammer', x: run.board.blocks[0].x, y: run.board.blocks[0].y }).state;
+      kit.openWith(run, hadAll(mode, upTo(island, many(STAGES - 1), 3)));
+      kit.resume();
+      kit.press('hammer');
+      kit.tapCell(view().board.blocks[0].x + 0.5, view().board.blocks[0].y + 0.5);
+      need(await kit.until(function () { return $('.card'); }, 4000), name + '札が出ない');
+      await kit.skipCard();
+      await kit.sleep(ui.timing().guard + 30); // 結果に着いてすぐの連打の守りが明けてから、本当に押して行く
+      click('[data-primary][data-go="map"]');
+      need(ui.app.screen === 'map', name + '一覧へ行けない');
+      need(!wrongStart() && !wrongMap(after(island)), name + (wrongStart() || wrongMap(after(island))));
+    }
+    return { ok: true, detail: seen + '通りと、クリアのあと' + k + '通り' };
   });
 
   // 最後の面をクリアして一覧へ来ると、次のステージが開いて、輪も主ボタンも、その1面めにある
