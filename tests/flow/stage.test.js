@@ -300,14 +300,18 @@ test('11.1節の表：ステージ 2 の通常10面とドパモード10面の、
   }
 });
 
-test('D-074・D-075：画面に出すステージの名前は、できている分と作っていない分を通して「ステージ 1」〜「ステージ 5」。進み具合と結果にも同じ名前が出て、「しま」「ちず」がない', () => {
-  const names = [...Dopa.config.islands.map((i) => i.label), ...Dopa.config.islandsSoon];
-  assert.deepEqual(plain(names), [1, 2, 3, 4, 5].map((n) => `ステージ ${n}`));
+// 島の数と、まだのステージの名前の数は、ステージを足すたびに変わる（T-517・T-521）ので、数は決め打ちしない
+test('D-074・D-075：画面に出すステージの名前は、できている分と作っていない分を通して「ステージ 1」から順の番号。進み具合と結果にも同じ名前が出て、「しま」「ちず」がない', () => {
+  const built = Dopa.config.islands.length;
+  const names = plain([...Dopa.config.islands.map((i) => i.label), ...Dopa.config.islandsSoon]);
+  assert.ok(built >= 3, `できているステージは、ステージ 1〜3 より減らない：${built}`);
+  assert.deepEqual(names, names.map((_, i) => `ステージ ${i + 1}`));
   for (const mode of ['normal', 'dopa']) {
-    const v = E.view(E.create({ seed: 1, mode, island: 1 }));
-    assert.equal(v.islandLabel, names[0]);
+    for (let island = 1; island <= built; island += 1) {
+      assert.equal(E.view(E.create({ seed: 1, mode, island })).islandLabel, names[island - 1], `${mode} ステージ ${island}`);
+    }
     const map = P.map(S.empty().progress, mode);
-    assert.deepEqual(plain(map.islands.map((i) => i.label)), plain(names.slice(0, map.islands.length)));
+    assert.deepEqual(plain(map.islands.map((i) => i.label)), names.slice(0, built), `${mode}：一覧には、できている全部のステージが、同じ名前で出る`);
   }
 });
 
