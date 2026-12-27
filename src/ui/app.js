@@ -74,7 +74,7 @@
     // saved：積み上げたもの [かけら, 始めのアイテムの選び, 記録]。かけら 340 は、2つめの模型の始めのほう（残りの文がいちばん長い）
     { screen: 'title', preset: 'resume', left: LEFT, saved: [340] },
     // いちばん混む形：続き、始めのアイテム2つ、シリーズのリンク
-    { screen: 'title', preset: 'busy', series: 'link', left: LEFT, saved: [12860, ['bomb', 'rocket']] },
+    { screen: 'title', preset: 'busy', series: 'link', left: LEFT, saved: [20660, ['bomb', 'rocket']] },
     { screen: 'map', preset: 'normal', map: 'normal', marks: HALFWAY, left: { mode: 'normal', from: { stage: 6 }, moves: 5 } },
     // 8面めの途中で、上の段の面を押したところ（いちばん字が多い）
     { screen: 'map', preset: 'pick', map: 'normal', marks: { stars: [3, 2, 4, 1, 3, 3, 2], scores: [1840, 1520, 2960, 980, 2310, 2450, 1730] }, left: { mode: 'normal', from: { stage: 8 }, moves: 5 }, look: { pick: 3 } },
@@ -150,8 +150,8 @@
     { screen: 'result', preset: 'dopa', run: { mode: 'dopa', until: 'result' }, had: [3900] },
     // この回で「きょうりゅう」ができて、余りが「ロケット」に入った
     { screen: 'result', preset: 'model', run: MIXED, had: [560, { bestStage: 8, bestStreak: 30 }] },
-    // 6つともできたあと
-    { screen: 'result', preset: 'all', run: MIXED, had: [9100] },
+    // ぜんぶできたあと
+    { screen: 'result', preset: 'all', run: MIXED, had: [16900] },
     { screen: 'album', preset: 'empty' },
     { screen: 'album', preset: 'half', map: 'normal', marks: HALFWAY, saved: [1360, ['bomb'], { bestStage: 6, bestStreak: 24 }] },
     { screen: 'album', preset: 'full', map: 'normal', marks: GOLD, dopa: GOLD, saved: [48260, [], { clears: 128, bestStage: 10, bestStreak: 148 }] },

@@ -20,7 +20,8 @@
   // 次までの残りと棒。set(have) で進む。from：この回の前まで（ここから先が、この回の分として光る）
   function gauge(m, from) {
     var left = el('b');
-    var line = el('p', { class: 'grow-next', 'data-nowrap': true }, [m.label + 'まで あと ', left, ' こ']);
+    // 名前も数も長い模型は、字を小さくして1行に入れる（途中で数の桁が減っても、大きさは変えない）
+    var line = el('p', { class: 'grow-next' + (m.label.length + kit.number(m.need).length > 9 ? ' long' : ''), 'data-nowrap': true }, [m.label + 'まで あと ', left, ' こ']);
     var old = el('span', { class: 'bar-old' });
     var gain = el('span', { class: 'bar-new' });
     var bar = el('div', { class: 'bar', 'aria-hidden': 'true' }, [old, gain]);

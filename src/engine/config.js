@@ -225,6 +225,8 @@
     { key: 'castle', label: 'おしろ', need: 1500, unlock: { choice: 'rocket' } },
     { key: 'whale', label: 'くじら', need: 2200, unlock: null },
     { key: 'robot', label: 'ロボット', need: 3000, unlock: { count: 2 } },
+    { key: 'train', label: 'きかんしゃ', need: 3600, unlock: null },
+    { key: 'wheel', label: 'かんらんしゃ', need: 4200, unlock: null },
   ];
 
   Dopa.config = {

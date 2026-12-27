@@ -43,9 +43,9 @@
 }
 .card-say { color: var(--accent-deep); }
 .card-lost { color: var(--warn-deep); font-size: var(--fs-min); }
-/* 6つともできた */
+/* ぜんぶできた。8つを1列に */
 .screen .album-card.full { flex-direction: column; gap: 4px; padding: 7px 10px; background: linear-gradient(180deg, #ffffff, #fff0b8); border-color: #e0a800; box-shadow: 0 3px 0 #e0a800; }
-.full .card-pic { width: 100%; max-width: 340px; display: grid; grid-template-columns: repeat(6, 1fr); gap: 4px; }
+.full .card-pic { width: 100%; max-width: 380px; display: grid; grid-template-columns: repeat(8, 1fr); gap: 3px; }
 .full .card-text { width: 100%; align-items: center; }
 .full .card-row { justify-content: center; }
 .album-card .grow-total { font-size: var(--fs-label); }
@@ -69,19 +69,29 @@
 .slot .icon { width: 22px; height: 22px; }
 .slot .icon-again { width: 14px; height: 14px; color: var(--accent); }
 
-/* ---- 図鑑 ---- */
+/* ---- 図鑑。3段が入らない高さでは、模型の並びだけが縦に動く ---- */
+#app[data-screen="album"] { height: 100vh; height: 100dvh; min-height: 0; }
+.screen.album { min-height: 0; }
 .album { gap: 10px; }
+.album > * { flex: none; }
 .album h1 { margin: 0; font-size: 26px; font-weight: 900; line-height: 1.25; text-align: center; }
 .toys {
-  flex: 1;
-  max-height: 500px;
+  flex: 0 1 auto;
+  min-height: 0;
   display: grid;
-  grid-template: 1fr 1fr / repeat(3, minmax(0, 1fr));
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  grid-auto-rows: max-content;
   gap: 8px 6px;
   margin: 0;
   padding: 0;
   list-style: none;
+  overflow-x: hidden;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  touch-action: pan-y;
+  scrollbar-width: none;
 }
+.toys::-webkit-scrollbar { display: none; }
 .toy {
   position: relative;
   display: flex;
@@ -95,10 +105,12 @@
   text-align: center;
 }
 .toy p { white-space: nowrap; margin: 0; font-size: var(--fs-label); font-weight: 700; line-height: 1.3; }
-.toy-pic { width: min(100% - 8px, 11.5vh); }
+.toy-pic { width: min(100% - 8px, 8.9vh); }
 /* もらえるものがなくても、絵の高さを、となりとそろえる */
 .toy.plain::after { content: ""; height: 30px; }
 .toy.plain.now::after { height: 16px; }
+/* 3段めは、どれももらえるものがないので、場所を取らない */
+.toy.plain:nth-child(n + 7)::after { content: none; }
 .toy .toy-name { font-size: 14px; font-weight: 900; }
 .toy .toy-left { color: var(--ink-weak); }
 .toy.done { border: 2px solid #e0a800; background: linear-gradient(180deg, #ffffff, #fff0b8); }
@@ -138,6 +150,7 @@
   .album { gap: 7px; padding-top: 8px; padding-bottom: 10px; }
   .album h1 { font-size: 23px; }
   .toys { gap: 6px; }
+  .toy-pic { width: min(100% - 8px, 11vh); }
   .toy { padding-top: 4px; padding-bottom: 3px; }
   .record { line-height: 23px; }
 }

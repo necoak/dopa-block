@@ -1,7 +1,7 @@
 'use strict';
 // 積み上がり Dopa.progress（docs/api.md 8節、企画書7節「かけらと模型」「保存」、docs/backlog.md T-205）と、★とスコアと地図（docs/api.md 11.5節、T-502・T-510）のテスト。
-// 期待値は企画書7節の表から写したもの：いえ300・きょうりゅう600・ロケット1000・おしろ1500・くじら2200・ロボット3000
-// （ここまでの合計は 300・900・1900・3400・5600・8600）
+// 期待値は企画書7節の表から写したもの：いえ300・きょうりゅう600・ロケット1000・おしろ1500・くじら2200・ロボット3000・きかんしゃ3600・かんらんしゃ4200
+// （ここまでの合計は 300・900・1900・3400・5600・8600・12200・16400）
 
 const test = require('node:test');
 const assert = require('node:assert/strict');
@@ -14,8 +14,8 @@ const ZERO = Array(10).fill(0);
 // できている島の数だけ並べる。list は始めの島の分で、うしろは0（島が増えても、直さなくてよい）
 const upTo = (list) => Array.from(Dopa.config.islands, (_, k) => list[k] || ZERO);
 const NONE = upTo([]); // どの面もまだ
-const NAMES = ['house', 'dinosaur', 'rocket', 'castle', 'whale', 'robot'];
-const NEED = [300, 600, 1000, 1500, 2200, 3000];
+const NAMES = ['house', 'dinosaur', 'rocket', 'castle', 'whale', 'robot', 'train', 'wheel'];
+const NEED = [300, 600, 1000, 1500, 2200, 3000, 3600, 4200];
 
 const progressOf = (shards, records) => freeze({ shards, records: { clears: 0, bestStage: 0, bestStreak: 0, ...records } });
 
@@ -47,9 +47,13 @@ test('addRun：1回で2つ完成し、余りは次へ入る', () => {
 });
 
 test('addRun：全部できたあとも合計は数え続ける。模型は伸びない', () => {
-  assert.deepEqual(add(8590, 50).steps, [{ model: 'robot', from: 2990, to: 3000, need: 3000, done: true }]);
-  const r = add(8600, 50);
-  assert.equal(r.progress.shards, 8650);
+  assert.deepEqual(add(8590, 50).steps, [
+    { model: 'robot', from: 2990, to: 3000, need: 3000, done: true },
+    { model: 'train', from: 0, to: 40, need: 3600, done: false },
+  ]);
+  assert.deepEqual(add(16390, 50).steps, [{ model: 'wheel', from: 4190, to: 4200, need: 4200, done: true }]);
+  const r = add(16400, 50);
+  assert.equal(r.progress.shards, 16450);
   assert.deepEqual(r.steps, []);
   assert.deepEqual(add(100, 0).steps, []);
 });
@@ -112,15 +116,16 @@ test('addRun：実際に遊んだ回の、結果のかけらがそのまま入�
   assert.deepEqual(plain(r.progress.records), plain(old.records), 'ドパモードでは、記録は変わらない');
 });
 
-test('view：6つの模型が表の順に並び、余りは次に入る。current はいま作っているもの、全部できたら null', () => {
+test('view：8つの模型が表の順に並び、余りは次に入る。current はいま作っているもの、全部できたら null', () => {
   const have = (shards) => Array.from(P.view(progressOf(shards)).models, (m) => m.have);
   assert.deepEqual(plain(P.view(progressOf(0)).models).map((m) => [m.key, m.label, m.need, m.have, m.done]),
-    ['いえ', 'きょうりゅう', 'ロケット', 'おしろ', 'くじら', 'ロボット'].map((label, i) => [NAMES[i], label, NEED[i], 0, false]));
-  assert.deepEqual(have(299), [299, 0, 0, 0, 0, 0]);
-  assert.deepEqual(have(1000), [300, 600, 100, 0, 0, 0]);
-  assert.deepEqual(have(9999), NEED);
-  const current = [0, 299, 300, 900, 1900, 3400, 5600, 8599, 8600, 9999].map((shards) => P.view(progressOf(shards)).current);
-  assert.deepEqual(current, ['house', 'house', ...NAMES.slice(1), 'robot', null, null]);
+    ['いえ', 'きょうりゅう', 'ロケット', 'おしろ', 'くじら', 'ロボット', 'きかんしゃ', 'かんらんしゃ'].map((label, i) => [NAMES[i], label, NEED[i], 0, false]));
+  assert.deepEqual(have(299), [299, 0, 0, 0, 0, 0, 0, 0]);
+  assert.deepEqual(have(1000), [300, 600, 100, 0, 0, 0, 0, 0]);
+  assert.deepEqual(have(9999), [...NEED.slice(0, 6), 1399, 0]);
+  assert.deepEqual(have(99999), NEED);
+  const current = [0, 299, 300, 900, 1900, 3400, 5600, 8599, 8600, 12200, 16399, 16400, 99999].map((shards) => P.view(progressOf(shards)).current);
+  assert.deepEqual(current, ['house', 'house', ...NAMES.slice(1, 6), 'robot', 'train', 'wheel', 'wheel', null, null]);
   const records = { clears: 1, bestStage: 8, bestStreak: 40 };
   const v = plain(P.view(progressOf(9999, records)));
   assert.equal(v.shards, 9999);
@@ -135,7 +140,7 @@ test('startItems：きょうりゅうでバクダン、おしろでロケット�
   assert.deepEqual(at(3399), { count: 1, choices: ['hammer', 'bomb'] });
   assert.deepEqual(at(3400), { count: 1, choices: ['hammer', 'bomb', 'rocket'] });
   assert.deepEqual(at(8599), { count: 1, choices: ['hammer', 'bomb', 'rocket'] });
-  assert.deepEqual(at(8600), { count: 2, choices: ['hammer', 'bomb', 'rocket'] });
+  for (const shards of [8600, 12200, 16400]) assert.deepEqual(at(shards), { count: 2, choices: ['hammer', 'bomb', 'rocket'] });
 });
 
 // ---- ★と地図（docs/stage-plan.md 3・4節、docs/api.md 11.5節） ----

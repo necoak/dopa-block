@@ -161,7 +161,7 @@ test('企画書5節「スコア」：1個は 10 × 続けて出した数、残�
   assert.deepEqual(config.score, { perOut: 10, perMove: 200 });
 });
 
-test('企画書7節「かけらと模型」：模型は6つで、順・要るかけら・完成すると、が表と同じ', () => {
+test('企画書7節「かけらと模型」：模型は8つで、順・要るかけら・完成すると、が表と同じ', () => {
   assert.deepEqual(config.models.map((m) => [m.label, m.need, m.unlock]), [
     ['いえ', 300, null],
     ['きょうりゅう', 600, { choice: 'bomb' }],
@@ -169,8 +169,10 @@ test('企画書7節「かけらと模型」：模型は6つで、順・要るか
     ['おしろ', 1500, { choice: 'rocket' }],
     ['くじら', 2200, null],
     ['ロボット', 3000, { count: 2 }],
+    ['きかんしゃ', 3600, null],
+    ['かんらんしゃ', 4200, null],
   ]);
-  assert.equal(new Set(config.models.map((m) => m.key)).size, 6);
+  assert.equal(new Set(config.models.map((m) => m.key)).size, 8);
 });
 
 test('企画書7節「保存」：キーは dopablock.v1', () => {

@@ -115,9 +115,11 @@
   function render(root, back) {
     var v = Dopa.progress.view(ui.saved.data.progress);
     var r = v.records;
+    // 模型の並びは、入り切らなければ、中だけが縦に動く（.scroll。1画面の検査では、箱そのものだけを見る）
+    var list = el('ol', { class: 'scroll toys' }, v.models.map(function (m) { return toy(m, m.done ? 'done' : m.key === v.current ? 'now' : 'far'); }));
     root.appendChild(el('div', { class: 'screen album' }, [
       el('h1', { 'data-nowrap': true, text: 'もけい ずかん' }),
-      el('ol', { class: 'toys' }, v.models.map(function (m) { return toy(m, m.done ? 'done' : m.key === v.current ? 'now' : 'far'); })),
+      list,
       el('div', { class: 'records' }, [
         el('h2', { 'data-nowrap': true, text: 'つうじょうの きろく' }),
         el('dl', {}, [
@@ -137,6 +139,10 @@
         el('button', { type: 'button', class: 'primary', 'data-primary': true, 'data-go': 'title', onclick: back }, [word('もどる')]),
       ]),
     ]));
+    // いま作っている模型（ぜんぶできたなら、できたばかりの模型）が、下まで見える所から始める。始めから見えていれば動かない
+    var fresh = list.querySelectorAll('[data-new]');
+    var see = list.querySelector('[data-state="now"]') || fresh[fresh.length - 1];
+    if (see) list.scrollTop = Math.ceil(see.getBoundingClientRect().bottom - list.getBoundingClientRect().bottom);
     ui.saved.news = []; // 見た
   }
 

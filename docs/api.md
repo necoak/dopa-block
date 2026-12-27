@@ -608,7 +608,7 @@ Dopa.progress.startItems(progress) -> { count, choices: [key…] }      // 通�
 | `[data-go]` | 画面を移るボタン。値は行き先（`title`・`map`・`again`・`album`） |
 | `[data-beat]` | 新記録の印。値は `addRun` の `beats` の1つか、`island`（島の新記録。11.7節） |
 | `[data-unlock]` | 模型ができて、もらえるもの。値は `models[].unlock` の `choice` か `count` |
-| `[data-shards]` | 6つとも完成したあとの、かけらの合計 |
+| `[data-shards]` | 全部完成したあとの、かけらの合計 |
 | `[data-new]` | 閉じた回でできて、まだ見ていない模型がある（`ui.saved.news`）。タイトルの図鑑の札（`[data-go="album"]`）と、図鑑のその模型の枠に付く。値はない |
 | `[data-state]` | 図鑑の模型の枠。`done`（できた）・`now`（いま作っている）・`far`（まだ） |
 | `[data-record]` | 図鑑の記録の1行。値は `clears`・`bestStage`・`bestStreak`・`normal`・`dopa`（モードごとの、全部の島のスコアの合計）・`shards`（かけらの合計）。0なら「まだ」と出す |

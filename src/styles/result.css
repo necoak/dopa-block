@@ -129,9 +129,9 @@ h1.r-name .m-gold { width: 28px; }
 .grow-rest .grow-next b { font-size: 20px; }
 .grow-rest .bar { height: 10px; }
 
-/* 6つともできたあと */
+/* ぜんぶできたあと。8つを1列に */
 .grow.all { display: block; }
-.grow-row { display: grid; grid-template-columns: repeat(6, 1fr); gap: 4px; }
+.grow-row { display: grid; grid-template-columns: repeat(8, 1fr); gap: 3px; }
 .grow-total { display: block; font-size: 14px; font-weight: 700; text-align: center; }
 .grow-total span { display: inline-block; white-space: pre; }
 .grow-total b { font-size: 21px; font-weight: 900; line-height: 1.2; color: var(--accent-deep); font-variant-numeric: tabular-nums; }
@@ -146,6 +146,11 @@ h1.r-name .m-gold { width: 28px; }
   .grow .grow-next { font-size: var(--fs-min); }
   .grow-gift { gap: 4px; font-size: var(--fs-min); }
 }
+/* 名前も数も長い模型（きかんしゃ・かんらんしゃ） */
+.growth .grow-next.long, .card-text .grow-next.long { font-size: var(--fs-min); }
+.growth .grow-next.long b, .card-text .grow-next.long b { font-size: 22px; }
+.growth .grow-rest .grow-next.long b { font-size: 20px; }
+@media (max-width: 359px) { .growth .grow-next.long b, .card-text .grow-next.long b { font-size: 18px; } }
 
 /* 失敗したとき（ボタンが2つ）：いちばん高い画面のほかは、合計を1行にして、模型の場所を作る */
 @media (max-height: 840px) {

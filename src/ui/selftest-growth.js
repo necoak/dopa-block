@@ -16,6 +16,7 @@
     MODELS.some(function (m) { sum += m.need; return m.key === key; });
     return sum;
   }
+  var ALL = upTo(MODELS[MODELS.length - 1].key);
   // かけら had 個のところへ、いまの見本の回（か state）が着いた形で、結果を開く
   function arrive(had, records, state) {
     ui.app.state = state || ui.app.state;
@@ -83,12 +84,12 @@
   }
 
   // ---- 絵 ----
-  ui.registerSelfTest('模型の絵：6つとも部品が20個以上で、下から順に増え、完成のときだけ全部そろう', function () {
+  ui.registerSelfTest('模型の絵：どれも部品が20〜30個で、下から順に増え、完成のときだけ全部そろう', function () {
     var bad = [];
     var seen = {};
     MODELS.forEach(function (m) {
       var list = ui.models.parts[m.key];
-      if (!list || list.length < 20) { bad.push(m.key + ' の部品が足りない'); return; }
+      if (!list || list.length < 20 || list.length > 30) { bad.push(m.key + ' の部品の数'); return; }
       var count = function (have) { return parts2(ui.models.draw({ key: m.key, label: m.label, need: m.need, have: have })); };
       var before = 0;
       for (var i = 0; i <= 40; i++) {
@@ -122,21 +123,17 @@
 
   // ---- 伸び ----
   function growing() { return Boolean($('[data-growing]')); }
-  kit.moving('模型の伸び：前の回までの所から伸びて、2つできる回でも2.5秒以内。終わった数は保存と同じ', 'result', 'model', async function () {
+  // cases：[名前, 前の回までのかけら, できる模型の数, この回のかけら（省くと、見本の回のまま。いまの面では出ない大きな数なので、スコアの場所の数画素のずれは見ない）]
+  async function grows(cases) {
     ui.motionOverride = 'normal';
     var seen = [];
-    var cases = [
-      ['1つの途中', upTo('dinosaur') + 5, 0],
-      ['1つできて余りが次へ', upTo('dinosaur') - 40, 1],
-      ['2つできて余りが次へ', 270, 2],
-      ['ぜんぶできる', upTo('robot') - 60, 1],
-    ];
+    var run = ui.app.state;
     for (var i = 0; i < cases.length; i++) {
       var c = cases[i];
       var sounds = [];
       ui.sound.spy = function (name) { sounds.push(name); };
       var t = performance.now();
-      var last = arrive(c[1]);
+      var last = arrive(c[1], null, c[3] ? Object.assign({}, run, { shards: { stage: 0, run: c[3] }, streak: { now: 0, best: 9 } }) : run);
       var first = last.steps[0];
       need(growing() && $('[data-model="' + first.model + '"]').getAttribute('data-have') === String(first.from), c[0] + '：前の回までの所から始まらない');
       var seenMade = 0;
@@ -150,17 +147,39 @@
         high = have;
         if ($('.finished')) seenMade = Math.max(seenMade, $('.grow-made').textContent.split('・').length);
         if ($('[data-show="best"] .bow')) bow = true;
-        need(Math.abs($('.sum').getBoundingClientRect().top - top) < 1, c[0] + '：途中でスコアの場所が動いた');
+        if (!c[3]) need(Math.abs($('.sum').getBoundingClientRect().top - top) < 1, c[0] + '：途中でスコアの場所が動いた');
         await kit.sleep(15);
       }
       var ms = Math.round(performance.now() - t);
       need(ms <= 2500, c[0] + '：' + ms + 'ミリ秒かかった');
       need(last.steps.filter(function (s) { return s.done; }).length === c[2] && seenMade === c[2], c[0] + '：できあがりを ' + seenMade + ' 個しか見せていない');
       need(bow === c[2] > 0 && sounds.filter(function (s) { return s === 'hit'; }).length === c[2] && sounds.indexOf('slide') >= 0, c[0] + '：祝いか音が違う');
-      need(!wrong(), c[0] + '：' + wrong());
+      need(!wrong() && !onePage(), c[0] + '：' + wrong() + onePage());
+      need(Boolean($('[data-shards]')) === (ui.saved.data.progress.shards >= ALL), c[0] + '：ぜんぶできた形かどうかが違う');
       seen.push(c[0] + ms);
     }
     return { ok: true, detail: seen.join('、') };
+  }
+  kit.moving('模型の伸び：前の回までの所から伸びて、2つできる回でも2.5秒以内。終わった数は保存と同じ', 'result', 'model', function () {
+    return grows([
+      ['1つの途中', upTo('dinosaur') + 5, 0],
+      ['1つできて余りが次へ', upTo('dinosaur') - 40, 1],
+      ['2つできて余りが次へ', 270, 2],
+      ['ぜんぶできる', ALL - 60, 1],
+    ]);
+  });
+  kit.moving('模型の伸び：6つめのあとに7つめ、8つめと伸びて、終わりは「ぜんぶできた」', 'result', 'gold', function () {
+    return grows([
+      ['6つめから7つめへ', upTo('robot') - 60, 1],
+      ['7つめから8つめへ', upTo('train') - 60, 1],
+    ]);
+  });
+  kit.moving('模型の伸び：6つめから8つめまでの、2つ・3つがまとめてできる回でも、順に見せて2.5秒以内', 'result', 'up', function () {
+    return grows([
+      ['6つめと7つめ', upTo('robot') - 60, 2, 4000],
+      ['7つめと8つめで、ぜんぶ', upTo('train') - 60, 2, 4400],
+      ['6つめから8つめまで、ぜんぶ', upTo('robot') - 60, 3, 8000],
+    ]);
   });
 
   kit.moving('模型の伸び：途中でも主ボタンが押せる。離れたら止まり、数は正しい。動きを減らす設定では、すぐ伸びた形', 'result', 'miss', async function () {
@@ -194,7 +213,7 @@
     kit.begin('normal');
     kit.giveUp();
     var zero = ui.app.state;
-    [0, 70, upTo('robot') + 5].forEach(function (had) {
+    [0, 70, upTo('robot') + 5, ALL + 5].forEach(function (had) {
       need(arrive(had, null, zero).gained === 0 && !growing() && !wrong(), had + '個で、1個も消さなかった回：' + wrong());
     });
     // どの模型でも、いちばん長い残りの文が収まる
@@ -203,11 +222,13 @@
       need(!wrong() && !onePage(), m.key + '：' + wrong() + onePage());
     });
     // 数字は幅がまちまちなので、名前がいちばん長い模型で、細かく見る
-    for (var rest = 600; rest > 100; rest -= 11) {
-      arrive(upTo('dinosaur') - rest, null, zero);
-      var line = $('.grow-next');
-      need(!onePage() && line.scrollWidth <= line.clientWidth, 'あと ' + rest + ' こ：' + onePage() + line.scrollWidth + '/' + line.clientWidth);
-    }
+    [['dinosaur', 600, 11], ['wheel', 4200, 61]].forEach(function (c) {
+      for (var rest = c[1]; rest > 100; rest -= c[2]) {
+        arrive(upTo(c[0]) - rest, null, zero);
+        var line = $('.grow-next');
+        need(!onePage() && line.scrollWidth <= line.clientWidth, c[0] + ' あと ' + rest + ' こ：' + onePage() + line.scrollWidth + '/' + line.clientWidth);
+      }
+    });
     // 1マスのブロックを1個だけ壊した回
     var state = ui.app.createFixed('normal', { stage: 1 });
     var small = Dopa.engine.view(state).board.blocks.filter(function (b) { return b.w * b.h === 1; })[0];
@@ -275,7 +296,7 @@
       var ones = [1, 1, 1, 1, 1, 1, 1, 1, 1, 1];
       var before = { normal: [ones], dopa: [ones] };
       var seen = 0;
-      MODELS.map(function (m) { return upTo(m.key) - 1; }).concat(upTo('house') + 1 - Math.max(1, gain - 700), upTo('dinosaur') - gain + 1, upTo('robot') + 90000).forEach(function (had) {
+      MODELS.map(function (m) { return upTo(m.key) - 1; }).concat(upTo('house') + 1 - Math.max(1, gain - 700), upTo('dinosaur') - gain + 1, ALL + 90000).forEach(function (had) {
         if (had < 0) return;
         ui.saved.data.progress.shown = Dopa.progress.cleanScores(before); // 前のクリアより、どの面も上がっている
         var last = arrive(had, low);
