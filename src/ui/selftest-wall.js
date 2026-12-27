@@ -66,12 +66,11 @@
   }
 
   // ---- 絵 ----
-  ui.registerSelfTest('かべ：盤の枠と同じ、平たい1色。となりのかべと枠にはすき間なくつながり、ブロック・出口・空きマスと色が違う。触れるものではない', function () {
+  ui.registerSelfTest('かべ：平たい1色。となりのかべと枠にはすき間なくつながり、ブロック・出口・枠・空きマスとはっきり色が違う（空いた所に見えない）。触れるものではない', function () {
     var walls = view().board.walls;
     var b = view().board;
     var is = function (x, y) { return x < 0 || y < 0 || x >= b.w || y >= b.h || walls.some(function (c) { return c.x === x && c.y === y; }); };
-    var frame = getComputedStyle($('.board .tray')).borderTopColor;
-    var others = ['red', 'blue', 'yellow', 'green'].map(function (c) { return '--block-' + c; }).concat('--board-cell', '--board-floor').map(function (k) {
+    var others = ['red', 'blue', 'yellow', 'green'].map(function (c) { return '--block-' + c; }).concat('--board-cell', '--board-floor', '--board-wall', '--accent-soft', '--accent').map(function (k) {
       var probe = document.createElement('i');
       probe.style.color = 'var(' + k + ')';
       $('#app').appendChild(probe);
@@ -90,9 +89,9 @@
       if (Math.abs(r.left - p.x) > 1 || Math.abs(r.top - p.y) > 1 || Math.abs(r.width - size) > 1 || Math.abs(r.height - size) > 1) bad.push(name + '場所か大きさ');
       var c = getComputedStyle(n, '::before');
       if (c.content === 'none' || c.display === 'none' || getComputedStyle(n).visibility !== 'visible') bad.push(name + '見えない');
-      if (c.backgroundColor !== frame) bad.push(name + '枠と色が違う ' + c.backgroundColor);
+      if (c.backgroundColor !== getComputedStyle($('[data-wall]'), '::before').backgroundColor) bad.push(name + 'ほかのかべと色が違う ' + c.backgroundColor);
       if (c.backgroundImage !== 'none' || c.boxShadow !== 'none' || parseFloat(c.borderTopWidth) || c.opacity !== '1' || getComputedStyle(n).boxShadow !== 'none' || getComputedStyle(n, '::after').content !== 'none' || n.childNodes.length) bad.push(name + '飾りがある');
-      if (others.some(function (o) { return far(rgb(o), rgb(c.backgroundColor)) < 30; })) bad.push(name + 'ほかと色が近い');
+      if (others.some(function (o) { return far(rgb(o), rgb(c.backgroundColor)) < 60; })) bad.push(name + 'ほかと色が近い');
       [['top', 0, -1], ['right', 1, 0], ['bottom', 0, 1], ['left', -1, 0]].forEach(function (s) {
         var gap = parseFloat(c[s[0]]);
         if (is(x + s[1], y + s[2]) ? gap !== 0 : !(gap > 0 && gap < size * 0.1)) bad.push(name + s[0] + ' のすき間が ' + gap);
