@@ -1592,10 +1592,10 @@ function endedRun(shards, { mode = 'normal' } = {}) {
   return { ...plain(g.state), shards: { stage: 0, run: shards } };
 }
 
-test('7節「かけらと模型」：模型は表の順に6つ。名前と要るかけらは企画書の表のとおり。かけらは作りかけの1つに入り、余りは次へ', () => {
+test(`7節「かけらと模型」：模型は表の順に${D.MODELS.length}つ。名前と要るかけらは企画書の表のとおり。かけらは作りかけの1つに入り、余りは次へ`, () => {
   const v = plain(P.view(newProgress(0)));
   assert.deepEqual(v.models.map((m) => [m.label, m.need]), MODELS);
-  assert.equal(MODELS.length, 6);
+  assert.deepEqual(D.MODEL_COUNTS, [MODELS.length, MODELS.length], '7節と11節の文の数が、表の行の数と同じ');
   const points = [0, ALL + 1, 99999];
   for (const sum of SUMS) points.push(sum - 1, sum, sum + 1);
   for (const shards of points) assert.deepEqual(haveOf(shards), wantHave(shards), `合計 ${shards}`);
