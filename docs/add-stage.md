@@ -175,7 +175,7 @@ A のときは、まだ絵がないので、段6が合格するまで、試遊�
 
 ### 段8 試遊（PO。10分＋返事待ち）
 
-- 試遊のページ（場所は `docs/status.md`）を更新し、聞くことを8つまでにして `docs/qa/device-check.md` のいちばん上に書く
+- 試遊のページ（場所は `docs/status.md`）は、`node tools/debug.mjs --out <ファイル>` で作った1枚で更新する（「デバッグ」のボタンで、新しいステージのどの面からでも始められる。公開する `dist/` には入らない）。聞くことを8つまでにして `docs/qa/device-check.md` のいちばん上に書く
 - 返事は、ユーザーの言葉のまま `docs/decisions.md` に書いてから直す
 
 できたこと：試遊のページの版の番号とコミットが `docs/decisions.md` と `docs/qa/device-check.md` にあり、出す前に、その1枚で一覧・遊ぶ画面が開くことを見た。

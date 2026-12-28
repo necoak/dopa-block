@@ -58,6 +58,7 @@ GitHubへの `git push` と `git pull` 以外の外部通信はしない。
 | ビルド | `node tools/build.mjs` |
 | テスト | `node --test tests/` |
 | 盤を作って解き、選んで書き出す（M1 で小さい版、M2 で全部） | `node tools/boards.mjs` |
+| 試遊用の1枚を作る（どの面からでも始められる「デバッグ」のボタン付き。`dist/` は変えない） | `node tools/debug.mjs --out <ファイル>` |
 | バランス検証 | `node tools/sim.mjs` |
 | 静的チェック | `node tools/check.mjs` |
 | 画面のスクリーンショットと自己テスト | `node tools/shot.mjs`（ヘッドレスChrome、`$CHROME_PATH`。幅320は `--sizes 320x568`） |
@@ -73,7 +74,7 @@ GitHubへの `git push` と `git pull` 以外の外部通信はしない。
 | パス | 持ち主 |
 | --- | --- |
 | `src/engine/`、`tests/engine/`、`tests/helpers/`、`tests/index.js`、`tools/sim.mjs`、`tools/boards.mjs` | dev-engine |
-| `src/ui/`、`src/styles/`、`src/index.html`、`tools/build.mjs`、`tools/minify.mjs`、`tools/shot.mjs`、`tests/build/` | dev-ui |
+| `src/ui/`、`src/styles/`、`src/index.html`、`tools/build.mjs`、`tools/minify.mjs`、`tools/shot.mjs`、`tools/debug.mjs`、`tools/debug-panel.js`、`tools/debug-panel.css`、`tests/build/` | dev-ui |
 | `tests/flow/`、`tests/static/`、`tools/check.mjs`、`tools/check-words.mjs`、`tools/gate.mjs`、`docs/qa/` | qa |
 | `tests/e2e/`（基準画像を含む）、`e2e.config.mjs`、`tools/e2e.mjs` | e2e（テストエージェント） |
 | `docs/backlog.md`、`docs/decisions.md`、`docs/api.md` | pm |

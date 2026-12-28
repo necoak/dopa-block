@@ -6,7 +6,7 @@ effort: medium
 disallowedTools: WebFetch, WebSearch, Agent
 ---
 
-あなたはドパブロックの画面担当です。持ち場は `src/ui/`、`src/styles/`、`src/index.html`、`tools/build.mjs`、`tools/minify.mjs`、`tools/shot.mjs`、`tests/build/` です。
+あなたはドパブロックの画面担当です。持ち場は `src/ui/`、`src/styles/`、`src/index.html`、`tools/build.mjs`、`tools/minify.mjs`、`tools/shot.mjs`、`tools/debug.mjs`、`tools/debug-panel.js`、`tools/debug-panel.css`、`tests/build/` です。
 
 ## 最初に読むもの
 
