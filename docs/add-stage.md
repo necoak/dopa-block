@@ -18,6 +18,10 @@
 4. `docs/api.md` 11.1〜11.3節と11.8〜11.11節 … 面の表・盤・道具の約束
 5. `CLAUDE.md` … 体制と決まり
 
+A（新しい仕掛け）のときは、もう3つ：`docs/api.md` の3.1〜3.3・5〜7・11.6節（操作・判定・イベント・`view`・保存）、`docs/game-design.md` の3・4・6・7節、`docs/backlog.md` の「公開のあとの更新」（タスクの番号）。
+
+**`docs/plans/` に下書きがあれば、そこから始める**（ステージ4「こおり」はある）。`docs/status.md` が `git log` より古ければ、先に pmo が直す。
+
 確かめること：
 
 ```
@@ -38,7 +42,7 @@ npm run e2e -- --check                         OK なら基準画像も回せる
 | 通る段 | 1〜9 の全部 | 3（規則）と 6（絵）を**とばす** |
 | 目安 | 約8時間 | 約4〜5時間 |
 
-どちらでも変えないもの：引く手ざわり・音・演出、手数と評価の決まり、前のステージの盤。
+どちらでも変えないもの：引く手ざわり・いまある音と演出（仕掛けに新しい動きや音が要るときは、段1でユーザーに聞く。多くて1つずつ）、手数と評価の決まり、前のステージの盤。
 
 ## 3. 段ごとの手順
 
@@ -48,9 +52,11 @@ npm run e2e -- --check                         OK なら基準画像も回せる
 
 - 仕掛けが `docs/stage-plan.md` 11.3節の6つの条件を**全部**満たすことを、1つずつ文にする
 - 名前（key とラベル）、1つの盤に何個か、かべなど前の仕掛けも混ぜるか、説明の1行（ひらがな14字まで）を決める
+- A のとき、規則の細かい所を決める：何で変わるか／変わるまで動かせるか・出られるか／アイテムが当たったら／「1手もどす」／閉じて開いたあと／「ここまで！」
+- A のとき、リポジトリの外の写しで**小さく試作**して、2つを見てから面の表を決める：仕掛けを外すと難しさが変わるか、8・10面めの候補が何回で何盤出るか
 - 絵は案を2つ、画像にしてユーザーに見せる。飾りを足さない
 
-できたこと：`docs/decisions.md` に決定が1行、`docs/stage-plan.md` 5節の表に1行。
+できたこと：`docs/decisions.md` に決定が1行、`docs/stage-plan.md` 5節の表に1〜2文（行があれば直す）。細かい約束は、段2で `docs/api.md` に書く。
 
 ### 段2 計画と面の表（pm。40分）
 
@@ -58,23 +64,28 @@ npm run e2e -- --check                         OK なら基準画像も回せる
 - 表の決まり（テストが見る）：1面めの下ごしらえは1まで、5・9面めは0、8・10面めがどの面よりも多い、ドパモードはどの面も0
 - `docs/backlog.md` に、段3〜8をタスクに分けて、完了条件と割り当て表を書く。手本は「ステージ3 にじブロック」の節（T-513〜T-516）
 
-できたこと：`node --test tests/static/*.test.js` が通る。
+できたこと：`node --test tests/static/*.test.js` と `node --test tests/engine/config.test.js` が通る。**難しさの順は、目で確かめる**（テストが面の表の中身を見るのは、段4で島の行を足してから）。
 
 ### 段3 規則と判定（dev-engine。75分。A だけ）
 
-- 触る：`src/engine/config.js`（仕掛けの名前）、`board.js`（動き・`problems`）、`judge.js`（「ここまで！」の判定）、`engine.js`（`view`）、`tests/engine/`、`tests/helpers/`
+- 触る：`src/engine/config.js`（仕掛けの名前）、`board.js`（動き・`problems`）、`judge.js`（「ここまで！」の判定）、`engine.js`（`view`・イベント）、`save.js`（始めの盤とくらべる所）、`tests/engine/`（仕掛けのテストを1つ新しく。`config.test.js` の項目の一覧も）、`tests/helpers/brute.js`（局面の名前）
+- 検証の始めに、**qa が `tests/flow/` の `grid.js`・`solver.js`・`truth.js`・`walls.js` に、約束だけを読んで規則を足す**（実装を見ない、もう1つの答え）
 - **まだ消し切れるのに「ここまで！」にしない。** 規則だけの総当たり（`tests/helpers/brute.js`）と、でたらめな場面3,000以上でくらべ、まちがって終わらせるのが0件
 - 「出せるものは先に出してよい」が、まだ成り立つことを300手以上で確かめる（盤を解く道具と判定が、これを前提にしている）
 - 盤が途中で変わる仕掛け（こおり・とびら）は、「1手もどす」と、閉じて開いたあとも同じになることを見る
 - 仕掛けのない盤は、動き・イベント・乱数・保存の文字が1文字も変わらない
 
-よくある失敗：判定の表の大きさや番号を、色の数で決め打ちしていて、新しい仕掛けが赤と混ざる。
+よくある失敗：
+
+- 判定の表の大きさや番号を、色の数で決め打ちしていて、新しい仕掛けが赤と混ざる
+- 判定で、印のあるブロックを、同じ色・大きさのふつうのブロックと同じ番号にする。印のせいで動けないのを「永久に出られない」と読む
+- ブロックを写す所で印が落ちる（`board.js` の `move`）。**途中で変わる数は、減らして持たず、変わらないしきい値で持つ**（「残りが何個になったら」）
 
 ### 段4 盤の材料（dev-engine。作る40分＋待ち約25分）
 
-1. A のとき：`tools/boards.mjs` の `GIMMICKS` に仕掛けを1項目（置き方・数え方・外した盤・1行の書き方）。ほかに `lookOf`、`basesOf`、書き出す `unpack`、`tests/helpers/made.js` の `COUNT`
+1. A のとき：`tools/boards.mjs` の `GIMMICKS` に仕掛けを1項目（置き方・数え方・外した盤・1行の書き方）。ほかに `lookOf`・`basesOf`・`isFirstRight`・`checkMade`・`initials`・`packBoard`・書き出す `unpack`（`sourceOf`）、`tests/helpers/made.js` の `COUNT` と `baseIds`。盤の1行の新しい組は、かべとまちがえない文字で始める。前からある `boards.js`・`pool*.js` は、読み込む所だけを道具に書き出させ、盤の行が変わらないことを `git diff` で見る
 2. `src/engine/config.js` の `islands` に、面の表と同じ10＋10行を足す。`islandsSoon` は次の1つだけ（決めていなければ空の配列）
-3. `tools/boards.mjs` の `MADE` に1項目：`island`・`label`・`mix`・`without`・`firstId`（種類ごとに1000ずつ。次は 1001 から）・`sets`。`sets` は、にじの組を写して、名前と探す数だけ変える
+3. `tools/boards.mjs` の `MADE` に1項目：`island`・`label`・`mix`・`without`・`firstId`（種類ごとに1000ずつ。次は 1001 から）・`sets`。`sets` は、にじの組を写して、名前・探す数・**`first`** を変える（`first` はにじだけを数える。にじのないステージで残すと、候補が**だまって0盤**になる）。`without` は、外すと難しさが変わる仕掛けにだけ書く。まず1つの組を少ない回数で回し、候補が1つ以上出ることを見る
 4. 材料を作る。**始めは `tries` を半分にして回し、足りない面だけ増やす**（同じフォルダなら続きから回り、答えは始めから回したのと同じ）。半分のときに4つ分け（`--part 1/4`〜`4/4`）で全部回したら、もとの数にもどしたあとは、8つ分けの後ろ半分（`5/8`〜`8/8`）だけを回す
 
 ```
@@ -88,6 +99,7 @@ node tools/boards.mjs --check --ice                                   材料が�
 よくある失敗：
 
 - 前のステージの盤や面の表を直したあと、古い作業フォルダを使い回す → **フォルダを新しくする**（道具は気づかない）
+- `config.islands` に行を足してから、段5で `ISLANDS` に貼るまでは、`--check` と多くのテストが落ちる → 段4の終わりは「途中」の退避のコミットにして、検証とタスクのコミットは段5と合わせて1回にする。`MADE` と `config.islands` は同時に足す
 - 8・10面めの候補が足りない → `tries` を増やす。ほかの面の決まりは緩めない
 
 ### 段5 盤を選んで島にする（dev-engine。30〜50分）
@@ -114,19 +126,22 @@ node tools/sim.mjs --merge --work $W/sim                              I1〜I7 �
 
 外れたとき：60%をこえたら8・10面めをむずかしい盤に、40%を切ったらやさしい盤に、1枚ずつ替えて、短く測り直す（`--pick --ice --work $W/pick --fix 8=n1012`。`n` は通常、`d` はドパモード。続けて書くときは `,`）。3回替えても届かなければ、いちばん近い組と数を PO に報告して止める。**前のステージの盤には触らない。**
 
+A のときは、まだ絵がないので、段6が合格するまで、試遊のページにも `main` にも出さない。この段で変わる見本は、一覧の `map:full` だけのはず。
+
 ### 段6 絵・説明・見本（dev-ui。60〜80分。A だけ。B は見本を1つ足すだけ）
 
-- 触る：`src/ui/kit.js`（印）、`src/styles/blocks.css`（体）、`src/ui/play.js`（説明の1行は `NOTES` に1つ足す）、`src/ui/app.js`（見本）、新しい `src/ui/selftest-ice.js` と `src/ui/order.json`
+- 触る：`src/ui/kit.js`（印）、`src/styles/blocks.css`（体）、`src/ui/play.js`（説明の1行は `NOTES` に1つ足す。途中で変わる仕掛けなら、`drawBlock`・`showBlocked`・`rewind` も。`rewind` は動いていないブロックを描き直さない）、`src/styles/play.css`（説明の字の大きさ）、`src/ui/app.js`（見本）、新しい `src/ui/selftest-ice.js` と `src/ui/order.json`
 - 画面で規則を計算しない。エンジンに聞く
 - 見本は3つ：通常の途中の面、ドパモードの1面め（説明あり、漢字なし）、前の仕掛けと混ざった8面め
 - 前のステージの画面は、画素で同じ（`shot.mjs --dist <前の dist>` で撮ってくらべる）
+- 見本を足したら、e2e が `npm run e2e:targets` で一覧を作り直す
 - 絵ができたら、PO がユーザーに画像を見せる（「検証前」と書く）
 
 ### 段7 通しの検証（qa。45分）
 
 - 全部のステージを、両方のモードで通しで1,000回以上（途中で閉じる・失敗・6面めから・モードを替えるを混ぜる）。★・スコア・記録が、別に数えた値と合う
 - 前の版で遊んだ保存から始めて、★が残り、新しいステージへ進める
-- `node tools/gate.mjs --long` の中身を全部（`--only` で分けてよい）。基準画像は e2e
+- `node tools/gate.mjs --long` の中身を全部（`--only` で分けてよい。新しい `*.long.js` は `tools/gate.mjs` の一覧にも足す）。基準画像は e2e
 
 ### 段8 試遊（PO。10分＋返事待ち）
 
@@ -135,7 +150,7 @@ node tools/sim.mjs --merge --work $W/sim                              I1〜I7 �
 
 ### 段9 公開の更新（PO・dev-engine・qa。60分。**ユーザーが「公開」と言ってから**）
 
-1. `src/engine/config.js` の `version` を `0.2` に。`docs/changelog.md` のいちばん上に `## 0.2（日付）` と、遊ぶ人の言葉で1〜3行
+1. 版を書く所は3つ（どれか1つだけだとテストが落ちる）：`src/engine/config.js` の `version` を `0.2` に。`docs/game-design.md` の「バージョン：」の行と1節の表。`docs/changelog.md` のいちばん上に `## 0.2（日付）` と、遊ぶ人の言葉で1〜3行
 2. `src/` をもう変えない所まで来たら、保存の控えを**1度だけ**作る：
 
 ```
@@ -156,13 +171,14 @@ node --test tests/engine/save.test.js
 | --- | --- | --- |
 | 1 企画 | PO | `docs/decisions.md`、`docs/stage-plan.md`、`docs/game-design.md`（規則の節。A だけ） |
 | 2 計画 | pm | `docs/api.md`、`docs/backlog.md` |
-| 3 規則 | dev-engine | `src/engine/` の `config.js`・`board.js`・`judge.js`・`engine.js`、`tests/engine/`、`tests/helpers/` |
-| 4 材料 | dev-engine | `tools/boards.mjs`、`src/engine/config.js`（`islands`・`islandsSoon`）、`tests/helpers/pool-ice.js`（道具が書く） |
+| 3 規則 | dev-engine | `src/engine/` の `config.js`・`board.js`・`judge.js`・`engine.js`・`save.js`、`tests/engine/`、`tests/helpers/` |
+| 3 規則の検証 | qa | `tests/flow/` の `grid.js`・`solver.js`・`truth.js`・`walls.js` |
+| 4 材料 | dev-engine | `tools/boards.mjs`、`src/engine/config.js`（`islands`・`islandsSoon`）、`tests/helpers/made.js`・`pool-ice.js`（道具が書く） |
 | 5 盤選び | dev-engine | `src/engine/boards.js`（`ISLANDS` に貼り、残りは `--use` が書く） |
-| 6 絵と説明 | dev-ui | `src/ui/` の `kit.js`・`play.js`・`app.js`・`order.json`・`selftest-ice.js`、`src/styles/blocks.css` |
+| 6 絵と説明 | dev-ui | `src/ui/` の `kit.js`・`play.js`・`app.js`・`order.json`・`selftest-ice.js`、`src/styles/` の `blocks.css`・`play.css` |
 | 7 検証 | qa・e2e | `docs/qa/`、`tests/flow/`、`tests/e2e/`（基準画像） |
 | 8 試遊 | PO | `docs/qa/device-check.md`、`docs/decisions.md` |
-| 9 公開の更新 | PO・dev-engine・qa | `src/engine/config.js`（`version`）、`docs/changelog.md`、`tests/engine/saved-0.2.json`（道具が書く） |
+| 9 公開の更新 | PO・dev-engine・qa | `src/engine/config.js`（`version`）、`docs/game-design.md`、`docs/changelog.md`、`tests/engine/saved-0.2.json`（道具が書く） |
 
 `dist/` は、`src/` を変えた段で `node tools/build.mjs` が作り直す。
 
