@@ -226,6 +226,33 @@
     return wrongMap(typeof spec[0] === 'function' ? spec[0]() : spec[0]) || wrongStart() || { ok: true, detail: $all('[data-stage]').length + '面' };
   }, { screen: 'map' });
 
+  // 開いたときの位置では写らないので、下まで動かして見る（H-041）
+  ui.registerSelfTest('一覧：全部済んだら、下まで動かすと、まだのステージの「つくっているよ」が主ボタンの上に見える（見本 full）', function (ctx) {
+    if (ctx.params.preset !== 'full') return { ok: true, detail: 'この見本では走らせない' };
+    var list = $('[data-list]');
+    var keep = list.scrollTop;
+    list.scrollTop = list.scrollHeight;
+    try {
+      var n = $('[data-island-soon] [data-more]');
+      if (!n) return '「つくっているよ」がない';
+      var word = document.createRange();
+      word.selectNodeContents(n);
+      var r = word.getBoundingClientRect(); // 字そのもの
+      var name = rect($('[data-island-soon] h2'));
+      var style = getComputedStyle(n);
+      if (!r.width || !r.height || style.visibility !== 'visible' || style.color === getComputedStyle($('.m-list')).backgroundColor) return '字が見えない';
+      for (var up = n; up; up = up.parentElement) if (Number(getComputedStyle(up).opacity) < 1) return '字がうすい';
+      if (kit.crosses(r, name) || r.top < rect(list).top) return 'ステージの名前に重なるか、上に切れる';
+      if (r.bottom > Math.min(rect(list).bottom, rect($('.m-foot [data-primary]')).top)) return '主ボタンに隠れる：下のはし ' + Math.round(r.bottom);
+      if (r.left < 0 || r.right > window.innerWidth) return '横にはみ出す';
+      var top = document.elementFromPoint((r.left + r.right) / 2, (r.top + r.bottom) / 2);
+      if (top !== n) return '上に、ほかのものが重なる：' + (top ? nameOf(top) : 'なし');
+      return { ok: true, detail: '主ボタンの ' + Math.round(rect($('.m-foot [data-primary]')).top - r.bottom) + 'px 上' };
+    } finally {
+      list.scrollTop = keep;
+    }
+  }, { screen: 'map' });
+
   ui.registerSelfTest('一覧：影・つや・動き・絵を置かない（残すのは★と、小さなセーブの旗だけ）', function () {
     if (document.getAnimations().length) return '動いている';
     var bad = $all('.m-head, .m-head *, .m-list, .m-list *').filter(function (n) {

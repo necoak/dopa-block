@@ -191,12 +191,14 @@
   function moving(name, screen, preset, fn) {
     ui.registerSelfTest('【動き】' + name, async function (ctx) {
       if ((ctx.params.preset || null) !== preset) return SKIP;
+      ui.testClock.start(); // 描くのが遅い端末でも、画面のテンポだけを測る（selftest.js）
       try {
         return (await fn(ctx)) || true;
       } finally {
         ui.motionOverride = null;
         ui.sound.spy = null;
         ui.reopen();
+        ui.testClock.stop();
       }
     }, { screen: screen });
   }
@@ -750,6 +752,7 @@
     var score = view().score.run;
     need(await until(function () { return ui.app.screen === 'finale'; }, 4000), 'お祝いに着かない');
     await skipFinale();
+    need(await until(function () { return !$('[data-tally]'); }, 3000), '数え上げが終わらない'); // 動きを減らす設定では、始めから出そろっている
     var r = Dopa.engine.view(ui.app.state).result;
     need(r.movesUsed === way.length && r.score === score && r.bestStreak === best, '結果の数が違う');
     need(!wrongResult(), wrongResult());
@@ -1065,7 +1068,6 @@
         if (name === way || name === 'pop') for (var end = performance.now() + slow; performance.now() < end;); // 重い処理で遅れた
         if (name === 'clear') at.card = { left: ui.play.ghosts(), time: performance.now() };
       };
-      var watch = new MutationObserver(function () { if (!$('[data-ghost]') && !at.gone) at.gone = performance.now(); });
       var start = performance.now();
       if (way === 'out') pushOut(0, { x: 4, y: 0 }, 2, 1);
       else {
@@ -1073,12 +1075,13 @@
         tapCell(way === 'rocket' ? 0.5 : 4.5, 0.5);
       }
       need(view().phase === 'clear' && ui.play.ghosts() === 1, way + '：面が終わらない');
-      watch.observe($('[data-board]'), { childList: true, subtree: true });
-      try {
-        need(await until(function () { return at.card; }, 3000), way + '：札が出ない');
-      } finally {
-        watch.disconnect();
-      }
+      // 消えた時刻は、盤から外されるその瞬間に読む（あとから知らせを受けると、外したあとの処理の長さだけ、遅く読んでしまう）
+      var box = $('[data-ghost]').parentNode;
+      box.removeChild = function (n) {
+        if (n.hasAttribute('data-ghost') && !at.gone) at.gone = performance.now();
+        return Node.prototype.removeChild.call(this, n);
+      };
+      need(await until(function () { return at.card; }, 3000), way + '：札が出ない');
       var name = way + (slow ? '（遅れた）' : '');
       need(at.card.left === 0 && at.gone, name + '：最後のブロックが消える前に、札が出た');
       if (slow) need(at.card.time - at.gone > T.clearWait * 0.8, name + '：消えてから札まで ' + Math.round(at.card.time - at.gone) + 'ms');
@@ -2239,6 +2242,7 @@
       click('[data-go="map"]');
       again();
       need(ui.app.screen === 'result', '着いたばかりの連打で進んだ');
+      need(await until(function () { return !$('[data-tally]'); }, 3000), '数え上げが終わらない'); // 数え上げの途中の1回は、出そろうだけ（上の項目）
       await sleep(ui.timing().guard + 30);
       click('[data-go="map"]');
       need(ui.app.screen === 'map' && $('[data-map="' + v.mode + '"]') && !$('.map [data-resume]'), '一覧へ行けない');
