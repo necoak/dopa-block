@@ -14,6 +14,8 @@
 .dbg-grid { display: grid; grid-template-columns: repeat(5, 1fr); gap: 6px; }
 .dbg > button { display: block; width: 100%; margin-top: 14px; }
 /* 札の多いタイトルでは、音のボタンは右のまま、版の字の場所に置く（まん中は絵のうしろになる） */
-.packed .title-row .dbg-open { order: -1; padding: 4px 8px; }
+.packed .title-row .dbg-open { order: -1; padding: 4px 2px; }
 .packed .title-row:has(.dbg-open) .ver { display: none; }
 .packed .title-row .sound { margin-left: auto; }
+/* 幅320の一覧では、見出しの「ドパモード」に重ならないように小さくする */
+@media (max-width: 359px) { .map .m-head button.dbg-open { right: 4px; padding: 4px; } }
