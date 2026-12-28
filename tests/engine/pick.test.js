@@ -239,7 +239,7 @@ test('試す数（tries）をあとから足しても同じ：半分で回した
   const { searchPart, mergeParts } = await tool;
   const root = fs.mkdtempSync(path.join(os.tmpdir(), 'dopa-tries-test-'));
   try {
-    const { sets: all, Dopa } = (await kinds).at(-1); // 集め方は、どの種類も同じ
+    const { sets: all, Dopa } = (await kinds).find((kind) => kind.name === 'rainbow'); // 集め方は、どの種類も同じ。1つに決めておく（種類によっては、半分でも、たまたま同じ材料になる）
     const full = all.filter((s) => s.kind === 'dopa').slice(-1).map((set) => ({ ...set, tries: 40, count: 6 })); // 早く回る、ドパモードの組で
     const half = full.map((set) => ({ ...set, tries: 20 }));
     const run = async (folder, sets, parts, of) => {
