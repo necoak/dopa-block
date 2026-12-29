@@ -1,48 +1,65 @@
 #!/usr/bin/env node
 // ドパブロック バランス検証。不変条件（企画書「バランス設計」）を測って、合否を出す。
 //
-//   node tools/sim.mjs                 既定の回数で測る（4並列で2分くらい）
+//   node tools/sim.mjs                 既定の回数で測る（4並列で5分半くらい。分けて回すなら、下の --part）
 //   node tools/sim.mjs --quick         少ない回数で素早く見る（20秒以内。数字は粗い）
 //   node tools/sim.mjs --n 8000        目先の1手だけの自動プレイの回数（ほかの回数は、これに比例する）
+//   node tools/sim.mjs --boards 5      I5 で盤1つを遊ぶ回数（--n とは別に決まっている。テストを早く済ませるため）
 //   node tools/sim.mjs --only I1,I3    見たい不変条件だけ出す（測るのは全部）
 //   node tools/sim.mjs --rate 1.15     面の手数の倍率を仮に変えて測る（config は変えない。調整の下調べ用）
 //   node tools/sim.mjs --workers 2     並べて回す数（省くと CPU の数）
+//   node tools/sim.mjs --part 3/6 --work フォルダ   6つに分けた3つめだけを測って、フォルダに置く（順は自由。4並列で1つ1分くらい）
+//   node tools/sim.mjs --merge --work フォルダ      置いたものを集めて、いつもの表と合否を出す。--n などは --part と同じものを付ける
 //
 // 終了コード: 0 全部合格 / 1 1つでも不合格 / 2 道具の失敗
 // 最後の行は「結果: 合格数/全体 合格」（tools/gate.mjs が読む）。
 //
 // I1・I2 は tools/boards.mjs の関数、I2 の通しと I3〜I7 は Dopa.sim（docs/api.md 9.5節・11.9節）。
 // I3・I4・I7 は、できている島（画面の「ステージ」）ごとに、1面めから10面を通して測る（失敗してもやり直さない）。
-// シードは1から順に使うので、同じ回数なら、並べる数がちがっても同じ数字になる。
+// シードは1から順に使うので、同じ回数なら、並べる数がちがっても、分けて回しても、同じ数字になる（docs/api.md 11.11節）。
 //
 // 不変条件の正は docs/game-design.md の「バランス設計」の節。ここに目標を独自に足さない。
 
+import { createHash } from 'node:crypto';
+import { existsSync, mkdirSync, readFileSync, readdirSync, renameSync, writeFileSync } from 'node:fs';
 import { availableParallelism } from 'node:os';
+import { join } from 'node:path';
+import { fileURLToPath } from 'node:url';
 import { checkAll, checkBoard, loadEngine, randomOrders, runJobs, serveJobs } from './boards.mjs';
 
-// 島ごとの回数。ahead・dopa は n に対する割合、perBoard は I5 で盤1つを遊ぶ回数
+// 島ごとの回数。ahead・dopa は n に対する割合、perBoard は I5 で盤1つを遊ぶ回数（--boards）
 const FULL = { n: 4000, perBoard: 80 };
 const QUICK = { n: 600, perBoard: 20 };
 const SHARE = { ahead: 0.1, dopa: 0.25 };
 const CHUNK = { greedy: 50, ahead: 5, random: 50 }; // 1つの仕事で回す数
 
 function parseArgs(argv) {
-  const out = { n: null, only: null, quick: false, help: false, rate: null, workers: availableParallelism() };
+  const out = { n: null, boards: null, only: null, quick: false, help: false, rate: null, workers: availableParallelism(), part: null, merge: false, work: null };
   const args = argv.flatMap((a) => (/^--[a-z]+=/.test(a) ? [a.slice(0, a.indexOf('=')), a.slice(a.indexOf('=') + 1)] : [a]));
   for (let i = 0; i < args.length; i += 1) {
     const a = args[i];
     if (a === '--quick') out.quick = true;
-    else if (a === '--n' || a === '--rate' || a === '--workers') out[a.slice(2)] = Number(args[(i += 1)]);
+    else if (a === '--n' || a === '--boards' || a === '--rate' || a === '--workers') out[a.slice(2)] = Number(args[(i += 1)]);
+    else if (a === '--part' || a === '--work') out[a.slice(2)] = args[(i += 1)] || fail(a + ' の値がない');
+    else if (a === '--merge') out.merge = true;
     else if (a === '--only') out.only = String(args[(i += 1)]).split(',').map((s) => s.trim().toUpperCase());
     else if (a === '--help' || a === '-h') out.help = true;
     else fail('知らない引数: ' + a);
   }
   const base = out.quick ? QUICK : FULL;
   if (out.n === null) out.n = base.n;
-  out.perBoard = base.perBoard;
+  out.perBoard = out.boards === null ? base.perBoard : out.boards;
   if (!Number.isInteger(out.n) || out.n < 10) fail('--n は10以上の整数にしてください');
+  if (!Number.isInteger(out.perBoard) || out.perBoard < 1) fail('--boards は1以上の整数にしてください');
   if (out.rate !== null && !(out.rate > 0)) fail('--rate は0より大きい数にしてください');
   if (!Number.isInteger(out.workers) || out.workers < 1) fail('--workers は1以上の整数にしてください');
+  if (out.part) {
+    const [, part, of] = (/^(\d+)\/(\d+)$/.exec(out.part) || []).map(Number);
+    if (!(part >= 1 && part <= of)) fail('--part は 1/6 のように、何番め/いくつに分けたか で書いてください');
+    out.part = { part, of };
+  }
+  if (out.part && out.merge) fail('--part と --merge は、いっしょに使えません');
+  if (Boolean(out.part || out.merge) !== Boolean(out.work)) fail('--part と --merge には、結果を置く --work フォルダ が要ります（分けずに回すなら、--work は要りません）');
   return out;
 }
 
@@ -73,11 +90,10 @@ function runJob(Dopa, { check, orders, runs, boards, rate }) {
 // ---------------------------------------------------------------------------
 // 測る
 // ---------------------------------------------------------------------------
-// { checks, orders, boards, islands: [{ label, greedy, ahead, dopa, half: { greedy, ahead } }] }
-// 島ごとの greedy・ahead・dopa は1面めから通した回、half は後半（セーブポイントから）だけの回
-async function measure(Dopa, { n, perBoard, rate, workers }) {
+// 仕事の並び { jobs, parts, all }。同じ回数なら、いつも同じ順。parts は、名前 → その仕事の番号。all は確かめる盤の全部
+function plan(Dopa, { n, perBoard, rate }) {
   const jobs = [];
-  const parts = {}; // 名前 → その仕事の番号
+  const parts = {};
   const add = (name, job) => (parts[name] = parts[name] || []).push(jobs.push(job) - 1);
   const addRuns = (name, count, runs) => {
     for (let at = 0; at < count; at += CHUNK[runs.player]) {
@@ -100,23 +116,100 @@ async function measure(Dopa, { n, perBoard, rate, workers }) {
   for (const data of Dopa.boards.dopa) add('orders', { orders: { data, n: orderRuns, seed: orderSeed } });
   const all = ['normal', 'dopa'].flatMap((kind) => Dopa.boards[kind].map((data) => ({ kind, data })));
   for (const check of all) add('check', { check });
+  return { jobs, parts, all };
+}
 
-  const results = await runJobs(jobs, workers, import.meta.url);
+// 仕事の答え results（仕事の順）をまとめる。
+// { checks, orders, boards, islands: [{ label, greedy, ahead, dopa, half: { greedy, ahead } }] }
+// 島ごとの greedy・ahead・dopa は1面めから通した回、half は後半（セーブポイントから）だけの回
+function gather(Dopa, { parts, all }, results) {
   const of = (name) => parts[name].map((i) => results[i]);
   const rows = (name) => of(name).flatMap((text) => JSON.parse(text));
   const problems = new Map(all.map((c, i) => [c.data, of('check')[i]]));
   return {
     checks: checkAll(Dopa, Dopa.boards, (kind, data) => problems.get(data)),
-    orders: { cleared: of('orders').reduce((a, b) => a + b, 0), total: orderRuns * Dopa.boards.dopa.length },
+    orders: { cleared: of('orders').reduce((a, b) => a + b, 0), total: Dopa.config.boardGen.dopa.orderRuns * Dopa.boards.dopa.length },
     boards: rows('boards'),
-    islands: numbers.map((k) => ({
-      label: islands[k - 1].label,
-      greedy: rows('greedy' + k),
-      ahead: rows('ahead' + k),
-      dopa: rows('dopa' + k),
-      half: { greedy: rows('halfGreedy' + k), ahead: rows('halfAhead' + k) },
+    islands: Dopa.config.islands.map(({ label }, i) => ({
+      label,
+      greedy: rows('greedy' + (i + 1)),
+      ahead: rows('ahead' + (i + 1)),
+      dopa: rows('dopa' + (i + 1)),
+      half: { greedy: rows('halfGreedy' + (i + 1)), ahead: rows('halfAhead' + (i + 1)) },
     })),
   };
+}
+
+// ---------------------------------------------------------------------------
+// 分けて回す（--part・--merge。docs/api.md 11.11節）
+// ---------------------------------------------------------------------------
+const ROOT = fileURLToPath(new URL('..', import.meta.url));
+const FILE = /^sim-(\d+)-(\d+)\.json$/; // 作業フォルダの、of 個に分けた part 番め
+
+const hashOf = (files) => {
+  const hash = createHash('sha256');
+  for (const file of files) hash.update(file.slice(ROOT.length) + '\n').update(readFileSync(file)).update('\n');
+  return hash.digest('hex').slice(0, 16);
+};
+
+// 答えを左右するもの。1つでもちがう結果は混ぜない
+function basisOf({ n, perBoard, rate }) {
+  const engine = join(ROOT, 'src', 'engine');
+  return {
+    '回数（--n・--quick・--boards）': n + '回・盤1つ' + perBoard + '回',
+    '手数の倍率（--rate）': rate === null ? 'なし' : String(rate),
+    'src/engine/ の中身': hashOf(readdirSync(engine).sort().map((name) => join(engine, name))),
+    '測る道具（tools/sim.mjs・tools/boards.mjs）の中身': hashOf(['sim.mjs', 'boards.mjs'].map((name) => join(ROOT, 'tools', name))),
+  };
+}
+
+// 仕事を1つおきに配る（時間のかかるものから並んでいるので、どの part も同じくらいの時間になる）
+const partOf = (i, of) => (i % of) + 1;
+
+async function runPart(Dopa, opts) {
+  const { part, of } = opts.part;
+  const start = Date.now();
+  const basis = basisOf(opts); // 測る前に取る（測っているあいだに src/engine/ が変わったら、集めるときに断る）
+  const { jobs } = plan(Dopa, opts);
+  const mine = jobs.map((_, i) => i).filter((i) => partOf(i, of) === part);
+  const answers = mine.length ? await runJobs(mine.map((i) => jobs[i]), opts.workers, import.meta.url) : [];
+  const file = join(opts.work, 'sim-' + part + '-' + of + '.json');
+  // 書きかけのファイルが残らないように、書き終えてから名前を付ける
+  mkdirSync(opts.work, { recursive: true });
+  writeFileSync(file + '.tmp', JSON.stringify({ basis, results: mine.map((i, k) => [i, answers[k]]) }));
+  renameSync(file + '.tmp', file);
+  console.log(of + 'つに分けた ' + part + 'つめ：仕事 ' + mine.length + '/' + jobs.length + '、' + ((Date.now() - start) / 1000).toFixed(1) + '秒。' + file + ' に置いた');
+}
+
+// 作業フォルダの結果を、仕事の順に並べる。足りない・混ぜられないときは、理由を言って終わる
+function readParts(jobs, opts) {
+  const files = existsSync(opts.work) ? readdirSync(opts.work).filter((name) => FILE.test(name)).sort() : [];
+  if (!files.length) fail(opts.work + ' に、--part の結果がありません');
+  const want = basisOf(opts);
+  const results = new Array(jobs.length);
+  const wrong = [];
+  for (const name of files) {
+    try {
+      const { basis, results: answers } = JSON.parse(readFileSync(join(opts.work, name), 'utf8'));
+      const other = Object.keys(want).filter((key) => basis[key] !== want[key]);
+      if (other.length) wrong.push(name + '：' + other.map((key) => key + ' がちがう（結果は ' + basis[key] + '、いまは ' + want[key] + '）').join('、'));
+      else for (const [i, answer] of answers) results[i] = answer;
+    } catch (error) {
+      wrong.push(name + '：読めない');
+    }
+  }
+  if (wrong.length) fail('混ぜられない結果があります。引数を --part と同じにするか、そのファイルを消して回し直してください\n  ' + wrong.join('\n  '));
+  const missing = jobs.map((_, i) => i).filter((i) => results[i] === undefined);
+  if (missing.length) {
+    // どの分け方の結果も混ぜて使える。分け方がいくつかあれば、回し足す仕事がいちばん少ない分け方で言う
+    const ways = files.map((name) => {
+      const of = Number(FILE.exec(name)[2]);
+      return { of, parts: [...new Set(missing.map((i) => partOf(i, of)))].sort((a, b) => a - b) };
+    });
+    const { of, parts } = ways.sort((a, b) => a.parts.length / a.of - b.parts.length / b.of)[0];
+    fail('まだ回していない分があります：--part ' + parts.map((part) => part + '/' + of).join('・'));
+  }
+  return results;
 }
 
 // ---------------------------------------------------------------------------
@@ -252,7 +345,7 @@ function stageRows(Dopa, island, rows) {
   });
 }
 
-// 評価の割合・スコア・かけら。模型6つがそろうまでの回数は、要るかけらの合計 ÷ 1回の平均
+// 評価の割合・スコア・かけら。模型が全部そろうまでの回数は、要るかけらの合計 ÷ 1回の平均
 function rewardRow(Dopa, name, rows) {
   const { gradeShares, scoreMean, shardsMean, unfinished } = Dopa.sim.stats(rows);
   const need = Dopa.config.models.reduce((sum, model) => sum + model.need, 0);
@@ -285,12 +378,17 @@ function table(rows, headers) {
 async function main() {
   const opts = parseArgs(process.argv.slice(2));
   if (opts.help) {
-    console.log('使い方: node tools/sim.mjs [--n N] [--quick] [--only I1,I2] [--rate 1.2] [--workers N]');
+    console.log('使い方: node tools/sim.mjs [--n N] [--quick] [--boards N] [--only I1,I2] [--rate 1.2] [--workers N] [--part k/K --work フォルダ | --merge --work フォルダ]');
     return 0;
   }
   const Dopa = loadEngine();
+  if (opts.part) {
+    await runPart(Dopa, opts);
+    return 0;
+  }
   const start = Date.now();
-  const m = await measure(Dopa, opts);
+  const work = plan(Dopa, opts);
+  const m = gather(Dopa, work, opts.merge ? readParts(work.jobs, opts) : await runJobs(work.jobs, opts.workers, import.meta.url));
   const results = judge(Dopa, m);
 
   console.log('ドパブロック バランス検証\n');
@@ -308,7 +406,7 @@ async function main() {
     [...PLAYERS, ['ドパモード（でたらめのタップ）', 'dopa']].map(([name, player]) => rewardRow(Dopa, island.label + ' ' + name, island[player])),
   );
   const grades = Dopa.config.rating.grades.map((g) => g.label);
-  console.log(table(rewards, ['自動プレイ', ...grades, 'スコア', 'かけら', '模型6つまで', '打ち切り']) + '\n');
+  console.log(table(rewards, ['自動プレイ', ...grades, 'スコア', 'かけら', '模型' + Dopa.config.models.length + 'つまで', '打ち切り']) + '\n');
 
   for (const { data, problems } of m.checks) if (problems.length) console.log('条件に合わない盤 ' + data.id + '：' + problems.join('、'));
   const shown = opts.only ? results.filter((r) => opts.only.includes(r.id)) : results;

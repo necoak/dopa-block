@@ -25,16 +25,17 @@
   }
 
   // ---- ブロックの絵。色と艶は src/styles/blocks.css ----
-  // 印の形（24×24 の中）。どの色にどの印かは Dopa.config.colors が決める。字の形は端末で違うので、字でなく図形で描く
+  // 印の形（24×24 の中）。どの色にどの印かは Dopa.config.colors と rainbow（にじ）が決める。字の形は端末で違うので、字でなく図形で描く
   var MARK_PATHS = {
     '●': 'M12 4.5a7.5 7.5 0 1 0 0 15a7.5 7.5 0 1 0 0-15z',
     '▲': 'M12 4.5L20.5 19H3.5z',
     '★': 'M12 3l2.7 5.9 6.4.7-4.8 4.3 1.4 6.3L12 17l-5.7 3.2 1.4-6.3-4.8-4.3 6.4-.7z',
     '◆': 'M12 3l8 9-8 9-8-9z',
+    '∩': 'M2.5 17a9.5 9.5 0 0 1 19 0h-5.5a4 4 0 0 0-8 0z',
   };
 
   function markOf(color) {
-    var c = Dopa.config.colors.filter(function (x) { return x.key === color; })[0];
+    var c = Dopa.config.colors.concat(Dopa.config.rainbow).filter(function (x) { return x.key === color; })[0];
     var box = doc.createElement('div');
     box.innerHTML = '<svg class="mark" viewBox="0 0 24 24" aria-hidden="true"><path d="' + MARK_PATHS[c.mark] + '"></path></svg>';
     return box.firstChild;

@@ -14,6 +14,7 @@
 const test = require('./thread.js')(__filename); // 別のスレッドで走る（./thread.js）
 const assert = require('node:assert/strict');
 const { loadEngine, loadPoolEngine } = require('../helpers/engine.js');
+const { loadMaterial } = require('./material.js');
 const { keyOf, solve } = require('./solver.js');
 const D = require('./design.js');
 
@@ -23,6 +24,7 @@ const B = Dopa.board;
 const E = Dopa.engine;
 const boards = structuredClone(Dopa.boards);
 const shipped = structuredClone(loadEngine().boards); // ゲームに入っている盤
+const material = loadMaterial(); // 全部の材料の盤（tests/helpers/pool*.js。かべ・にじなどの材料も入る。D-082）
 const deal = require('./deal.js')(Dopa);
 
 // ---- 盤を手で組む小道具（規則は持たない） ----
@@ -505,14 +507,22 @@ const REPORTED = {
   n006: [[6,4,6],[3,4,5],[14,2,5],[2,3,4],[8,3,0],[9,3,4],[13,3,5],[14,3,0],[15,5,3],[0,3,0],[3,4,0],[4,5,4],[6,2,6],[11,5,3],[12,4,3],[1,3,0],[5,1,5],[7,3,0],[10,1,5]],
 };
 
-test('4節：材料の盤は通常200・ドパモード100。ゲームに入るのは通常10・ドパモード10で、どれも材料の盤と同じで、ちょうど1つの面で使う（D-061）', () => {
+test('4節：材料の盤は通常200・ドパモード100（かべ・にじなどの仕掛けの盤の材料は別）。ゲームに入るのはステージごとに通常10・ドパモード10で、どれも材料の盤と同じで、ちょうど1つの面で使う（D-061・D-082）', () => {
   assert.deepEqual([boards.normal.length, boards.dopa.length], [200, 100]);
-  assert.deepEqual([shipped.normal.length, shipped.dopa.length], [10, 10]);
+  const count = shipped.islands.length;
+  assert.equal(count, loadEngine().config.islands.length);
+  assert.deepEqual([shipped.normal.length, shipped.dopa.length], [10 * count, 10 * count]);
+  assert.deepEqual([material.base.normal.length, material.base.dopa.length], [200, 100]);
   for (const mode of ['normal', 'dopa']) {
+    assert.equal(new Set(material.all[mode].map((x) => x.id)).size, material.all[mode].length, `${mode}：材料の中で id が重なる（${material.files}）`);
+    for (const island of shipped.islands) assert.equal(island[mode].length, 10, mode);
     const used = shipped.islands.flatMap((island) => island[mode]);
     assert.deepEqual(shipped[mode].map((d) => d.id).sort(), [...used].sort(), mode);
-    assert.equal(new Set(used).size, 10, `${mode}：2つの面で使う盤`);
-    for (const d of shipped[mode]) assert.deepEqual(d, boards[mode].find((x) => x.id === d.id), d.id);
+    assert.equal(new Set(used).size, 10 * count, `${mode}：2つの面で使う盤`);
+    for (const d of shipped[mode]) {
+      const from = material.all[mode].filter((x) => x.id === d.id);
+      assert.deepEqual(from, [d], `${d.id}：材料の盤とちがう`);
+    }
   }
 });
 
@@ -1582,10 +1592,10 @@ function endedRun(shards, { mode = 'normal' } = {}) {
   return { ...plain(g.state), shards: { stage: 0, run: shards } };
 }
 
-test('7節「かけらと模型」：模型は表の順に6つ。名前と要るかけらは企画書の表のとおり。かけらは作りかけの1つに入り、余りは次へ', () => {
+test(`7節「かけらと模型」：模型は表の順に${D.MODELS.length}つ。名前と要るかけらは企画書の表のとおり。かけらは作りかけの1つに入り、余りは次へ`, () => {
   const v = plain(P.view(newProgress(0)));
   assert.deepEqual(v.models.map((m) => [m.label, m.need]), MODELS);
-  assert.equal(MODELS.length, 6);
+  assert.deepEqual(D.MODEL_COUNTS, [MODELS.length, MODELS.length], '7節と11節の文の数が、表の行の数と同じ');
   const points = [0, ALL + 1, 99999];
   for (const sum of SUMS) points.push(sum - 1, sum, sum + 1);
   for (const shards of points) assert.deepEqual(haveOf(shards), wantHave(shards), `合計 ${shards}`);

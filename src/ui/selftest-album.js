@@ -18,7 +18,7 @@
     MODELS.some(function (m) { sum += m.need; return m.key === key; });
     return sum;
   }
-  var ALL = upTo('robot');
+  var ALL = upTo(MODELS[MODELS.length - 1].key);
   // かけら shards 個の、残すもの
   function had(shards, items, records) {
     var d = Dopa.save.empty();
@@ -109,12 +109,39 @@
     return bad.filter(Boolean).slice(0, 4).join(' / ');
   }
 
+  // 開いたとき、作っている模型（ぜんぶできたなら、できたばかりの模型）が丸ごと見える。要るより多くは動かない。いちばん下の模型まで動かせて、ほかは動かない
+  function wrongList(fresh) {
+    var list = $('.toys');
+    var see = $('.toy[data-state="now"]') || (fresh && $all('.toy[data-new]').pop());
+    var box = list.getBoundingClientRect();
+    var bad = [];
+    var inside = function (n) {
+      var r = n.getBoundingClientRect();
+      return r.top >= box.top - 1 && r.bottom <= box.bottom + 1; // 動かせる幅は、画素に丸まる
+    };
+    var start = list.scrollTop;
+    if (see ? !inside(see) : start) bad.push('開いたとき、見せる模型が見えていないか、動いている');
+    if (see && start && see.getBoundingClientRect().bottom < box.bottom - 1.5) bad.push('要るより多く動いている');
+    var last = $all('.toy').pop();
+    var foot = $('.records').getBoundingClientRect().top;
+    list.scrollTop = 9999;
+    if (!inside(last)) bad.push('いちばん下の模型まで動かせない');
+    if ($('.records').getBoundingClientRect().top !== foot || document.documentElement.scrollTop) bad.push('ほかも動く');
+    list.scrollTop = 0;
+    if (!inside($('.toy'))) bad.push('いちばん上の模型まで動かせない');
+    list.scrollTop = start;
+    if (list.scrollWidth > list.clientWidth || getComputedStyle(list).overflowX !== 'hidden') bad.push('横に動く');
+    if (box.height < $('.toy').offsetHeight * 2) bad.push('2段も見えない');
+    if ($all('.scroll').length !== 1) bad.push('中だけが動く所が1つでない');
+    return bad.join(' / ');
+  }
+
   ui.registerSelfTest('図鑑：模型・もらえるもの・記録が、保存した数のとおりで、見本の形', function (ctx) {
     var v = now();
     var done = v.models.filter(function (m) { return m.done; }).length;
-    if (done !== { half: 2, full: 6 }[ctx.params.preset] && done) return '見本の形でない';
+    if (done !== { half: 2, full: MODELS.length }[ctx.params.preset] && done) return '見本の形でない';
     if (ctx.params.preset === 'half' && !(v.models[2].have > 0)) return '3つめが途中でない';
-    return wrongAlbum() || onePage() || true;
+    return wrongAlbum() || wrongList() || onePage() || true;
   }, { screen: 'album' });
 
   ui.registerSelfTest('図鑑：できた・つくっているところ・まだが、枠の形で見分けられる', function () {
@@ -134,18 +161,25 @@
         [null, BIG].forEach(function (records) {
           ui.saved.data = had(shards, [], records || undefined);
           ui.show('album');
-          var bad = wrongAlbum() || onePage();
+          var bad = wrongAlbum() || wrongList() || onePage();
           need(!bad, shards + '個：' + bad);
           seen++;
         });
       });
     });
-    ui.saved.data = had(99999, [], BIG);
-    ui.show('album');
-    need(!wrongAlbum() && !onePage(), wrongAlbum() || onePage());
+    // ぜんぶできたあと。まだ見ていない模型があれば、それが見える所から
+    [[], ['whale'], ['train', 'wheel']].forEach(function (news) {
+      ui.saved.data = had(99999, [], BIG);
+      ui.saved.news = news;
+      ui.show('album');
+      need($all('.toy[data-new]').length === news.length, '知らせの数');
+      var bad = wrongAlbum() || wrongList(true) || onePage();
+      need(!bad, 'ぜんぶ、知らせ ' + news.join() + '：' + bad);
+      seen++;
+    });
     click('[data-go="title"]');
     need(ui.app.screen === 'title', 'タイトルへ戻らない');
-    return { ok: true, detail: seen + 1 + '通り' };
+    return { ok: true, detail: seen + '通り' };
   });
 
   // 結果 → 一覧 → タイトル
@@ -248,7 +282,7 @@
     var picked = function () { return $all('[data-start-item]').map(function (n) { return n.getAttribute('data-start-item'); }); };
     var goes = function (list, name) { need(kit.view().mode === 'normal' && kit.same(ui.app.state.items, count(list)), name + '：持ち物が ' + JSON.stringify(ui.app.state.items)); };
     // できた模型ごとの、枠の数と選べるもの
-    [['house', 0, 1], ['dinosaur', 1, 2], ['rocket', 1, 2], ['castle', 1, 3], ['robot', 2, 3]].forEach(function (c) {
+    [['house', 0, 1], ['dinosaur', 1, 2], ['rocket', 1, 2], ['castle', 1, 3], ['robot', 2, 3], ['train', 2, 3], ['wheel', 2, 3]].forEach(function (c) {
       var disk = kit.openWith(null, had(upTo(c[0])));
       need(!wrongTitle() && picked().length === c[1], c[0] + '：枠が ' + picked().length + '個。' + wrongTitle());
       for (var at = 0; at < c[1]; at++) {

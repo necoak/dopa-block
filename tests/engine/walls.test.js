@@ -1,6 +1,6 @@
 'use strict';
 // かべ（docs/api.md 11.2・11.3節、docs/backlog.md T-506）のテスト。規則・形の確かめ・エンジン・保存・自動プレイ・盤の道具。
-// クリア不能の判定は judge.test.js と long.js。入っている盤にはまだかべがないので、盤はテストの中で作る（tests/helpers/walls.js）。
+// クリア不能の判定は judge.test.js と long.js。盤はテストの中で作る（tests/helpers/walls.js）。入っているかべの盤（島2・3）は boards.test.js、材料は pool-made.test.js・pool-wall.test.js。
 
 const test = require('node:test');
 const assert = require('node:assert/strict');

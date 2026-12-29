@@ -33,6 +33,10 @@
     { key: 'green', label: '緑', mark: '◆' },
   ];
 
+  // にじ（docs/stage-plan.md 5節、docs/api.md 11.10節。D-086）。盤の全部の出口から出られるブロックの色。
+  // 出口の色にはならず、盤の色の数にも数えないので、colors には入れない。mark は、画面が絵を選ぶ目印
+  const rainbow = { key: 'rainbow', label: 'にじ', mark: '∩' };
+
   // 使ってよいブロックの大きさ [横, 縦]
   const shapes = [
     [1, 1],
@@ -81,7 +85,7 @@
     bigEvery: 5, // れんぞくがこの倍数になるたびに、大きく祝う（企画書3節「れんぞく」）
     undoDepth: 1, // 続けて取り消せる手の数
     maxItems: 3, // 通常で持てるアイテムの数（全部の種類を合わせて）
-    lowMoves: 3, // 残りの手数がこの数以下なら、画面が「少ない」印を付ける（docs/api.md 2節）
+    lowMoves: 3, // いまは誰も読まない（残りの手数の印は、下の warn で決める。docs/api.md 2節、D-094）
   };
 
   // クリア不能の判定（企画書6節「クリア不能」。docs/api.md 3.3節。D-048・D-049）
@@ -115,7 +119,7 @@
   // =========================================================================
   // 入れるのは、できている島だけ。1つが1面で、その面に置く盤の条件（盤そのものは Dopa.boards.islands）。
   // w・h は横と縦のマス、colors は色の数、setups は下ごしらえ（出さずに置き直す手）の最少の数の幅（両端を含む）、
-  // walls は、かべの数の幅（両端を含む）。
+  // walls は、かべの数の幅（両端を含む）。rainbow は、にじの数の幅（両端を含む。ない行は0個。docs/api.md 11.10節）。
   // label は画面に出す名前。両方のモードで同じなので、漢字は使わない（D-074）
   const islands = [
     {
@@ -136,10 +140,46 @@
       // 10面とも同じ条件。下ごしらえなしで、どの順でも消し切れる盤
       dopa: Array.from({ length: 10 }, () => ({ w: 5, h: 6, colors: 3, setups: [0, 0], walls: [0, 0] })),
     },
+    {
+      key: 'wall', // かべ（通れないマス）の島
+      label: 'ステージ 2',
+      normal: [
+        { w: 5, h: 6, colors: 3, setups: [1, 1], walls: [2, 2] }, // 1 やさしい（かべの紹介）
+        { w: 5, h: 6, colors: 4, setups: [2, 2], walls: [2, 3] }, // 2 やさしい
+        { w: 6, h: 7, colors: 3, setups: [2, 3], walls: [3, 4] }, // 3 ふつう
+        { w: 6, h: 7, colors: 4, setups: [2, 3], walls: [3, 4] }, // 4 ふつう
+        { w: 5, h: 6, colors: 3, setups: [0, 0], walls: [2, 4] }, // 5 息抜き（スイスイ）
+        { w: 6, h: 7, colors: 4, setups: [3, 3], walls: [3, 5] }, // 6 ふつう
+        { w: 6, h: 7, colors: 3, setups: [3, 3], walls: [3, 5] }, // 7 ふつう
+        { w: 6, h: 7, colors: 4, setups: [4, 4], walls: [3, 6] }, // 8 難しい
+        { w: 5, h: 6, colors: 3, setups: [0, 0], walls: [2, 4] }, // 9 息抜き（スイスイ）
+        { w: 6, h: 8, colors: 4, setups: [4, 5], walls: [4, 6] }, // 10 山場
+      ],
+      // かべの数のほかは、10面とも同じ条件。1・2面めは紹介なので、かべを少なくする
+      dopa: Array.from({ length: 10 }, (_, i) => ({ w: 5, h: 6, colors: 3, setups: [0, 0], walls: i < 2 ? [1, 2] : [2, 4] })),
+    },
+    {
+      key: 'rainbow', // にじ（どの色の出口からも出られるブロック）の島。後半は、かべも少し混ぜる
+      label: 'ステージ 3',
+      normal: [
+        { w: 5, h: 6, colors: 3, setups: [1, 1], rainbow: [1, 2], walls: [0, 0] }, // 1 やさしい（にじの紹介）
+        { w: 5, h: 6, colors: 4, setups: [1, 2], rainbow: [1, 2], walls: [0, 0] }, // 2 やさしい
+        { w: 6, h: 7, colors: 3, setups: [2, 3], rainbow: [1, 2], walls: [0, 0] }, // 3 ふつう
+        { w: 6, h: 7, colors: 4, setups: [2, 3], rainbow: [1, 2], walls: [0, 0] }, // 4 ふつう
+        { w: 5, h: 6, colors: 3, setups: [0, 0], rainbow: [2, 3], walls: [0, 0] }, // 5 息抜き（スイスイ）
+        { w: 6, h: 7, colors: 4, setups: [3, 3], rainbow: [2, 3], walls: [2, 4] }, // 6 ふつう
+        { w: 6, h: 7, colors: 3, setups: [3, 3], rainbow: [2, 3], walls: [2, 4] }, // 7 ふつう
+        { w: 6, h: 7, colors: 4, setups: [4, 4], rainbow: [2, 3], walls: [3, 5] }, // 8 難しい
+        { w: 5, h: 6, colors: 3, setups: [0, 0], rainbow: [2, 3], walls: [0, 0] }, // 9 息抜き（スイスイ）
+        { w: 6, h: 8, colors: 4, setups: [4, 5], rainbow: [2, 3], walls: [3, 6] }, // 10 山場
+      ],
+      // にじとかべの数のほかは、10面とも同じ条件。1・2面めは紹介なので、にじを少なくして、かべは置かない
+      dopa: Array.from({ length: 10 }, (_, i) => ({ w: 5, h: 6, colors: 3, setups: [0, 0], rainbow: i < 2 ? [1, 2] : [2, 3], walls: i < 2 ? [0, 0] : [0, 2] })),
+    },
   ];
 
   // まだ作っていない島の名前（docs/api.md 11.1節）。読むのは一覧だけ。島ができたら islands に足して、ここから外す
-  const islandsSoon = ['ステージ 2', 'ステージ 3', 'ステージ 4', 'ステージ 5'];
+  const islandsSoon = ['ステージ 4'];
 
   // 半分の面の数（docs/stage-plan.md 3節「前半と後半」。D-068）。通常で始められるのは、半分の始め（1面めと、セーブポイントの6面め）だけ
   const halfStages = 5;
@@ -185,12 +225,15 @@
     { key: 'castle', label: 'おしろ', need: 1500, unlock: { choice: 'rocket' } },
     { key: 'whale', label: 'くじら', need: 2200, unlock: null },
     { key: 'robot', label: 'ロボット', need: 3000, unlock: { count: 2 } },
+    { key: 'train', label: 'きかんしゃ', need: 3600, unlock: null },
+    { key: 'wheel', label: 'かんらんしゃ', need: 4200, unlock: null },
   ];
 
   Dopa.config = {
     version,
     storage,
     colors,
+    rainbow,
     shapes,
     boardGen,
     items,

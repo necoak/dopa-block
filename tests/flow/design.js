@@ -84,6 +84,12 @@ const MODELS = table('\\| 順 \\| 模型 \\| 要るかけら \\|', '7節の模�
   return { label, need: Number(need), gets };
 });
 
+// 表の外の、模型の数の文（7節の「そろう」の目安と、11節の MVP）。表の行の数と食い違ったら、テストが落ちる
+const MODEL_COUNTS = [
+  Number(read(/(\d+)つ全部がそろうのは/, '7節の、模型が全部そろう文')[1]),
+  Number(read(/模型(\d+)つと図鑑/, '11節の、MVPの模型の数')[1]),
+];
+
 // ---- 評価と★（docs/stage-plan.md 4節の表。M5 の終わりに企画書へ移ったら、読む先を直す） ----
 const PLAN = fs.readFileSync(path.join(__dirname, '..', '..', 'docs', 'stage-plan.md'), 'utf8');
 const STARS = (() => {
@@ -122,5 +128,5 @@ function gradeOf(f) {
 }
 
 module.exports = {
-  DESIGN, STARS, RATE, startMovesOf, STUCK_MOVES, WARN, GRADES, PER_OUT, PER_MOVE, ITEM_FOR, MAX_ITEMS, MODELS, gradeOf,
+  DESIGN, STARS, RATE, startMovesOf, STUCK_MOVES, WARN, GRADES, PER_OUT, PER_MOVE, ITEM_FOR, MAX_ITEMS, MODELS, MODEL_COUNTS, gradeOf,
 };

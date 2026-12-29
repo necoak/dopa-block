@@ -1,7 +1,7 @@
 'use strict';
 // 時間のかかるエンジンのテスト。ふだんの `node --test tests/` には入らない（tests/index.js は *.test.js だけを拾う）。
 //
-//   node --test tests/engine/long.js    これだけを回す（約3分）
+//   node --test tests/engine/long.js    これだけを回す（約5分）
 //
 // 盤の道具（tools/boards.mjs）の「盤探し」（docs/api.md 9.5節）と、クリア不能の判定（Dopa.judge。3.3節）の答え合わせ。
 // 盤・道具・規則・判定を変えたときに回す。
@@ -12,10 +12,11 @@ const fs = require('node:fs');
 const os = require('node:os');
 const path = require('node:path');
 const vm = require('node:vm');
-const { loadPoolEngine } = require('../helpers/engine.js');
-const { plain } = require('../helpers/boards.js');
+const { loadEngine, loadPoolEngine } = require('../helpers/engine.js');
+const { plain, randomData } = require('../helpers/boards.js');
 const { clearable, scene, crumble, KITS } = require('../helpers/brute.js');
 const { solidData, solidWild, wildBoard, partsOf, hasFarTwins } = require('../helpers/walls.js');
+const { isRainbow, paint, paintData, wildStart, rainbowScene, hasSameSize } = require('../helpers/rainbow.js');
 
 const Dopa = loadPoolEngine(); // 材料の盤（通常200・ドパモード100）で確かめる
 const tool = import('../../tools/boards.mjs');
@@ -197,4 +198,111 @@ test('かべ：でたらめに動かしたあとも、必ず解ける（120盤�
   console.log('かべの途中の場面：下ごしらえの数 ' + JSON.stringify(seen) + '、打ち切り ' + cut);
   assert.ok([0, 1, 2, 3, 4].every((n) => seen[n] >= 20), JSON.stringify(seen));
   assert.ok(scenes >= 1000 && cut <= 24, `数えた場面 ${scenes}、打ち切り ${cut}`);
+});
+
+// ---- にじのある盤（docs/api.md 11.10節、docs/backlog.md T-513 の条件2・3） ----
+
+test('にじ：規則だけの総当たりと3,000場面でくらべる（半分は、かべもある）。アイテム0〜2個で本当に届く場面を、1つも false と言わない。届かない場面の8割以上に気づく', () => {
+  const rng = Dopa.rng.create('judge-rainbow-long');
+  const none = () => ({ yes: 0, no: 0, said: 0, skipped: 0 });
+  const seen = { open: none(), wall: none(), noItem: none(), sameSize: none(), sameRed: none() };
+  const shapes = {};
+  for (const kind of ['open', 'wall']) {
+    for (let i = 0; seen[kind].yes + seen[kind].no < 1500; i += 1) {
+      // かべのない盤の半分は、材料の盤から。ほかは、でたらめな盤
+      const start = kind === 'open' && i % 2 ? Dopa.board.fromData(rng.pick(Dopa.boards.normal)) : wildStart(Dopa, rng, kind === 'wall');
+      const { board, moves, items } = rainbowScene(Dopa, rng, start);
+      const rainbows = board.blocks.filter(isRainbow);
+      assert.ok(rainbows.length >= 1 && rainbows.length <= 3 && Boolean(board.walls) === (kind === 'wall'));
+      const truth = clearable(Dopa, board, moves, items, 1000);
+      const said = Dopa.judge.canClear(board, moves, items);
+      if (truth !== null) assert.notEqual(said, !truth, JSON.stringify([truth, moves, items, plain(board)]));
+      if (moves === 0) assert.equal(Dopa.judge.helps(board, items).length === 0, said === false);
+      const kit = items.hammer + items.bomb + items.rocket;
+      const groups = [kind].concat(kit ? [] : 'noItem', hasSameSize(board) ? 'sameSize' : [], hasSameSize(board, 'red') ? 'sameRed' : []);
+      for (const name of groups) {
+        seen[name][truth === null ? 'skipped' : truth ? 'yes' : 'no'] += 1;
+        if (truth === false && said === false) seen[name].said += 1;
+      }
+      if (truth !== null) for (const { w, h } of rainbows) shapes[w + '×' + h] = (shapes[w + '×' + h] || 0) + 1;
+    }
+  }
+  const text = JSON.stringify({ ...seen, shapes });
+  console.log('にじの場面：' + text);
+  const { open, wall, sameSize, sameRed } = seen;
+  for (const { no, said } of [open, wall]) assert.ok(no >= 150 && said >= no * 0.8, text);
+  assert.ok(sameSize.yes + sameSize.no >= 500 && sameRed.yes + sameRed.no >= 200, text);
+  assert.ok(Object.keys(shapes).length === 6 && Object.values(shapes).every((n) => n >= 100), text);
+});
+
+test('にじ：判定の下ごしらえの数は、上限を外せば findSetups といつも同じ（途中の場面600以上。半分は、かべもある）。でたらめに動かしたあとも、必ず解ける', async () => {
+  const { findSetups } = await tool;
+  const other = loadPoolEngine();
+  Object.assign(other.config.judge, { boards: Infinity, deep: Infinity });
+  const rng = Dopa.rng.create('judge-rainbow-setups');
+  const seen = {};
+  let scenes = 0;
+  let cut = 0;
+  for (let i = 0; i < 160; i += 1) {
+    const source = i % 2 ? solidData(Dopa, findSetups, rng, Dopa.boards.normal).data : plain(rng.pick(Dopa.boards.normal));
+    let board = Dopa.board.fromData(paintData(rng, source, 1 + rng.int(3)));
+    for (let k = 0; k < 5; k += 1) {
+      // 始めの3回は、置き直すだけ（散らかっていく）。あとは、出ることもある
+      for (let j = 0; j < 2 && board.blocks.length > 1; j += 1) {
+        const { id } = rng.pick(board.blocks);
+        const spots = Dopa.board.reach(board, id).filter((p) => k >= 3 || !p.exit);
+        if (spots.length) board = Dopa.board.move(board, id, rng.pick(spots)).board || board;
+      }
+      const found = findSetups(Dopa, board, { max: 48, limit: 30000 });
+      if (!found) {
+        assert.equal(other.judge.canClear(board, board.blocks.length + 12, { hammer: 0, bomb: 0, rocket: 0 }), true, JSON.stringify(plain(board)));
+        cut += 1;
+        continue;
+      }
+      if (board.blocks.some(isRainbow)) scenes += 1;
+      assert.equal(other.judge.need(board) - board.blocks.length, found.setups, JSON.stringify(plain(board)));
+      seen[found.setups] = (seen[found.setups] || 0) + 1;
+    }
+  }
+  console.log('にじの途中の場面：下ごしらえの数 ' + JSON.stringify(seen) + '、にじのある場面 ' + scenes + '、打ち切り ' + cut);
+  assert.ok(scenes >= 600 && cut <= 16 && [0, 1, 2, 3].every((n) => seen[n] >= 20), JSON.stringify({ scenes, cut, seen }));
+});
+
+test('にじ：出せるものは先に出してよい。アイテムなしで届く場面（規則だけの総当たり）で、出せるブロックのどれを出しても、まだ届く（300手以上）', () => {
+  const rng = Dopa.rng.create('rainbow-out-first');
+  const none = { hammer: 0, bomb: 0, rocket: 0 };
+  const tried = { rainbow: 0, other: 0 };
+  let setups = 0; // 置き直しも要る場面（余りの手がある）の手
+  for (let i = 0; tried.rainbow + tried.other < 1200; i += 1) {
+    // 半分は、かべのある盤にブロックが5個まで。半分は、置き直しの要る形が出やすい、つまった小さい盤
+    const { board: wide } = rainbowScene(Dopa, rng, wildStart(Dopa, rng, true));
+    const tight = Dopa.board.fromData(randomData(Dopa, rng, { w: 3 + rng.int(2), h: 4, colors: 2, fill: 0.95 }));
+    const board = i % 2 ? { ...wide, blocks: wide.blocks.slice(0, 2 + rng.int(4)) } : paint(rng, tight, 1 + rng.int(2));
+    // ちょうど足りる手数（多くても、ブロックの数 ＋ 2）
+    let moves = board.blocks.length;
+    while (moves <= board.blocks.length + 2 && clearable(Dopa, board, moves, none, 3000) === false) moves += 1;
+    if (clearable(Dopa, board, moves, none, 3000) !== true) continue;
+    for (const { id } of board.blocks) {
+      const front = Dopa.board.reach(board, id).filter((p) => p.exit);
+      if (!front.length) continue;
+      const block = board.blocks.find((b) => b.id === id);
+      const after = Dopa.board.move(board, id, rng.pick(front)).board;
+      assert.equal(after.blocks.length, board.blocks.length - 1);
+      const still = clearable(Dopa, after, moves - 1, none, 6000);
+      if (still === null) continue;
+      assert.equal(still, true, JSON.stringify([moves, id, plain(board)]));
+      tried[isRainbow(block) ? 'rainbow' : 'other'] += 1;
+      if (moves > board.blocks.length) setups += 1;
+    }
+  }
+  console.log('にじ：先に出した手 ' + JSON.stringify(tried) + '、置き直しも要る場面で ' + setups);
+  assert.ok(tried.rainbow >= 100 && tried.other >= 100 && setups >= 50, JSON.stringify({ tried, setups }));
+});
+
+test('入っている通常の盤の全部：2手先まで読む自動プレイ（シード1〜80）が、置き直しの上限に着かない（docs/api.md 11.9節）', () => {
+  const Real = loadEngine();
+  for (const data of Real.boards.normal) {
+    const board = Real.board.fromData(data);
+    for (let seed = 1; seed <= 80; seed += 1) assert.ok(Real.sim.playBoard({ board, player: 'ahead', seed }).cleared, `${data.id} シード${seed}`);
+  }
 });

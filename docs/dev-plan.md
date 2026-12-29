@@ -35,12 +35,12 @@ flowchart TD
 
 | 役 | 実体 | 主な仕事 | 書けるもの |
 | --- | --- | --- | --- |
-| PO | メインセッション | ユーザーとの対話、全エージェントの起動、受け入れ判定、未決事項の決定、コミット、push | `docs/game-design.md`、`docs/stage-plan.md`、`docs/changelog.md`、`docs/dev-plan.md`、`docs/template.md`、`CLAUDE.md`、`README.md`、`.claude/`、`package.json`、`package-lock.json`、`.gitignore`、`template.json`、`tools/cloud-setup.sh`、`tools/init-game.mjs` |
+| PO | メインセッション | ユーザーとの対話、全エージェントの起動、受け入れ判定、未決事項の決定、コミット、push | `docs/game-design.md`、`docs/stage-plan.md`、`docs/add-stage.md`、`docs/plans/`、`docs/changelog.md`、`docs/dev-plan.md`、`docs/template.md`、`CLAUDE.md`、`README.md`、`.claude/`、`package.json`、`package-lock.json`、`.gitignore`、`template.json`、`tools/cloud-setup.sh`、`tools/init-game.mjs` |
 | PM | `.claude/agents/pm.md` | タスク分解、完了条件、割り当て表、エンジンとUIの約束、決定の記録、コミット | `docs/backlog.md`、`docs/decisions.md`、`docs/api.md` |
 | シニアPM | `.claude/agents/senior-pm.md` | PO（とPO経由のPM）が困ったときに、選択肢と推奨を返す | なし（読むだけ） |
 | PMO | `.claude/agents/pmo.md` | コマンドの出力とファイルから状況を集め、次のセッションが読める形にまとめる | `docs/status.md` |
 | dev-engine | `.claude/agents/dev-engine.md` | ゲームのルール、乱数、保存形式、バランス検証ツール | `src/engine/`、`tests/engine/`、`tests/helpers/`、`tests/index.js`、`tools/sim.mjs`、`tools/boards.mjs` |
-| dev-ui | `.claude/agents/dev-ui.md` | 画面、ゲーム固有の演出、効果音、自己テストと見本、ビルド、スクリーンショット | `src/ui/`、`src/styles/`、`src/index.html`、`tools/build.mjs`、`tools/minify.mjs`、`tools/shot.mjs`、`tests/build/` |
+| dev-ui | `.claude/agents/dev-ui.md` | 画面、ゲーム固有の演出、効果音、自己テストと見本、ビルド、スクリーンショット | `src/ui/`、`src/styles/`、`src/index.html`、`tools/build.mjs`、`tools/minify.mjs`、`tools/shot.mjs`、`tools/debug.mjs`、`tools/debug-panel.js`、`tools/debug-panel.css`、`tests/build/` |
 | qa | `.claude/agents/qa.md` | 検証、通しプレイの自動テスト、静的チェック、基準画像の変化の判定、合否の判定 | `tests/flow/`、`tests/static/`、`tools/check.mjs`、`tools/check-words.mjs`、`tools/gate.mjs`、`docs/qa/` |
 | e2e（テストエージェント） | `.claude/agents/e2e.md` | e2e を回す（全画面・全見本の自己テストと基準画像との比較）。落ちたら切り分け、テスト側の問題は直し、ゲームの不具合は差し戻す（S-01） | `tests/e2e/`（基準画像を含む）、`e2e.config.mjs`、`tools/e2e.mjs` |
 
@@ -171,7 +171,7 @@ flowchart LR
 | M2 盤とルール | `tools/boards.mjs`、盤300、8面の回、持ち手数、取り消し、ロケット、面の評価とスコア、かけらと模型、保存形式、`tools/sim.mjs` | `node tools/sim.mjs` が I1〜I5 をすべて測り、満たす。通しプレイの自動テスト1万回で例外がない |
 | M3 画面と保存 | 全画面と画面遷移、図鑑、localStorage、続きから、画面ごとの見本と自己テスト | 全画面・全見本が自己テストに合格し、基準画像がそろう（e2e の4つの環境）。localStorage が使えなくても遊べる |
 | M4 演出と音 | アイテム・面の終わりの演出、効果音、振動（れんぞくの音と演出は M1 で済み：T-114・T-115） | 演出の途中でも操作できる。`prefers-reduced-motion` で短くなる |
-| M5 ステージ制 | 地図、★、島5つ50面、仕掛け4つ、両方のモード（`docs/stage-plan.md`。D-059） | 全部の盤が解け、どう動かしても詰まないことを機械で確かめた。50面を両方のモードで通しで遊べる。**ユーザーが試遊して「これでいく」と決める** |
+| M5 ステージ制 | ステージの一覧、★、ステージ3つ30面、仕掛け2つ（かべ・にじ）、両方のモード、ステージを足す仕組みと手順書（`docs/stage-plan.md`。D-059・D-087。ステージ4からは公開のあと） | 全部の盤が解け、どう動かしても詰まないことを機械で確かめた。30面を両方のモードで通しで遊べる。**ユーザーが試遊して「これでいく」と決める** |
 | M6 調整・QA・公開 | 難しさの調整、企画書の数値の更新、総合テスト、実機の確認、ハブへの掲載 | 不変条件をすべて満たす。全ゲートに合格。ユーザーが公開を決める |
 
 ### 受け入れの分け方
@@ -327,6 +327,27 @@ docs/status.md の続きから、ドパブロックの M?（…）を、docs/dev
 - 終える前に PMO に docs/status.md を更新させ、最後に次を報告してください：
   完了したこと、決めたこと（暫定を含む）、実機で確認してほしい項目、compare URL
 ```
+
+### 公開前の仕上げ（M6）のセッションに貼る文
+
+試遊の感想の直し（T-523）が済んでから。リポジトリは `necoak/dopa-block` だけ、ブランチは `claude/great-davinci-sd40ld` を選び、9節の環境（セットアップスクリプトあり。2026-12-28 に見たとき、`dopa-yakyu-dev` という名前の環境に入っていた。`Default` には入っていない）で始める。T-523 は 2026-12-28 に済んだ（D-099）。
+
+```
+ドパブロックの M6（基準画像・総合テスト・公開の用意）を、docs/dev-plan.md の体制で進めてください。
+
+- あなたは PO（メインエージェント）です。まず docs/status.md と docs/backlog.md の「M6 総合テスト・公開」を読んでください
+- いまのブランチに、claude/great-davinci-sd40ld の最新のコミットが入っているかを確かめ、
+  なければそのブランチを取り込んでから始めてください（main は古いです）
+- 始めに npm run e2e -- --check を回し、OK でなければ、そこで止めて私に教えてください
+- PM に T-601〜T-604 の完了条件と割り当て表を書かせ、順に進めてください。
+  基準画像は7〜8回に分け、できた分からコミットして push してください
+- 盤・手ざわり・音・演出・見た目は変えないでください。直したい所が見つかったら、直す前に私に見せてください
+- T-604 の、保存の控えを作る前で止めて、検査の結果、回していないもの、暫定で決めたことの一覧、
+  実機で見てほしい所を報告してください。私が「公開」と言ったら、控えを作り、main へのプルリクエストを作ってください
+- 進み具合の報告には、毎回、全体の工程と、いまどこか、残りを入れてください
+```
+
+ステージを足すセッションに貼る文は `docs/add-stage.md` の5節。
 
 ### 途中から別のことをしたいとき
 

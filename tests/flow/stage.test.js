@@ -11,6 +11,7 @@ const vm = require('node:vm');
 const path = require('node:path');
 const { loadEngine, engineFiles, ROOT } = require('../helpers/engine.js');
 const G = require('./grid.js');
+const { loadMaterial } = require('./material.js');
 const { solve } = require('./solver.js');
 const D = require('./design.js');
 
@@ -27,6 +28,11 @@ const SAVE_STAGE = 6;
 const halfOf = (stage) => (stage < SAVE_STAGE ? 1 : SAVE_STAGE);
 const total = (list) => list.reduce((sum, n) => sum + n, 0);
 const zeros = () => Array(10).fill(0);
+// 島の数は config から。下のテストは、島が何個でも同じ形で通る（島を足しても直さない）
+const N = Dopa.config.islands.length;
+const NUMBERS = Array.from({ length: N }, (_, i) => i + 1);
+// 島の行の並びを、島の数にそろえる（足りない行は0。多い行は落とす）
+const padRows = (rows) => Array.from({ length: N }, (_, i) => rows[i] || zeros());
 
 // ---- stage-plan.md 4節の★の表 ----
 const PLAN = fs.readFileSync(path.join(__dirname, '..', '..', 'docs', 'stage-plan.md'), 'utf8');
@@ -119,9 +125,10 @@ test('4節：★の数は評価の表どおり（5つの評価の全部。両方
 });
 
 // 盤の形・向き・色（view が足す見分けの印は除く）
-const shapeOf = ({ w, h, exits, blocks }) => ({
+const shapeOf = ({ w, h, exits, blocks, walls }) => ({
   w,
   h,
+  walls: (walls || []).map(({ x, y }) => [x, y]),
   exits: exits.map(({ color, side, at, len }) => [color, side, at, len]),
   blocks: blocks.map(({ id, color, x, y, w: bw, h: bh }) => [id, color, x, y, bw, bh]),
 });
@@ -129,16 +136,17 @@ const shapeOf = ({ w, h, exits, blocks }) => ({
 test('3節・D-061・D-068：面の盤は決まっていて、シード・持ち物・かけらによらず、同じ盤・同じ向き・同じ色。通常は1面めか6面めから、ドパモードは選んだ面から', () => {
   assert.equal(Dopa.config.halfStages, 5);
   for (const island of Dopa.config.islands) for (const mode of MODES) assert.equal(island[mode].length % Dopa.config.halfStages, 0, `${island.key} ${mode}`);
-  for (const mode of MODES) {
-    const ids = Array.from(Dopa.boards.islands[0][mode]);
+  assert.equal(Dopa.boards.islands.length, N);
+  for (const island of NUMBERS) for (const mode of MODES) {
+    const ids = Array.from(Dopa.boards.islands[island - 1][mode]);
     assert.equal(ids.length, 10);
     const want = ids.map((id) => shapeOf(plain(B.fromData(boardData(mode, id)))));
     for (let seed = 0; seed < 40; seed += 1) {
       const rich = seed % 2 === 1; // 模型が全部できていて、始めのアイテムを2つ選べる
-      const options = { seed: seed * 7919, mode, island: 1, startItems: ['rocket', 'bomb'], progress: { ...S.empty().progress, shards: rich ? 9000 : 0 } };
+      const options = { seed: seed * 7919, mode, island, startItems: ['rocket', 'bomb'], progress: { ...S.empty().progress, shards: rich ? 9000 : 0 } };
       const state = E.create(options);
-      assert.deepEqual(plain(state.boards), ids.map((id) => ({ id, flip: false, colors: null })), `seed ${seed}`);
-      assert.equal(E.view(state).stage, 1);
+      assert.deepEqual(plain(state.boards), ids.map((id) => ({ id, flip: false, colors: null })), `island ${island} seed ${seed}`);
+      assert.deepEqual([E.view(state).stage, E.view(state).island], [1, island]);
       for (let at = 1; at <= 10; at += 1) {
         const from = mode === 'dopa' || at === 1 || at === SAVE_STAGE ? at : 1;
         const picked = E.create({ ...options, stage: at });
@@ -152,8 +160,8 @@ test('3節・D-061・D-068：面の盤は決まっていて、シード・持ち
         }
       }
     }
-    for (const bad of [0, 11, -1, 1.5, 6.5, '3', '6', null, NaN, undefined, {}]) assert.equal(E.view(E.create({ seed: 1, mode, island: 1, stage: bad })).stage, 1, `stage ${bad}`);
-    for (const bad of [0, 2, -1, 1.5, '1', null]) assert.equal(E.view(E.create({ seed: 1, mode, island: bad })).island, 1, `island ${bad}`);
+    for (const bad of [0, 11, -1, 1.5, 6.5, '3', '6', null, NaN, undefined, {}]) assert.equal(E.view(E.create({ seed: 1, mode, island, stage: bad })).stage, 1, `stage ${bad}`);
+    for (const bad of [0, N + 1, -1, 1.5, '1', '2', null]) assert.equal(E.view(E.create({ seed: 1, mode, island: bad })).island, 1, `island ${bad}`);
   }
   // 半分の面の数は config の1か所（5・6 を直書きしていない）：2にすると、始められる面も始め直す面も2つごとになる
   const two = loadEngine();
@@ -190,58 +198,171 @@ test('D-064・11.2節：島1の盤。20面で同じ盤は使わない。通常�
   }
 });
 
-test('D-074・D-075：画面に出すステージの名前は、できている分と作っていない分を通して「ステージ 1」〜「ステージ 5」。進み具合と結果にも同じ名前が出て、「しま」「ちず」がない', () => {
-  const names = [...Dopa.config.islands.map((i) => i.label), ...Dopa.config.islandsSoon];
-  assert.deepEqual(plain(names), [1, 2, 3, 4, 5].map((n) => `ステージ ${n}`));
+// 島の盤を、実装の道具（tools/boards.mjs）を使わずに確かめる。解くのは ./grid.js。
+// 島の数と材料の種類（かべ・にじ・このあとの仕掛け）によらない形。面の行に仕掛けの幅（walls・rainbow など）があれば、
+// 盤の同じ名前の一覧の長さか、色の名前か印（blocks[i][5]）がその名前のブロックの数で数える
+const BASIC = ['w', 'h', 'colors', 'setups'];
+const countOf = (data, key) => (Array.isArray(data[key]) ? data[key].length : data.blocks.filter((b) => b[0] === key || (b[5] && key in b[5])).length);
+test('11.1〜11.3・11.10節：どの島の盤も、面の行の大きさ・色・下ごしらえ・仕掛けの数どおりで解ける。ドパモードは順によらず消し切れる。島2から先の盤は、島1で使っていない材料の盤から1つに決まり、重ならない', () => {
+  const material = loadMaterial().base;
+  const same = (a, b) => JSON.stringify(a) === JSON.stringify(b);
+  const inRange = (n, [low, high]) => n >= low && n <= high;
+  const colors = plain(Dopa.config.colors).map((c) => c.key);
+  // もとの盤のブロックと同じか。色のブロックは色も、特別な色（にじなど）は場所と大きさだけを見る（api.md 11.10節）
+  const fits = (b, v) => same(b.slice(1, 5), v.slice(1, 5)) && (!colors.includes(b[0]) || b[0] === v[0]);
+  let seed = 23;
+  const rand = () => (seed = (seed * 48271) % 2147483647) / 2147483647;
+  for (const mode of MODES) {
+    const island1 = new Set(plain(Dopa.boards.islands[0][mode]));
+    const bases = [];
+    const looks = [];
+    for (const island of NUMBERS) {
+      const rows = Dopa.config.islands[island - 1][mode];
+      const ids = plain(Dopa.boards.islands[island - 1][mode]);
+      assert.equal(ids.length, rows.length, `島${island} ${mode}`);
+      ids.forEach((id, i) => {
+        const data = plain(boardData(mode, id));
+        const row = plain(rows[i]);
+        const where = `島${island} ${mode} ${i + 1}面 ${id}`;
+        const walls = data.walls || [];
+        assert.deepEqual([data.w, data.h, data.exits.length], [row.w, row.h, row.colors], where);
+        assert.ok(inRange(walls.length, row.walls), `${where}：かべ ${walls.length}`);
+        for (const key of Object.keys(row).filter((k) => !BASIC.includes(k))) assert.ok(inRange(countOf(data, key), row[key]), `${where}：${key} が ${countOf(data, key)}`);
+        // 行にない特別な色は置かない（島1・2に、にじはない）
+        for (const b of data.blocks) if (!colors.includes(b[0])) assert.ok(row[b[0]] && row[b[0]][1] > 0, `${where}：${b[0]}`);
+        // どの出口の色にも、その色のブロックがある
+        for (const [color] of data.exits) assert.ok(data.blocks.some((b) => b[0] === color), `${where}：${color} の出口に合うブロックがない`);
+        assert.deepEqual(plain(B.problems(data)), [], where);
+        const g = G.load(data);
+        const found = G.solve(g);
+        assert.ok(found, `${where}：解けない`);
+        assert.equal(found.setups, data.setups, `${where}：下ごしらえ`);
+        assert.ok(inRange(found.setups, row.setups), `${where}：下ごしらえ ${found.setups}`);
+        assert.equal(data.par, mode === 'normal' ? data.blocks.length + found.setups : null, where);
+        if (mode === 'dopa') assert.equal(G.randomOrders(g, { n: 400, rand }).cleared, 400, `${where}：順によって消し切れない`);
+        // かべの置き場所：盤の中・重ならない・ブロックと重ならない・出口に接しない
+        const taken = new Set(data.blocks.flatMap(([, x, y, w, h]) => Array.from({ length: w * h }, (_, k) => `${x + (k % w)},${y + Math.floor(k / w)}`)));
+        const gates = new Set(data.exits.flatMap(([, side, at, len]) => Array.from({ length: len }, (_, k) => {
+          if (side === 'top') return `${at + k},0`;
+          if (side === 'bottom') return `${at + k},${data.h - 1}`;
+          return side === 'left' ? `0,${at + k}` : `${data.w - 1},${at + k}`;
+        })));
+        assert.equal(new Set(walls.map(String)).size, walls.length, `${where}：同じかべが2つ`);
+        for (const [x, y] of walls) {
+          assert.ok(x >= 0 && y >= 0 && x < data.w && y < data.h, `${where}：はみ出し`);
+          assert.ok(!taken.has(`${x},${y}`) && !gates.has(`${x},${y}`), `${where}：かべ ${x},${y}`);
+        }
+        // 盤の見た目（仕掛けの一覧も入れる）
+        const extra = Object.keys(data).filter((k) => !['id', 'w', 'h', 'setups', 'par', 'exits', 'blocks'].includes(k)).sort().map((k) => [k, data[k].map(String).sort()]);
+        looks.push(JSON.stringify([data.w, data.h, data.exits, [...data.blocks].map((b) => JSON.stringify(b)).sort(), extra]));
+        // D-066(3)・D-082・11.10節：材料の盤のブロックを0〜2個はずして、仕掛けを足した盤。もとの盤は1つに決まる
+        if (island === 1) return;
+        const from = material[mode].filter(
+          (d) => d.w === data.w && d.h === data.h && same(plain(d.exits), data.exits) && d.blocks.length - data.blocks.length >= 0 && d.blocks.length - data.blocks.length <= 2
+            && data.blocks.every((b) => plain(d.blocks).some((v) => fits(b, v))),
+        );
+        assert.equal(from.length, 1, `${where}：もとの盤 ${from.map((d) => d.id)}`);
+        assert.ok(!island1.has(from[0].id), `${where}：もとの盤 ${from[0].id} は島1で使っている`);
+        bases.push(from[0].id);
+      });
+    }
+    assert.equal(new Set(looks).size, looks.length, `${mode}：同じ盤が2つの面にある`);
+    assert.equal(new Set(bases).size, bases.length, `${mode}：同じもとの盤を2つの面で使う ${bases}`);
+    assert.equal(bases.length, Dopa.config.islands.slice(1).flatMap((i) => i[mode]).length, mode);
+  }
+});
+
+// api.md 11.10節の表の、ステージ 3 の行（T-514）。config を読まずに書き写す
+test('11.10節の表：ステージ 3 の通常10面とドパモード10面の、大きさ・色・下ごしらえ・にじ・かべの数', () => {
+  const normal = [
+    [5, 6, 3, [1, 1], [1, 2], [0, 0]], [5, 6, 4, [1, 2], [1, 2], [0, 0]], [6, 7, 3, [2, 3], [1, 2], [0, 0]], [6, 7, 4, [2, 3], [1, 2], [0, 0]], [5, 6, 3, [0, 0], [2, 3], [0, 0]],
+    [6, 7, 4, [3, 3], [2, 3], [2, 4]], [6, 7, 3, [3, 3], [2, 3], [2, 4]], [6, 7, 4, [4, 4], [2, 3], [3, 5]], [5, 6, 3, [0, 0], [2, 3], [0, 0]], [6, 8, 4, [4, 5], [2, 3], [3, 6]],
+  ];
+  const dopa = Array.from({ length: 10 }, (_, i) => [5, 6, 3, [0, 0], i < 2 ? [1, 2] : [2, 3], i < 2 ? [0, 0] : [0, 2]]);
+  const island = plain(Dopa.config.islands[2]);
+  assert.deepEqual([island.key, island.label], ['rainbow', 'ステージ 3']);
+  for (const [mode, want] of [['normal', normal], ['dopa', dopa]]) {
+    assert.deepEqual(island[mode].map((r) => [r.w, r.h, r.colors, r.setups, r.rainbow, r.walls]), want, mode);
+  }
+});
+
+// api.md 11.1節の表の、ステージ 2 の行（T-507）。config を読まずに書き写す
+test('11.1節の表：ステージ 2 の通常10面とドパモード10面の、大きさ・色・下ごしらえ・かべの数', () => {
+  const normal = [
+    [5, 6, 3, [1, 1], [2, 2]], [5, 6, 4, [2, 2], [2, 3]], [6, 7, 3, [2, 3], [3, 4]], [6, 7, 4, [2, 3], [3, 4]], [5, 6, 3, [0, 0], [2, 4]],
+    [6, 7, 4, [3, 3], [3, 5]], [6, 7, 3, [3, 3], [3, 5]], [6, 7, 4, [4, 4], [3, 6]], [5, 6, 3, [0, 0], [2, 4]], [6, 8, 4, [4, 5], [4, 6]],
+  ];
+  const dopa = Array.from({ length: 10 }, (_, i) => [5, 6, 3, [0, 0], i < 2 ? [1, 2] : [2, 4]]);
+  const island = plain(Dopa.config.islands[1]);
+  assert.equal(island.key, 'wall');
+  for (const [mode, want] of [['normal', normal], ['dopa', dopa]]) {
+    assert.deepEqual(island[mode].map((r) => [r.w, r.h, r.colors, r.setups, r.walls]), want, mode);
+  }
+});
+
+// 島の数と、まだのステージの名前の数は、ステージを足すたびに変わる（T-517・T-521）ので、数は決め打ちしない
+test('D-074・D-075：画面に出すステージの名前は、できている分と作っていない分を通して「ステージ 1」から順の番号。進み具合と結果にも同じ名前が出て、「しま」「ちず」がない', () => {
+  const built = Dopa.config.islands.length;
+  const names = plain([...Dopa.config.islands.map((i) => i.label), ...Dopa.config.islandsSoon]);
+  assert.ok(built >= 3, `できているステージは、ステージ 1〜3 より減らない：${built}`);
+  assert.deepEqual(names, names.map((_, i) => `ステージ ${i + 1}`));
+  assert.ok(Dopa.config.islandsSoon.length <= 1, `まだのステージは、次の1つだけ（D-090(2)）：${Dopa.config.islandsSoon.join()}`);
   for (const mode of ['normal', 'dopa']) {
-    const v = E.view(E.create({ seed: 1, mode, island: 1 }));
-    assert.equal(v.islandLabel, names[0]);
+    for (let island = 1; island <= built; island += 1) {
+      assert.equal(E.view(E.create({ seed: 1, mode, island })).islandLabel, names[island - 1], `${mode} ステージ ${island}`);
+    }
     const map = P.map(S.empty().progress, mode);
-    assert.deepEqual(plain(map.islands.map((i) => i.label)), plain(names.slice(0, map.islands.length)));
+    assert.deepEqual(plain(map.islands.map((i) => i.label)), names.slice(0, built), `${mode}：一覧には、できている全部のステージが、同じ名前で出る`);
   }
 });
 
 test('3節：通常の島は、1面めから10面を続けて遊んで結果に着く。アイテムとれんぞくは持ち越し、手数は面ごと', () => {
-  let state = E.create({ seed: 5, mode: 'normal', island: 1, startItems: ['hammer'] });
-  let progress = S.empty().progress;
-  let total = 0; // 出したブロックの数
-  let streak = 0; // れんぞく。1個出すたびに1つ増え、出さない置き直しで0にもどる。面をまたいで続く（企画書「れんぞく」）
-  let best = 0;
-  for (let stage = 1; stage <= 10; stage += 1) {
-    const data = boardData('normal', Dopa.boards.islands[0].normal[stage - 1]);
-    const v = E.view(state);
-    assert.deepEqual([v.stage, v.stages, v.moves.left, v.island, v.islands, v.islandLabel], [stage, 10, D.startMovesOf(data.par), 1, 1, 'ステージ 1']);
-    assert.deepEqual([v.streak.now, v.streak.best], [streak, best], `${stage}面の始めのれんぞく`);
-    assert.equal(v.items.find((i) => i.key === 'hammer').left >= 1, true, '使っていないハンマーが残る');
-    for (const m of answer('normal', stage).moves) {
-      const count = state.board.blocks.length;
-      state = E.apply(state, { type: 'move', id: m.id, to: m.to }).state;
-      streak = state.board.blocks.length < count ? streak + 1 : 0;
-      best = Math.max(best, streak);
+  for (const island of NUMBERS) {
+    let state = E.create({ seed: 5, mode: 'normal', island, startItems: ['hammer'] });
+    let progress = S.empty().progress;
+    let total = 0; // 出したブロックの数
+    let widest = 0; // 1面のブロックの数の、いちばん多いもの
+    let streak = 0; // れんぞく。1個出すたびに1つ増え、出さない置き直しで0にもどる。面をまたいで続く（企画書「れんぞく」）
+    let best = 0;
+    for (let stage = 1; stage <= 10; stage += 1) {
+      const data = boardData('normal', Dopa.boards.islands[island - 1].normal[stage - 1]);
+      const v = E.view(state);
+      assert.deepEqual([v.stage, v.stages, v.moves.left, v.island, v.islands, v.islandLabel], [stage, 10, D.startMovesOf(data.par), island, N, `ステージ ${island}`]);
+      assert.deepEqual([v.streak.now, v.streak.best], [streak, best], `${stage}面の始めのれんぞく`);
+      assert.equal(v.items.find((i) => i.key === 'hammer').left >= 1, true, '使っていないハンマーが残る');
+      for (const m of answer('normal', stage, island).moves) {
+        const count = state.board.blocks.length;
+        state = E.apply(state, { type: 'move', id: m.id, to: m.to }).state;
+        streak = state.board.blocks.length < count ? streak + 1 : 0;
+        best = Math.max(best, streak);
+      }
+      assert.equal(state.phase, 'clear', `${stage}面`);
+      total += data.blocks.length;
+      widest = Math.max(widest, data.blocks.length);
+      progress = P.addStars(progress, state).progress;
+      state = E.apply(state, { type: 'next' }).state;
     }
-    assert.equal(state.phase, 'clear', `${stage}面`);
-    total += data.blocks.length;
-    progress = P.addStars(progress, state).progress;
-    state = E.apply(state, { type: 'next' }).state;
+    const v = E.view(state);
+    assert.deepEqual([v.phase, v.result.cleared, v.result.stage, v.result.bestStreak, v.result.grades.length], ['result', true, 10, best, 10]);
+    // 1面のブロックの数より長いれんぞくは、面をまたいで続いたときにしか出ない
+    assert.ok(best > widest && best > 15, `面をまたいで続いていない：${best}（1面の最多 ${widest}、合計 ${total}）`);
+    const added = P.addRun(progress, state);
+    assert.deepEqual(
+      [added.progress.records.clears, added.progress.records.bestStage, added.progress.shards, added.gained > 0],
+      [1, (island - 1) * 10 + 10, v.result.shards, true],
+    );
+    assert.deepEqual(plain(added.progress.stars), plain(progress.stars), 'かけらを足しても★は残る');
+    const shown = P.map(added.progress, 'normal').islands[island - 1];
+    assert.deepEqual([shown.cleared, shown.stars >= 20, P.map(added.progress, 'dopa').islands[island - 1].cleared], [true, true, false]);
   }
-  const v = E.view(state);
-  assert.deepEqual([v.phase, v.result.cleared, v.result.stage, v.result.bestStreak, v.result.grades.length], ['result', true, 10, best, 10]);
-  assert.ok(best > 15 && total > 150, `面をまたいで続いていない：${best}`);
-  const added = P.addRun(progress, state);
-  assert.deepEqual(
-    [added.progress.records.clears, added.progress.records.bestStage, added.progress.shards, added.gained > 0],
-    [1, 10, v.result.shards, true],
-  );
-  assert.deepEqual(plain(added.progress.stars), plain(progress.stars), 'かけらを足しても★は残る');
-  const island = P.map(added.progress, 'normal').islands[0];
-  assert.deepEqual([island.cleared, island.stars >= 20, P.map(added.progress, 'dopa').islands[0].cleared], [true, true, false]);
 });
 
 test('3節：ドパモードは、1面めからも6面めからも、タップだけで島の終わりに着く（どの順でも）', () => {
   const rng = Dopa.rng.create('stage-dopa');
-  for (let seed = 0; seed < 60; seed += 1) {
+  for (let seed = 0; seed < 60 * N; seed += 1) {
     const from = [1, 6, 10][seed % 3];
-    let state = E.create({ seed, mode: 'dopa', island: 1, stage: from });
+    const island = 1 + (Math.floor(seed / 3) % N);
+    let state = E.create({ seed, mode: 'dopa', island, stage: from });
     for (let i = 0; i < 900 && state.phase !== 'result'; i += 1) {
       if (state.phase === 'clear') state = E.apply(state, { type: 'next' }).state;
       else {
@@ -338,25 +459,33 @@ test('D-071(3)・企画書7節：画面の読み書きをとおしても、途�
 });
 
 // 面を2つ進んだところの、島の回
-function midRun(mode, seed = 3) {
-  let state = E.create({ seed, mode, island: 1, stage: mode === 'dopa' ? 4 : 1 });
+function midRun(mode, island = 1, seed = 3) {
+  let state = E.create({ seed, mode, island, stage: mode === 'dopa' ? 4 : 1 });
   for (let k = 0; k < 2; k += 1) {
-    for (const m of answer(mode, state.stage).moves) state = E.apply(state, { type: 'move', id: m.id, to: m.to }).state;
+    for (const m of answer(mode, state.stage, island).moves) state = E.apply(state, { type: 'move', id: m.id, to: m.to }).state;
     state = E.apply(state, { type: 'next' }).state;
   }
-  const m = answer(mode, state.stage).moves[0];
+  const m = answer(mode, state.stage, island).moves[0];
   return E.apply(state, { type: 'move', id: m.id, to: m.to }).state;
 }
 
 test('11.6節：途中の回はモードごと。片方がだめでも、もう片方・かけら・★は残る', () => {
-  const runs = { normal: midRun('normal'), dopa: midRun('dopa') };
-  const progress = { ...S.empty().progress, shards: 321, stars: { normal: [[3, 4, 0, 0, 0, 0, 0, 0, 0, 0]], dopa: [[0, 0, 0, 2, 1, 0, 0, 0, 0, 0]] } };
+  // 島ごとの途中の回。★の行は島ごとに違う中身にする（どの島の行も残ることを見る）
+  const stars = {
+    normal: NUMBERS.map((k) => Array.from({ length: 10 }, (_, i) => (i < k + 1 ? 1 + ((i + k) % 4) : 0))),
+    dopa: NUMBERS.map((k) => Array.from({ length: 10 }, (_, i) => (i === k + 2 ? 2 : 0))),
+  };
+  const progress = { ...S.empty().progress, shards: 321, stars };
+  for (const island of NUMBERS) checkRuns({ normal: midRun('normal', island), dopa: midRun('dopa', island) }, progress);
+});
+
+function checkRuns(runs, progress) {
   const data = { ...S.empty(), progress, runs, mode: 'dopa' };
   const whole = S.parse(S.serialize(data));
   assert.deepEqual([whole.broken, plain(whole.data)], [false, plain(data)]);
   // 続きから：読み直した回は、同じ操作で同じ出来事になる
   for (const mode of MODES) {
-    const m = answer(mode, runs[mode].stage).moves[1];
+    const m = answer(mode, runs[mode].stage, runs[mode].island).moves[1];
     const a = E.apply(runs[mode], { type: 'move', id: m.id, to: m.to });
     const b = E.apply(whole.data.runs[mode], { type: 'move', id: m.id, to: m.to });
     assert.deepEqual(plain(b.events), plain(a.events));
@@ -371,7 +500,14 @@ test('11.6節：途中の回はモードごと。片方がだめでも、もう�
   const bad = {
     盤が割り当てとちがう: swapped,
     向きがちがう: flipped,
-    知らない島: (run) => ({ ...plain(run), island: 2 }),
+    知らない島: (run) => ({ ...plain(run), island: N + 1 }),
+    盤とちがう島: (run) => ({ ...plain(run), island: (run.island % N) + 1 }),
+    かべがちがう: (run) => {
+      const out = plain(run);
+      if (out.board.walls) delete out.board.walls; // あるはずのかべがない
+      else out.board.walls = [{ x: 0, y: 0 }]; // ないはずのかべがある
+      return out;
+    },
     島が0: (run) => ({ ...plain(run), island: 0 }),
     島が文字: (run) => ({ ...plain(run), island: '1' }),
     島の番号がない: (run) => {
@@ -397,16 +533,16 @@ test('11.6節：途中の回はモードごと。片方がだめでも、もう�
   assert.deepEqual(plain(crossed.data.runs), { normal: null, dopa: null });
   assert.equal(S.parse(S.serialize({ ...data, mode: 'x' })).data.mode, null);
   for (const value of [null, 5, 'x', []]) assert.deepEqual(plain(S.parse(S.serialize({ ...data, runs: value })).data.runs), { normal: null, dopa: null });
-});
+}
 
 test('11.6節：島の回の保存をどう壊しても parse は例外を投げない。残した回は、そのまま遊んで結果に着く', () => {
   const rng = Dopa.rng.create('stage-fuzz');
   const BAD = [null, -1, 0, 1, 2, 7, 11, 99, 1.5, 1e300, '', 'x', 'clear', 'stuck', 'over', 'play', 'result', 'dopa', 'normal', true, false, [], {}];
-  const base = JSON.stringify({ ...S.empty(), runs: { normal: midRun('normal'), dopa: midRun('dopa') }, mode: 'normal' });
+  const bases = NUMBERS.map((island) => JSON.stringify({ ...S.empty(), runs: { normal: midRun('normal', island), dopa: midRun('dopa', island) }, mode: 'normal' }));
   let kept = 0;
   let dropped = 0;
   for (let n = 0; n < 4000; n += 1) {
-    const data = JSON.parse(base);
+    const data = JSON.parse(bases[n % N]);
     const spots = [];
     (function walk(node) {
       if (node === null || typeof node !== 'object') return;
@@ -449,7 +585,8 @@ test('11.6節の約束どおりに両方のモードを混ぜて、閉じて開�
   const rng = Dopa.rng.create('stage-session');
   let data = S.empty();
   let shards = 0;
-  const best = { normal: Array(10).fill(0), dopa: Array(10).fill(0) };
+  const best = { normal: NUMBERS.map(zeros), dopa: NUMBERS.map(zeros) };
+  const rated = NUMBERS.map(() => 0); // 島ごとの、消し切った面の数
   const tally = { runs: 0, ended: 0, clears: 0, reloads: 0, kept: 0 };
   const reload = () => {
     const before = plain(data);
@@ -466,7 +603,9 @@ test('11.6節の約束どおりに両方のモードを混ぜて、閉じて開�
       if (e.type === 'stageRated') {
         tally.clears += 1;
         const at = E.view(r.state).stage - 1;
-        best[mode][at] = Math.max(best[mode][at], valueOf(e.label));
+        const row = r.state.island - 1;
+        rated[row] += 1;
+        best[mode][row][at] = Math.max(best[mode][row][at], valueOf(e.label));
         data.progress = P.addStars(data.progress, r.state).progress;
       }
       if (e.type === 'runEnded') {
@@ -477,7 +616,7 @@ test('11.6節の約束どおりに両方のモードを混ぜて、閉じて開�
       }
     }
   }
-  for (let step = 0; step < 6000; step += 1) {
+  for (let step = 0; step < 6000 * N; step += 1) {
     const mode = rng.pick(MODES);
     if (!data.runs[mode] || rng.int(150) === 0) {
       const other = plain(data.runs[mode === 'normal' ? 'dopa' : 'normal']);
@@ -485,8 +624,11 @@ test('11.6節の約束どおりに両方のモードを混ぜて、閉じて開�
         if (data.runs[mode].phase === 'clear') act(mode, { type: 'next' });
         if (data.runs[mode]) act(mode, { type: 'giveUp' });
       }
-      const open = P.map(data.progress, mode).islands[0].stages.filter((s) => s.open);
-      data.runs[mode] = E.create({ seed: step, mode, island: 1, stage: rng.pick(Array.from(open)).stage, progress: data.progress });
+      // 開いた島のうち、半分は先の島
+      const islands = Array.from(P.map(data.progress, mode).islands).filter((i) => i.open);
+      const island = rng.int(2) ? islands[islands.length - 1] : rng.pick(islands);
+      const open = island.stages.filter((s) => s.open);
+      data.runs[mode] = E.create({ seed: step, mode, island: island.island, stage: rng.pick(Array.from(open)).stage, progress: data.progress });
       data.mode = mode;
       tally.runs += 1;
       assert.deepEqual(plain(data.runs[mode === 'normal' ? 'dopa' : 'normal']), other, 'もう1つのモードの回に触った');
@@ -511,89 +653,127 @@ test('11.6節の約束どおりに両方のモードを混ぜて、閉じて開�
     assert.equal(data.progress.shards, shards, `${step}手め：かけら`);
   }
   reload();
-  assert.deepEqual(plain(data.progress.stars), { normal: [best.normal], dopa: [best.dopa] });
+  assert.deepEqual(plain(data.progress.stars), best);
+  assert.ok(rated.every((n) => n > 20), `どの島も遊んでいる：${rated}`);
   assert.ok(tally.runs > 30 && tally.ended > 20 && tally.clears > 100 && tally.reloads > 100, JSON.stringify(tally));
 });
 
 // ==========================================================================
-// 11.5節：★と地図（島が2つある作りものの config で）
+// 11.5節：★と地図（ゲームの島の全部で。島が1つしかなければ、作りものの島を足して2つにする）
 // ==========================================================================
-function twoIslands() {
-  const two = loadEngine();
-  two.config.islands.push({ ...two.config.islands[0], key: 'fake', label: 'ふたつめの しま' });
-  two.boards.islands.push(two.boards.islands[0]);
-  return two;
+function manyIslands() {
+  const many = loadEngine();
+  while (many.config.islands.length < 2) {
+    many.config.islands.push({ ...many.config.islands[0], key: 'fake', label: 'ふたつめの しま' });
+    many.boards.islands.push(many.boards.islands[0]);
+  }
+  return many;
 }
 
 test('3・4節：次の島は前の島の10面めで開く（★の数では止めない）。ドパモードは次の面だけ。10面とも★3つで金の旗', () => {
-  const two = twoIslands();
-  const map = (mode, one, second = []) => {
-    const pad = (list) => Array.from({ length: 10 }, (_, i) => list[i] || 0);
-    const stars = { normal: [pad([]), pad([])], dopa: [pad([]), pad([])] };
-    stars[mode] = [pad(one), pad(second)];
-    return plain(two.progress.map({ ...S.empty().progress, stars }, mode));
+  const many = manyIslands();
+  const M = many.config.islands.length;
+  const pad = (list) => Array.from({ length: 10 }, (_, i) => list[i] || 0);
+  // lists[k] が、島 k+1 の★（書かない島は0）
+  const map = (mode, ...lists) => {
+    const rows = () => Array.from({ length: M }, () => pad([]));
+    const stars = { normal: rows(), dopa: rows() };
+    stars[mode] = Array.from({ length: M }, (_, i) => pad(lists[i] || []));
+    return plain(many.progress.map({ ...S.empty().progress, stars }, mode));
   };
   const opens = (m) => m.islands.map((i) => i.stages.filter((s) => s.open).map((s) => s.stage));
+  // 島 at（0から）のほかは、開いた面がない
+  const only = (at, stages) => Array.from({ length: M }, (_, i) => (i === at ? stages : []));
   for (const mode of MODES) {
-    assert.deepEqual(opens(map(mode, [])), [[1], []]);
+    assert.deepEqual(opens(map(mode, [])), only(0, [1]));
     assert.deepEqual(map(mode, []).now, { island: 1, stage: 1 });
   }
-  assert.deepEqual(opens(map('dopa', [1, 1, 1])), [[1, 2, 3, 4], []]);
-  assert.deepEqual(map('dopa', [1, 1, 1]).now, { island: 1, stage: 4 });
-  assert.deepEqual(opens(map('normal', [1, 1, 1])), [[1], []]);
-  assert.deepEqual(map('normal', [1, 1, 1]).now, { island: 1, stage: 1 });
-  assert.deepEqual([opens(map('normal', Array(5).fill(1))), map('normal', Array(5).fill(1)).now], [[[1, 6], []], { island: 1, stage: 6 }]);
-  // 9面まで★3つでも、10面めがまだなら、次の島は開かない。10面めが★1つなら開く
-  assert.equal(map('dopa', Array(9).fill(4)).islands[1].open, false);
-  const cleared = map('dopa', Array(10).fill(1));
-  assert.deepEqual([cleared.islands[1].open, cleared.islands[0].cleared, cleared.islands[0].gold, cleared.now], [true, true, false, { island: 2, stage: 1 }]);
-  assert.deepEqual(map('normal', Array(10).fill(1)).now, { island: 2, stage: 1 });
-  assert.equal(map('normal', [...Array(9).fill(4), 2]).islands[0].gold, false);
-  const gold = map('normal', [...Array(9).fill(4), 3]);
-  assert.deepEqual([gold.islands[0].gold, gold.islands[0].stars, gold.islands[0].starsMax, gold.islands[1].stars], [true, 30, 30, 0]);
-  assert.deepEqual(gold.islands[0].stages[0], { stage: 1, open: true, cleared: true, stars: 3, crown: true, save: false, score: 0 });
-  assert.deepEqual(map('normal', Array(10).fill(4), Array(10).fill(3)).now, { island: 2, stage: 1 });
+  // 島 at+1 を遊んでいるところ（前の島は全部済み）
+  for (let at = 0; at < M; at += 1) {
+    const before = Array(at).fill(Array(10).fill(1));
+    const done = (list) => list.map((stages, i) => (i < at ? stages : list[i]));
+    const state = (mode, list) => map(mode, ...before, list);
+    const want = (mode, list) => done(Array.from({ length: M }, (_, i) => {
+      if (i === at) return list;
+      if (i > at) return [];
+      return mode === 'dopa' ? Array.from({ length: 10 }, (_, k) => k + 1) : [1, 6];
+    }));
+    assert.deepEqual(opens(state('dopa', [1, 1, 1])), want('dopa', [1, 2, 3, 4]), `${at}`);
+    assert.deepEqual(state('dopa', [1, 1, 1]).now, { island: at + 1, stage: 4 });
+    assert.deepEqual(opens(state('normal', [1, 1, 1])), want('normal', [1]));
+    assert.deepEqual(state('normal', [1, 1, 1]).now, { island: at + 1, stage: 1 });
+    assert.deepEqual([opens(state('normal', Array(5).fill(1))), state('normal', Array(5).fill(1)).now], [want('normal', [1, 6]), { island: at + 1, stage: 6 }]);
+    // 9面まで★3つでも、10面めがまだなら、次の島は開かない。10面めが★1つなら開く
+    const next = at + 1;
+    if (next < M) {
+      assert.equal(state('dopa', Array(9).fill(4)).islands[next].open, false);
+      const cleared = state('dopa', Array(10).fill(1));
+      assert.deepEqual([cleared.islands[next].open, cleared.islands[at].cleared, cleared.islands[at].gold, cleared.now], [true, true, false, { island: next + 1, stage: 1 }]);
+      assert.deepEqual(state('normal', Array(10).fill(1)).now, { island: next + 1, stage: 1 });
+    }
+    assert.equal(state('normal', [...Array(9).fill(4), 2]).islands[at].gold, false);
+    const gold = state('normal', [...Array(9).fill(4), 3]);
+    assert.deepEqual([gold.islands[at].gold, gold.islands[at].stars, gold.islands[at].starsMax, gold.islands.slice(next).every((i) => i.stars === 0)], [true, 30, 30, true]);
+    assert.deepEqual(gold.islands[at].stages[0], { stage: 1, open: true, cleared: true, stars: 3, crown: true, save: false, score: 0 });
+  }
+  // 最後の島まで全部済んだら、次に遊ぶのは最後の島の1面め
+  assert.deepEqual(map('normal', ...Array(M).fill(Array(10).fill(4))).now, { island: M, stage: 1 });
+  assert.deepEqual(map('dopa', ...Array(M).fill(Array(10).fill(3))).now, { island: M, stage: 1 });
   // モードは別々
-  const one = { ...S.empty().progress, stars: { normal: [Array(10).fill(3), Array(10).fill(0)], dopa: [Array(10).fill(0), Array(10).fill(0)] } };
-  assert.deepEqual(plain(two.progress.map(one, 'dopa')).islands.map((i) => i.open), [true, false]);
-  // 2つめの島の面は、通しの番号で記録に残る
-  let state = two.engine.create({ seed: 1, mode: 'normal', island: 2 });
-  for (const m of answer('normal', 1).moves) state = two.engine.apply(state, { type: 'move', id: m.id, to: m.to }).state;
-  assert.equal(two.progress.addStars(one, state).progress.stars.normal[1][0], valueOf(two.engine.view(state).clear.label));
-  state = two.engine.apply(two.engine.apply(state, { type: 'next' }).state, { type: 'giveUp' }).state;
-  assert.equal(two.progress.addRun(one, state).progress.records.bestStage, 12);
-  // 島が増えても、前の保存の★は残り、増えた島は0
-  const grown = two.save.parse(S.serialize({ ...S.empty(), progress: { ...S.empty().progress, stars: { normal: [Array(10).fill(2)], dopa: [Array(10).fill(1)] } } }));
-  assert.deepEqual(plain(grown.data.progress.stars), { normal: [Array(10).fill(2), Array(10).fill(0)], dopa: [Array(10).fill(1), Array(10).fill(0)] });
+  const rows = (first) => Array.from({ length: M }, (_, i) => (i ? Array(10).fill(0) : first));
+  const one = { ...S.empty().progress, stars: { normal: rows(Array(10).fill(3)), dopa: rows(Array(10).fill(0)) } };
+  assert.deepEqual(plain(many.progress.map(one, 'dopa')).islands.map((i) => i.open), Array.from({ length: M }, (_, i) => i === 0));
+  // 2つめから先の島の面は、通しの番号で記録に残る
+  for (let island = 2; island <= M; island += 1) {
+    let state = many.engine.create({ seed: 1, mode: 'normal', island });
+    for (const m of answer('normal', 1, island).moves) state = many.engine.apply(state, { type: 'move', id: m.id, to: m.to }).state;
+    assert.equal(many.progress.addStars(one, state).progress.stars.normal[island - 1][0], valueOf(many.engine.view(state).clear.label));
+    state = many.engine.apply(many.engine.apply(state, { type: 'next' }).state, { type: 'giveUp' }).state;
+    assert.equal(many.progress.addRun(one, state).progress.records.bestStage, (island - 1) * 10 + 2);
+  }
+  // 島が増えても、前の保存の★は残り、増えた島は0（島が1つ〜いまより1つ少ないときの保存の全部）
+  for (let had = 1; had < M; had += 1) {
+    const old = { normal: Array(had).fill(Array(10).fill(2)), dopa: Array(had).fill(Array(10).fill(1)) };
+    const grown = many.save.parse(S.serialize({ ...S.empty(), progress: { ...S.empty().progress, stars: old } }));
+    const want = (n) => Array.from({ length: M }, (_, i) => Array(10).fill(i < had ? n : 0));
+    assert.deepEqual(plain(grown.data.progress.stars), { normal: want(2), dopa: want(1) }, `${had}`);
+  }
 });
 
 test('D-068：地図。5面めの★で6面めが開き、次に遊ぶのは6面め。旗の印は通常の6面めだけ（着く前から）。済んだ島は1面めと6面めの両方', () => {
-  const two = twoIslands();
+  const many = manyIslands();
+  const M = many.config.islands.length;
   const pad = (n, value = 2) => Array.from({ length: 10 }, (_, i) => (i < n ? value : 0));
   const range = (n) => Array.from({ length: n }, (_, i) => i + 1);
   for (const mode of MODES) {
-    for (let one = 0; one <= 10; one += 1) {
-      for (let next = 0; next <= (one === 10 ? 10 : 0); next += 1) {
-        const stars = { normal: [zeros(), zeros()], dopa: [zeros(), zeros()] };
-        stars[mode] = [pad(one), pad(next)];
-        const got = plain(two.progress.map({ ...S.empty().progress, stars }, mode));
-        const opensFor = (n, open) => {
-          if (!open) return [];
-          if (mode === 'dopa') return range(Math.min(10, n + 1));
-          return n >= 5 ? [1, 6] : [1];
-        };
-        const want = [opensFor(one, true), opensFor(next, one === 10)];
-        const where = `${mode} ${one}・${next}`;
-        assert.deepEqual(got.islands.map((i) => i.stages.filter((x) => x.open).map((x) => x.stage)), want, where);
-        assert.deepEqual(got.islands.map((i) => [i.open, i.cleared]), [[true, one === 10], [one === 10, next === 10]], where);
-        for (const i of got.islands) {
-          assert.deepEqual(i.stages.filter((x) => x.save).map((x) => x.stage), mode === 'normal' ? [6] : [], where);
-          assert.deepEqual([i.score, i.stages.every((x) => x.score === 0)], [0, true], where);
+    for (let at = 0; at < M; at += 1) {
+      for (let one = 0; one <= 10; one += 1) {
+        const after = one === 10 && at + 1 < M;
+        for (let next = 0; next <= (after ? 10 : 0); next += 1) {
+          // 島 at（0から）より前は全部済み、島 at は one 面、その次の島は next 面まで済んでいる
+          const done = Array.from({ length: M }, (_, i) => (i < at ? 10 : i === at ? one : i === at + 1 ? next : 0));
+          const stars = { normal: done.map(() => zeros()), dopa: done.map(() => zeros()) };
+          stars[mode] = done.map((n) => pad(n));
+          const got = plain(many.progress.map({ ...S.empty().progress, stars }, mode));
+          const open = done.map((_, i) => i === 0 || done[i - 1] === 10);
+          const opensFor = (n, isOpen) => {
+            if (!isOpen) return [];
+            if (mode === 'dopa') return range(Math.min(10, n + 1));
+            return n >= 5 ? [1, 6] : [1];
+          };
+          const where = `${mode} 島${at + 1} ${one}・${next}`;
+          assert.deepEqual(got.islands.map((i) => i.stages.filter((x) => x.open).map((x) => x.stage)), done.map((n, i) => opensFor(n, open[i])), where);
+          assert.deepEqual(got.islands.map((i) => [i.open, i.cleared]), done.map((n, i) => [open[i], n === 10]), where);
+          for (const i of got.islands) {
+            assert.deepEqual(i.stages.filter((x) => x.save).map((x) => x.stage), mode === 'normal' ? [6] : [], where);
+            assert.deepEqual([i.score, i.stages.every((x) => x.score === 0)], [0, true], where);
+          }
+          // 次に遊ぶところ：まだ済んでいない所の、始められるいちばん先。全部済んでいれば、最後の島の1面め
+          const first = done.findIndex((n) => n < 10);
+          const n = first < 0 ? 0 : done[first];
+          const stage = first < 0 ? 1 : mode === 'dopa' ? n + 1 : n >= 5 ? 6 : 1;
+          assert.deepEqual(got.now, { island: first < 0 ? M : first + 1, stage }, where);
         }
-        // 次に遊ぶところ：まだ済んでいない所の、始められるいちばん先。全部済んでいれば、最後の島の1面め
-        const [island, n] = one < 10 ? [1, one] : [2, next];
-        const stage = n === 10 ? 1 : mode === 'dopa' ? n + 1 : n >= 5 ? 6 : 1;
-        assert.deepEqual(got.now, { island, stage }, where);
       }
     }
   }
@@ -635,11 +815,23 @@ test('4節：★は面ごとに、いちばんよかったものを残す（低�
 });
 
 test('8節：保存の★がおかしいところだけ0になる。ほかの★とかけらは残る', () => {
-  const progress = { ...S.empty().progress, shards: 77, stars: { normal: [[5, -1, 1.5, '3', null, 4, 1]], dopa: [[2, 3, {}, true, 99, 0, 0, 0, 0, 4, 4, 4]] } };
+  const raw = { normal: [[5, -1, 1.5, '3', null, 4, 1]], dopa: [[2, 3, {}, true, 99, 0, 0, 0, 0, 4, 4, 4]] };
+  const want = { normal: [[0, 0, 0, 0, 0, 4, 1, 0, 0, 0]], dopa: [[2, 3, 0, 0, 0, 0, 0, 0, 0, 4]] };
+  // どの島の行も同じに確かめる（2つめから先は、行を並べかえた別の中身）
+  for (const key of MODES) {
+    for (let k = 1; k < N; k += 1) {
+      raw[key].push([...raw[key][0]].reverse());
+      want[key].push(Array.from({ length: 10 }, (_, i) => {
+        const v = raw[key][k][i];
+        return Number.isInteger(v) && v >= 0 && v <= 4 ? v : 0;
+      }));
+    }
+  }
+  const progress = { ...S.empty().progress, shards: 77, stars: raw };
   const read = S.parse(S.serialize({ ...S.empty(), progress }));
   assert.equal(read.broken, false);
   assert.equal(read.data.progress.shards, 77);
-  assert.deepEqual(plain(read.data.progress.stars), { normal: [[0, 0, 0, 0, 0, 4, 1, 0, 0, 0]], dopa: [[2, 3, 0, 0, 0, 0, 0, 0, 0, 4]] });
+  assert.deepEqual(plain(read.data.progress.stars), want);
 });
 
 // ==========================================================================
@@ -657,10 +849,10 @@ function idleMove(state) {
 }
 
 // from 面から始めて、解き方どおりに stage 面の始めまで進む
-function walk(mode, from, stage, onEvents = () => {}) {
-  let state = E.create({ seed: stage * 31 + from, mode, island: 1, stage: from });
+function walk(mode, from, stage, onEvents = () => {}, island = 1) {
+  let state = E.create({ seed: stage * 31 + from, mode, island, stage: from });
   while (state.stage < stage) {
-    for (const m of answer(mode, state.stage).moves) state = play(state, m);
+    for (const m of answer(mode, state.stage, island).moves) state = play(state, m);
     assert.equal(state.phase, 'clear', `${state.stage}面`);
     const r = E.apply(state, { type: 'next' });
     onEvents(r.events, state, r.state);
@@ -676,7 +868,7 @@ const FAILS = {
   // 残り1個まで解いて、置き直しで手数を使い切る（ハンマーで消せるので、止まる）
   stuck: (state) => {
     let s = state;
-    for (const m of answer('normal', s.stage).moves.slice(0, -1)) s = play(s, m);
+    for (const m of answer('normal', s.stage, s.island).moves.slice(0, -1)) s = play(s, m);
     for (let i = 0; i < 300 && s.phase === 'play'; i += 1) s = E.apply(s, idleMove(s)).state;
     return s;
   },
@@ -695,17 +887,18 @@ const FAILS = {
 };
 
 test('D-068：失敗したら、1〜5面めは1面め、6〜10面めは6面めから始め直す（手数の残る「おわる」・手数0・「ここまで！」。6面めから始めた回でも）。失っても★・スコア・かけらは減らない', () => {
+  for (const island of NUMBERS) {
   const reached = { play: 0, stuck: 0, over: 0 };
   for (let stage = 1; stage <= 10; stage += 1) {
     for (const from of stage >= SAVE_STAGE ? [1, SAVE_STAGE] : [1]) {
       let progress = S.empty().progress;
       const start = walk('normal', from, stage, (events, before) => {
         progress = P.addStars(progress, before).progress;
-      });
+      }, island);
       assert.equal(E.view(start).result, null);
       for (const [name, fail] of Object.entries(FAILS)) {
         const stopped = fail(start);
-        const where = `${from}面めから ${stage}面 ${name}`;
+        const where = `島${island} ${from}面めから ${stage}面 ${name}`;
         assert.equal(stopped.phase, name, where);
         const end = E.apply(stopped, { type: 'giveUp' }).state;
         const { result } = E.view(end);
@@ -725,11 +918,13 @@ test('D-068：失敗したら、1〜5面めは1面め、6〜10面めは6面め�
   assert.deepEqual(reached, { play: 15, stuck: 15, over: 15 });
   // クリアした回と、ドパモードは null。island を省いた回は、島1の回と同じ（T-505 で前の形の回を消した）
   for (const from of [1, SAVE_STAGE]) {
-    let state = walk('normal', from, 10);
-    for (const m of answer('normal', 10).moves) state = play(state, m);
+    let state = walk('normal', from, 10, () => {}, island);
+    for (const m of answer('normal', 10, island).moves) state = play(state, m);
     const { result } = E.view(E.apply(state, { type: 'next' }).state);
     assert.deepEqual([result.cleared, result.restart, result.grades.length, result.stage], [true, null, 11 - from, 10], `${from}`);
   }
+  }
+
   for (let stage = 1; stage <= 10; stage += 1) {
     const end = E.apply(E.create({ seed: 1, mode: 'dopa', island: 1, stage }), { type: 'giveUp' }).state;
     assert.equal(E.view(end).result.restart, null, `dopa ${stage}`);
@@ -797,23 +992,27 @@ test('D-068・11.6節：6面めから始めた途中の回は、書いて読む�
 // D-069・D-070(7)：★とスコアを別々に残す
 // ==========================================================================
 test('D-070(7)：★とスコアは別々に、高いほうが残る（★だけ上がる・スコアだけ上がる・両方下がる・同じ）。何度呼んでも同じで、ほかの面・モード・島は変わらない', () => {
-  const two = twoIslands();
+  const two = manyIslands();
+  const M = two.config.islands.length;
   const clearOf = (mode, island, stage, from) => {
     let state = two.engine.create({ seed: 1, mode, island, stage: mode === 'dopa' ? stage : 1, from });
-    for (const m of answer(mode, stage).moves) state = two.engine.apply(state, { type: 'move', id: m.id, to: m.to }).state;
+    for (const m of answer(mode, stage, island).moves) state = two.engine.apply(state, { type: 'move', id: m.id, to: m.to }).state;
     assert.equal(state.phase, 'clear');
     return state;
   };
-  const spare = answer('normal', 3).moves.length;
-  const states = [clearOf('dopa', 1, 4), clearOf('dopa', 2, 7), clearOf('normal', 1, 3, { stage: 3, movesLeft: spare }), clearOf('normal', 2, 3, { stage: 3, movesLeft: spare + 9 })];
+  const states = Array.from({ length: M }, (_, i) => i + 1).flatMap((k) => {
+    const spare = answer('normal', 3, k).moves.length;
+    return [clearOf('dopa', k, k % 2 ? 4 : 7), clearOf('normal', k, 3, { stage: 3, movesLeft: spare + (k % 2 ? 0 : 9) })];
+  });
   let cases = 0;
   for (const state of states) {
     const { mode, island, stage } = two.engine.view(state);
     const { score, stars, crown } = two.engine.view(state).clear;
     const value = crown ? 4 : stars;
     assert.ok(score > 0, `${mode} ${stage}`);
-    const filled = () => ({ normal: [Array(10).fill(1), Array(10).fill(2)], dopa: [Array(10).fill(3), Array(10).fill(4)] });
-    const points = () => ({ normal: [Array(10).fill(111), Array(10).fill(222)], dopa: [Array(10).fill(333), Array(10).fill(444)] });
+    const rows = (value) => Array.from({ length: M }, (_, i) => Array(10).fill(value(i)));
+    const filled = () => ({ normal: rows((i) => 1 + (i % 4)), dopa: rows((i) => 1 + ((i + 2) % 4)) });
+    const points = () => ({ normal: rows((i) => 111 * (i + 1)), dopa: rows((i) => 111 * (i + 1) + 333) });
     for (const oldStar of [0, value - 1, value, Math.min(4, value + 1)]) {
       for (const oldScore of [0, score - 1, score, score + 5000]) {
         const progress = { ...two.save.empty().progress, shards: 9, stars: filled(), scores: points() };
@@ -839,7 +1038,7 @@ test('D-070(7)：★とスコアは別々に、高いほうが残る（★だけ
       }
     }
   }
-  assert.ok(cases >= 60, `${cases}`);
+  assert.ok(cases >= 30 * M, `${cases}`);
 });
 
 // ==========================================================================
@@ -847,7 +1046,7 @@ test('D-070(7)：★とスコアは別々に、高いほうが残る（★だけ
 // ==========================================================================
 // 面の★とスコア、前にクリアしたときのスコアを、イベントだけから別に数えて、addRun の island とくらべる。
 // 回は、アイテムでこわす・むだな置き直し（スコアが下がる）・途中でやめる、を混ぜる
-test('D-069・D-070(8)：1面め・6面めから、両方のモードを混ぜて1,200回。島のスコア・上がった面・新記録・かけらが、別に数えた値と合う（保存の読み直しもはさむ）', () => {
+test('D-069・D-070(8)：1面め・6面めから、両方のモードを混ぜて、ステージ1つにつき1,200回。島のスコア・上がった面・新記録・かけらが、別に数えた値と合う（保存の読み直しもはさむ）', () => {
   const rng = Dopa.rng.create('island-score');
   let data = S.empty();
   let shards = 0;
@@ -859,22 +1058,26 @@ test('D-069・D-070(8)：1面め・6面めから、両方のモードを混ぜ�
     data = S.empty();
     shards = 0;
     for (const mode of MODES) {
-      bestStars[mode] = zeros();
-      best[mode] = zeros();
-      shown[mode] = zeros();
-      failRaised[mode] = new Set();
+      bestStars[mode] = NUMBERS.map(zeros);
+      best[mode] = NUMBERS.map(zeros);
+      shown[mode] = NUMBERS.map(zeros);
+      failRaised[mode] = NUMBERS.map(() => new Set());
     }
   };
+  const clearedOn = NUMBERS.map(() => 0); // 島ごとの、クリアした回の数
   const seen = { first: 0, again: 0, record: 0, noRecord: 0, up: 0, noUp: 0, failed: 0, fromSave: 0, markedAfterFail: 0, reloads: 0 };
   reset();
-  for (let n = 0; n < 1200; n += 1) {
-    if (n % 100 === 0) reset();
+  for (let n = 0; n < 1200 * N; n += 1) {
+    if (n % (100 * N) === 0) reset();
     const mode = rng.pick(MODES);
-    const opens = P.map(data.progress, mode).islands[0].stages.filter((x) => x.open).map((x) => x.stage);
+    const openIslands = Array.from(P.map(data.progress, mode).islands).filter((i) => i.open);
+    const target = rng.int(2) ? openIslands[openIslands.length - 1] : rng.pick(openIslands);
+    const k = target.island - 1;
+    const opens = target.stages.filter((x) => x.open).map((x) => x.stage);
     const from = rng.int(3) ? opens[opens.length - 1] : rng.pick(Array.from(opens));
     const stopAt = rng.int(3) === 0 ? from + rng.int(11 - from) : 0;
     const clumsy = rng.int(5); // この回の下手さ
-    let state = E.create({ seed: n, mode, island: 1, stage: from, progress: data.progress });
+    let state = E.create({ seed: n, mode, island: k + 1, stage: from, progress: data.progress });
     assert.equal(state.stage, from);
     if (from === SAVE_STAGE) seen.fromSave += 1;
     const apply = (action) => {
@@ -883,10 +1086,10 @@ test('D-069・D-070(8)：1面め・6面めから、両方のモードを混ぜ�
       for (const e of r.events) {
         if (e.type === 'stageRated') {
           const at = state.stage - 1;
-          bestStars[mode][at] = Math.max(bestStars[mode][at], valueOf(e.label));
-          if (e.score > best[mode][at]) {
-            best[mode][at] = e.score;
-            failRaised[mode].add(at);
+          bestStars[mode][k][at] = Math.max(bestStars[mode][k][at], valueOf(e.label));
+          if (e.score > best[mode][k][at]) {
+            best[mode][k][at] = e.score;
+            failRaised[mode][k].add(at);
           }
           data.progress = P.addStars(data.progress, state).progress;
         }
@@ -899,7 +1102,7 @@ test('D-069・D-070(8)：1面め・6面めから、両方のモードを混ぜ�
         apply({ type: 'giveUp' });
         break;
       }
-      const moves = answer(mode, stage).moves;
+      const moves = answer(mode, stage, k + 1).moves;
       if (rng.int(5) < clumsy) {
         const block = rng.pick(Array.from(state.board.blocks));
         if (mode === 'dopa') apply({ type: 'item', item: 'bomb', x: block.x, y: block.y });
@@ -930,40 +1133,42 @@ test('D-069・D-070(8)：1面め・6面めから、両方のモードを混ぜ�
     const added = P.addRun(data.progress, state);
     assert.deepEqual(plain(data.progress), kept, '渡した progress を書き換えた');
     const cleared = result.cleared;
-    const score = total(best[mode]);
-    const before = total(shown[mode]);
+    const score = total(best[mode][k]);
+    const before = total(shown[mode][k]);
     const want = {
-      island: 1,
-      label: 'ステージ 1',
+      island: k + 1,
+      label: `ステージ ${k + 1}`,
       cleared,
-      stages: best[mode].map((points, j) => ({
+      stages: best[mode][k].map((points, j) => ({
         stage: j + 1,
-        stars: Math.min(3, bestStars[mode][j]),
-        crown: bestStars[mode][j] > 3,
+        stars: Math.min(3, bestStars[mode][k][j]),
+        crown: bestStars[mode][k][j] > 3,
         score: points,
-        up: cleared && shown[mode][j] > 0 && points > shown[mode][j],
+        up: cleared && shown[mode][k][j] > 0 && points > shown[mode][k][j],
       })),
       score,
       before,
       record: cleared && before > 0 && score > before,
-      gold: bestStars[mode].every((v) => v >= 3),
+      gold: bestStars[mode][k].every((v) => v >= 3),
     };
     assert.deepEqual(plain(added.island), want, `${n}回め ${mode} ${from}面から`);
     if (cleared) {
+      clearedOn[k] += 1;
       seen[before ? 'again' : 'first'] += 1;
       if (before) seen[want.record ? 'record' : 'noRecord'] += 1;
       if (before) seen[want.stages.some((x) => x.up) ? 'up' : 'noUp'] += 1;
-      if (want.stages.some((x, j) => x.up && failRaised[mode].has(j) && (j + 1 < from))) seen.markedAfterFail += 1;
-      shown[mode] = [...best[mode]];
-      failRaised[mode].clear();
+      if (want.stages.some((x, j) => x.up && failRaised[mode][k].has(j) && (j + 1 < from))) seen.markedAfterFail += 1;
+      shown[mode][k] = [...best[mode][k]];
+      failRaised[mode][k].clear();
     } else seen.failed += 1;
     data.progress = added.progress;
     assert.equal(data.progress.shards, shards, `${n}回め：かけら`);
-    assert.deepEqual(plain(data.progress.scores[mode][0]), best[mode]);
-    assert.deepEqual(plain(data.progress.shown[mode][0]), shown[mode]);
+    // 遊んでいない島の行も、毎回くらべる
+    assert.deepEqual(plain(data.progress.scores[mode]), best[mode]);
+    assert.deepEqual(plain(data.progress.shown[mode]), shown[mode]);
     for (const m of MODES) {
-      assert.equal(P.map(data.progress, m).islands[0].score, total(best[m]));
-      assert.equal(P.view(data.progress).scores[m], total(best[m]));
+      assert.deepEqual(Array.from(P.map(data.progress, m).islands, (i) => i.score), best[m].map(total));
+      assert.equal(P.view(data.progress).scores[m], total(best[m].map(total)));
     }
     if (rng.int(6) === 0) {
       const read = S.parse(S.serialize(data));
@@ -973,24 +1178,32 @@ test('D-069・D-070(8)：1面め・6面めから、両方のモードを混ぜ�
     }
   }
   assert.ok(Object.values(seen).every((v) => v > 10), JSON.stringify(seen));
+  assert.ok(clearedOn.every((v) => v > 30), `どの島もクリアしている：${clearedOn}`);
 });
 
 test('D-070(7)・11.6節：scores・shown がない保存も、長さや中身のおかしい保存も読めて、ほかの面・★・かけらは残る', () => {
-  const stars = { normal: [[3, 3, 3, 3, 3, 2, 0, 0, 0, 0]], dopa: [[4, 0, 0, 0, 0, 0, 0, 0, 0, 0]] };
+  // ★の行は島の数だけ（2つめから先の行は、別の中身）
+  const stars = {
+    normal: NUMBERS.map((k) => (k === 1 ? [3, 3, 3, 3, 3, 2, 0, 0, 0, 0] : Array(10).fill(k % 4 || 4))),
+    dopa: NUMBERS.map((k) => (k === 1 ? [4, 0, 0, 0, 0, 0, 0, 0, 0, 0] : Array(10).fill((k + 1) % 4 || 4))),
+  };
+  const blank = () => padRows([]);
   const text = (extra) => JSON.stringify({ format: 2, progress: { shards: 77, stars, ...extra }, sound: true });
   const none = S.parse(text({}));
   assert.equal(none.broken, false);
-  assert.deepEqual([plain(none.data.progress.scores), plain(none.data.progress.shown)], [{ normal: [zeros()], dopa: [zeros()] }, { normal: [zeros()], dopa: [zeros()] }]);
+  assert.deepEqual([plain(none.data.progress.scores), plain(none.data.progress.shown)], [{ normal: blank(), dopa: blank() }, { normal: blank(), dopa: blank() }]);
   assert.deepEqual([plain(none.data.progress.stars), none.data.progress.shards], [stars, 77]);
   const odd = [10, -1, 1.5, '30', null, 40, {}, true, 1e300, 90];
   const cleaned = [10, 0, 0, 0, 0, 40, 0, 0, 0, 90];
   for (const key of ['scores', 'shown']) {
     for (const [table, want] of [
-      [{ normal: [odd], dopa: [[5]] }, { normal: [cleaned], dopa: [[5, 0, 0, 0, 0, 0, 0, 0, 0, 0]] }],
-      [{ normal: [Array(30).fill(7), Array(10).fill(9)] }, { normal: [Array(10).fill(7)], dopa: [zeros()] }],
-      [{ normal: 'x', dopa: [null] }, { normal: [zeros()], dopa: [zeros()] }],
-      [5, { normal: [zeros()], dopa: [zeros()] }],
-      [null, { normal: [zeros()], dopa: [zeros()] }],
+      [{ normal: [odd], dopa: [[5]] }, { normal: padRows([cleaned]), dopa: padRows([[5, 0, 0, 0, 0, 0, 0, 0, 0, 0]]) }],
+      [{ normal: NUMBERS.map(() => odd) }, { normal: NUMBERS.map(() => cleaned), dopa: blank() }],
+      // 長すぎる行は面の数まで、島の数より多い行は落とす
+      [{ normal: [Array(30).fill(7), ...Array(N).fill(Array(10).fill(9))] }, { normal: padRows([Array(10).fill(7), ...Array(N - 1).fill(Array(10).fill(9))]), dopa: blank() }],
+      [{ normal: 'x', dopa: [null] }, { normal: blank(), dopa: blank() }],
+      [5, { normal: blank(), dopa: blank() }],
+      [null, { normal: blank(), dopa: blank() }],
     ]) {
       const read = S.parse(text({ [key]: table }));
       assert.equal(read.broken, false);

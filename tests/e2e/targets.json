@@ -12,16 +12,164 @@
   "preset": "moved"
  },
  {
+  "screen": "title",
+  "preset": "resume"
+ },
+ {
+  "screen": "title",
+  "preset": "busy"
+ },
+ {
+  "screen": "map",
+  "preset": null
+ },
+ {
+  "screen": "map",
+  "preset": "normal"
+ },
+ {
+  "screen": "map",
+  "preset": "pick"
+ },
+ {
+  "screen": "map",
+  "preset": "dopa"
+ },
+ {
+  "screen": "map",
+  "preset": "save"
+ },
+ {
+  "screen": "map",
+  "preset": "full"
+ },
+ {
+  "screen": "map",
+  "preset": "two"
+ },
+ {
   "screen": "play",
   "preset": null
  },
  {
   "screen": "play",
-  "preset": "mid"
+  "preset": "normal"
+ },
+ {
+  "screen": "play",
+  "preset": "big"
+ },
+ {
+  "screen": "play",
+  "preset": "save"
  },
  {
   "screen": "play",
   "preset": "last"
+ },
+ {
+  "screen": "play",
+  "preset": "item"
+ },
+ {
+  "screen": "play",
+  "preset": "rocket"
+ },
+ {
+  "screen": "play",
+  "preset": "dopa"
+ },
+ {
+  "screen": "play",
+  "preset": "wall"
+ },
+ {
+  "screen": "play",
+  "preset": "wall-dopa"
+ },
+ {
+  "screen": "play",
+  "preset": "rainbow"
+ },
+ {
+  "screen": "play",
+  "preset": "rainbow-dopa"
+ },
+ {
+  "screen": "play",
+  "preset": "rainbow-wall"
+ },
+ {
+  "screen": "play",
+  "preset": "blocked"
+ },
+ {
+  "screen": "play",
+  "preset": "streak"
+ },
+ {
+  "screen": "play",
+  "preset": "call"
+ },
+ {
+  "screen": "play",
+  "preset": "call-big"
+ },
+ {
+  "screen": "play",
+  "preset": "stuck"
+ },
+ {
+  "screen": "play",
+  "preset": "warn"
+ },
+ {
+  "screen": "play",
+  "preset": "over"
+ },
+ {
+  "screen": "play",
+  "preset": "over-item"
+ },
+ {
+  "screen": "clear",
+  "preset": null
+ },
+ {
+  "screen": "clear",
+  "preset": "great"
+ },
+ {
+  "screen": "clear",
+  "preset": "best"
+ },
+ {
+  "screen": "clear",
+  "preset": "item"
+ },
+ {
+  "screen": "clear",
+  "preset": "close"
+ },
+ {
+  "screen": "clear",
+  "preset": "good"
+ },
+ {
+  "screen": "clear",
+  "preset": "plain"
+ },
+ {
+  "screen": "clear",
+  "preset": "dopa"
+ },
+ {
+  "screen": "finale",
+  "preset": null
+ },
+ {
+  "screen": "finale",
+  "preset": "dopa"
  },
  {
   "screen": "result",
@@ -33,6 +181,46 @@
  },
  {
   "screen": "result",
+  "preset": "up"
+ },
+ {
+  "screen": "result",
+  "preset": "gold"
+ },
+ {
+  "screen": "result",
   "preset": "miss"
+ },
+ {
+  "screen": "result",
+  "preset": "miss-front"
+ },
+ {
+  "screen": "result",
+  "preset": "dopa"
+ },
+ {
+  "screen": "result",
+  "preset": "model"
+ },
+ {
+  "screen": "result",
+  "preset": "all"
+ },
+ {
+  "screen": "album",
+  "preset": null
+ },
+ {
+  "screen": "album",
+  "preset": "empty"
+ },
+ {
+  "screen": "album",
+  "preset": "half"
+ },
+ {
+  "screen": "album",
+  "preset": "full"
  }
 ]

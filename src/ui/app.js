@@ -32,9 +32,7 @@
   // 画面の一覧（tools/shot.mjs と e2e が読む）
   // clear（面の終わり）は、プレイ画面に札を重ねたもの。遊んでいる途中は play のままで、見本として開いたときだけ clear になる
   var SCREENS = ['title', 'map', 'play', 'clear', 'finale', 'result', 'album'];
-  // 見本と自己テストに出す盤の id（面の順）。1つめのステージの割り当て
-  var BOARDS = Dopa.boards.islands[0];
-  // その通常の盤の解き方（見本と自己テスト用。node tools/boards.mjs --check が出すもの）。[ブロックの id, x, y]。
+  // 1つめのステージの、通常の盤の解き方（見本と自己テスト用。node tools/boards.mjs --check が出すもの）。[ブロックの id, x, y]。
   // 盤が変わって合わなくなったら、見本が例外で落ちて気づく
   var SOLUTION = {
     n004: [[10, 2, 3], [2, 0, 1], [7, 2, 0], [8, 4, 3], [9, 3, 5], [12, 2, 0], [13, 2, 0], [0, 3, 0], [1, 3, 3], [3, 2, 0], [4, 0, 1], [5, 2, 0], [6, 3, 0], [10, 4, 3], [11, 0, 3], [14, 2, 0]],
@@ -58,9 +56,9 @@
   var GREAT = { mode: 'normal', solve: 3, detours: { 3: [0, 2] }, moves: 19 };
   // 10面を消し切って、評価がいろいろ（result を見本なしで開いたとき）
   var MIXED = { mode: 'normal', solve: 11, detours: { 2: [0, 2], 3: [0, 10], 4: [12, 2], 6: [0, 2], 7: [10, 8], 9: [6, 3] } };
-  // 続きの見本：1つめの島の3面めの途中
+  // 続きの見本：1つめのステージの3面めの途中
   var LEFT = { mode: 'normal', from: THIRD, moves: 8 };
-  // 一覧の見本の、面ごとの★とスコア（1つめの島の、1面めから）
+  // 一覧の見本の、面ごとの★とスコア（1面めから）
   var HALFWAY = { stars: [3, 2, 4, 1, 3], scores: [1840, 1520, 2960, 980, 2310] };
   // 前に1度クリアしたときの分（MIXED とくらべて、3・6・8面めだけ低い）
   var SECOND = { stars: [4, 3, 1, 2, 4, 3, 2, 2, 3, 4], scores: [3250, 2310, 1120, 2140, 2180, 2890, 1980, 1760, 1820, 5760] };
@@ -71,18 +69,21 @@
     { screen: 'title', preset: 'series-link', series: 'link' },
     { screen: 'title', preset: 'moved', series: 'moved' },
     // left：残っている途中の回（run と同じ作り方）
-    // map：一覧のモード。marks：そのモードの1つめの島の★とスコア。pick：押しておく面
+    // map：一覧のモード。marks：そのモードの★とスコア（1つめのステージの分。配列なら、ステージの順に）。pick：押しておく面
     // dopa：ドパモードの★とスコア（図鑑だけ）
     // saved：積み上げたもの [かけら, 始めのアイテムの選び, 記録]。かけら 340 は、2つめの模型の始めのほう（残りの文がいちばん長い）
     { screen: 'title', preset: 'resume', left: LEFT, saved: [340] },
     // いちばん混む形：続き、始めのアイテム2つ、シリーズのリンク
-    { screen: 'title', preset: 'busy', series: 'link', left: LEFT, saved: [12860, ['bomb', 'rocket']] },
+    { screen: 'title', preset: 'busy', series: 'link', left: LEFT, saved: [20660, ['bomb', 'rocket']] },
     { screen: 'map', preset: 'normal', map: 'normal', marks: HALFWAY, left: { mode: 'normal', from: { stage: 6 }, moves: 5 } },
     // 8面めの途中で、上の段の面を押したところ（いちばん字が多い）
     { screen: 'map', preset: 'pick', map: 'normal', marks: { stars: [3, 2, 4, 1, 3, 3, 2], scores: [1840, 1520, 2960, 980, 2310, 2450, 1730] }, left: { mode: 'normal', from: { stage: 8 }, moves: 5 }, look: { pick: 3 } },
     { screen: 'map', preset: 'dopa', map: 'dopa', marks: { stars: [4, 4, 3, 4, 4, 3, 4], scores: [2140, 2480, 1960, 2820, 2050, 2390, 3110] } },
     { screen: 'map', preset: 'save', map: 'normal', marks: HALFWAY },
-    { screen: 'map', preset: 'full', map: 'normal', marks: GOLD },
+    // できているステージが、全部★3つ
+    { screen: 'map', preset: 'full', map: 'normal', marks: Dopa.config.islands.map(function () { return GOLD; }) },
+    // ステージが2つ開いていて、2つめの3面めの途中
+    { screen: 'map', preset: 'two', map: 'normal', marks: [SECOND, { stars: [3, 2], scores: [2060, 1490] }], left: { mode: 'normal', island: 2, from: { stage: 3 }, then: [[7, 0, 5]] } },
     { screen: 'play', preset: 'normal', run: { mode: 'normal', from: THIRD } },
     { screen: 'play', preset: 'big', run: { mode: 'normal', from: { stage: 10, items: { hammer: 1, bomb: 1, rocket: 1 } } } },
     // 6面めに入ったところ
@@ -92,6 +93,13 @@
     { screen: 'play', preset: 'item', run: { mode: 'normal', from: THIRD }, look: { held: 'bomb', aim: { x: 3, y: 4 } } },
     { screen: 'play', preset: 'rocket', run: { mode: 'normal', from: { stage: 3, items: { hammer: 1, rocket: 1 } } }, look: { held: 'rocket', aim: { x: 2, y: 3, dir: 'col' } } },
     { screen: 'play', preset: 'dopa', run: { mode: 'dopa' } },
+    // かべのある盤。ドパモードは、はじめてかべが出る面（説明が出る）
+    { screen: 'play', preset: 'wall', run: { mode: 'normal', island: 2, from: THIRD } },
+    { screen: 'play', preset: 'wall-dopa', run: { mode: 'dopa', island: 2 } },
+    // にじのある盤。ドパモードは、はじめてにじが出る面（説明が出る）。8面めは、にじとかべ
+    { screen: 'play', preset: 'rainbow', run: { mode: 'normal', island: 3, from: THIRD } },
+    { screen: 'play', preset: 'rainbow-dopa', run: { mode: 'dopa', island: 3 } },
+    { screen: 'play', preset: 'rainbow-wall', run: { mode: 'normal', island: 3, from: { stage: 8 } } },
     { screen: 'play', preset: 'blocked', run: { mode: 'dopa' }, look: { blocked: 3 } },
     {
       screen: 'play',
@@ -142,8 +150,8 @@
     { screen: 'result', preset: 'dopa', run: { mode: 'dopa', until: 'result' }, had: [3900] },
     // この回で「きょうりゅう」ができて、余りが「ロケット」に入った
     { screen: 'result', preset: 'model', run: MIXED, had: [560, { bestStage: 8, bestStreak: 30 }] },
-    // 6つともできたあと
-    { screen: 'result', preset: 'all', run: MIXED, had: [9100] },
+    // ぜんぶできたあと
+    { screen: 'result', preset: 'all', run: MIXED, had: [16900] },
     { screen: 'album', preset: 'empty' },
     { screen: 'album', preset: 'half', map: 'normal', marks: HALFWAY, saved: [1360, ['bomb'], { bestStage: 6, bestStreak: 24 }] },
     { screen: 'album', preset: 'full', map: 'normal', marks: GOLD, dopa: GOLD, saved: [48260, [], { clears: 128, bestStage: 10, bestStreak: 148 }] },
@@ -159,7 +167,7 @@
 
   // seriesKind：見本で上書きしたシリーズの見分け（undefined なら location.hostname で決める）
   // state：いまの回。look：見本の途中の形。map：一覧のモード。still：見本として開いた（動かない）
-  var app = { screen: 'title', map: 'normal', seriesKind: undefined, state: null, look: null, still: false, solution: SOLUTION, boards: BOARDS, createFixed: createFixed, changed: changed, toMap: toMap };
+  var app = { screen: 'title', map: 'normal', seriesKind: undefined, state: null, look: null, still: false, solution: SOLUTION, createFixed: createFixed, changed: changed, toMap: toMap };
 
   // 回の状態が変わった。プレイ画面（src/ui/play.js の setState）が呼ぶ
   function changed(state) {
@@ -181,19 +189,20 @@
     return r.state;
   }
 
-  // 見本と自己テストの回を始める（1つめのステージ。盤は面ごとに決まっている）
-  function createFixed(mode, from, seed) {
-    return Dopa.engine.create({ seed: seed || 1, mode: mode, island: 1, from: from });
+  // 見本と自己テストの回を始める（盤は面ごとに決まっている）。island を省くと、1つめのステージ
+  function createFixed(mode, from, seed, island) {
+    return Dopa.engine.create({ seed: seed || 1, mode: mode, island: island || 1, from: from });
   }
 
   // 見本の回：決まった操作を順に指す。
+  // - island：何番めのステージか（省くと1）。solve と moves は、解き方のある1つめのステージだけ。ほかは then と until を使う
   // - solve：この面に着くまで、解き方のとおりに消し切る（面の数より大きければ、結果まで）。moves：着いた面の解き方の、始めの何手か（then は、そのあとの手、use は、そのあとに使うアイテム）
   // - detours：{ 面: [何手めのあと, 手数] }。そこで、1個を行ったり来たりさせて手数を使う（れんぞくも途切れる）
   // - until：その局面まで進める（出せるものを出し、出せるものがなくなったら、数を足したハンマーで壊す）。
   // - quit：最後に、止まるか、もう消し切れなくなるまで置き直して「おわる」
   // clears：消し切った形（clear の state）を、順にためる配列
   function playOut(run, clears) {
-    var state = createFixed(run.mode, run.until && run.mode === 'normal' ? { items: { hammer: 99 } } : run.from, run.seed);
+    var state = createFixed(run.mode, run.until && run.mode === 'normal' ? { items: { hammer: 99 } } : run.from, run.seed, run.island);
     var note = function () { if (clears && state.phase === 'clear') clears.push(state); };
     var solve = function (count) {
       var stage = state.stage;
@@ -289,11 +298,11 @@
     return false;
   }
 
-  // 1つめの島の★とスコアを入れる（見本だけ）。shown：前にクリアしたときのスコア
+  // ★とスコアを入れる（見本だけ）。marks は1つめのステージの分か、ステージの順の配列。shown：前にクリアしたときのスコア
   function mark(mode, marks) {
     var P = Dopa.progress;
     var old = ui.saved.data.progress;
-    var put = function (clean, key) { var table = {}; table[mode] = [marks[key] || []]; return clean(Object.assign({}, old[key], table)); };
+    var put = function (clean, key) { var table = {}; table[mode] = [].concat(marks).map(function (m) { return m[key] || []; }); return clean(Object.assign({}, old[key], table)); };
     ui.saved.data.progress = Object.assign({}, old, { stars: put(P.cleanStars, 'stars'), scores: put(P.cleanScores, 'scores'), shown: put(P.cleanScores, 'shown') });
   }
 

@@ -4,6 +4,8 @@
 
 const test = require('node:test');
 const assert = require('node:assert/strict');
+const fs = require('node:fs');
+const os = require('node:os');
 const path = require('node:path');
 const { spawnSync } = require('node:child_process');
 const { loadPoolEngine, ROOT } = require('../helpers/engine.js');
@@ -171,8 +173,59 @@ test('many・stats：シードの順に n 回。分けて回しても同じ。�
   assert.deepEqual(s, { n: 2, clearRate: 0.5, bestStreakMean: 25, movesMean: 75, stageMean: 3.5, scoreMean: 500, shardsMean: 200, unfinished: 1, gradeShares: { best: 1 / 5, great: 2 / 5, close: 1 / 5, good: 0, plain: 1 / 5 } });
 });
 
+// ---- tools/sim.mjs ----
+const sim = (...args) => {
+  const { status, stdout, stderr } = spawnSync(process.execPath, [path.join(ROOT, 'tools', 'sim.mjs'), ...args.flat()], { encoding: 'utf8' });
+  return { status, stdout, stderr };
+};
+
 test('tools/sim.mjs：引数の間違いは終了コード2', () => {
-  const run = (...args) => spawnSync(process.execPath, [path.join(ROOT, 'tools', 'sim.mjs'), ...args], { encoding: 'utf8' });
-  for (const args of [['--nn'], ['--n', 'x'], ['--n=5'], ['--rate', '0'], ['--workers', '0']]) assert.equal(run(...args).status, 2, args.join(' '));
-  assert.equal(run('--help').status, 0);
+  const work = path.join(os.tmpdir(), 'dopa-sim-never');
+  const bad = [
+    ['--nn'], ['--n', 'x'], ['--n=5'], ['--rate', '0'], ['--workers', '0'], ['--boards', '0'],
+    ...['0/6', '7/6', '1', '1/0', 'x/6', '1.5/6'].map((part) => ['--part', part, '--work', work]),
+    ['--part'], ['--part', '1/6'], ['--merge'], ['--merge', '--work'], ['--work', work], ['--part', '1/6', '--merge', '--work', work],
+  ];
+  for (const args of bad) assert.equal(sim(args).status, 2, args.join(' '));
+  assert.ok(!fs.existsSync(work));
+  assert.equal(sim('--help').status, 0);
+});
+
+test('tools/sim.mjs：--part で分けて --merge した表・合否・終了コードが、分けないときと、時間の行のほか1文字も同じ（順・--workers・分ける数がちがっても）。足りない・混ぜられない結果は、理由を言って終了コード2', (t) => {
+  const root = fs.mkdtempSync(path.join(os.tmpdir(), 'dopa-sim-'));
+  t.after(() => fs.rmSync(root, { recursive: true, force: true }));
+  const FEW = ['--n', '10', '--boards', '1'];
+  const work = ['--work', path.join(root, 'new', 'work')];
+  const refused = (args, ...words) => {
+    const { status, stdout, stderr } = sim(args);
+    assert.deepEqual([status, stdout], [2, ''], args.join(' '));
+    for (const word of words) assert.ok(stderr.includes(word), `「${word}」がない：${stderr}`);
+  };
+  refused(['--merge', ...work], '--part の結果がありません');
+  // 4つに分けた4つめ・2つめと、2つに分けた1つめで、ちょうど全部
+  const part = (value, workers) => {
+    const { status, stderr, stdout } = sim(FEW, '--part', value, work, '--workers', workers);
+    assert.deepEqual([status, stderr], [0, ''], value);
+    assert.doesNotMatch(stdout, /^結果:/m, '1つだけの結果を、全体の合否と読ませない');
+  };
+  part('4/4', '3');
+  part('1/2', '4');
+  refused([...FEW, '--merge', ...work], '--part 2/4');
+  part('2/4', '2');
+  const lines = ({ stdout }) => stdout.split('\n').filter((line) => !line.startsWith('かかった時間: '));
+  const [whole, merged] = [sim(FEW), sim(FEW, '--merge', work)];
+  assert.match(merged.stdout, /\n結果: \d+\/7 合格\n$/);
+  assert.deepEqual([lines(merged), merged.status, merged.stderr], [lines(whole), whole.status, '']);
+
+  // 回数・倍率・エンジンの中身のちがう結果
+  refused(['--merge', ...work], '回数（', '10回・盤1つ1回', '4000回・盤1つ80回');
+  refused([...FEW, '--rate', '1.6', '--merge', ...work], '--rate', '1.6');
+  const file = path.join(work[1], 'sim-2-4.json');
+  const good = fs.readFileSync(file, 'utf8');
+  const made = JSON.parse(good);
+  const engine = Object.keys(made.basis).find((key) => key.includes('src/engine/'));
+  fs.writeFileSync(file, JSON.stringify({ ...made, basis: { ...made.basis, [engine]: 'x' } }));
+  refused([...FEW, '--merge', ...work], 'sim-2-4.json：src/engine/ の中身 がちがう');
+  fs.writeFileSync(file, good.slice(0, 50));
+  refused([...FEW, '--merge', ...work], 'sim-2-4.json：読めない');
 });

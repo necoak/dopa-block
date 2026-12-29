@@ -175,6 +175,23 @@ html:has(#app:is([data-screen="play"], [data-screen="clear"])) { overscroll-beha
   border-radius: 24%;
   background: var(--board-cell);
 }
+/* かべ。濃い灰紫の、平たい1色（D-074・D-084）。つながる側（play.js の drawWall）は、すき間も丸みもない */
+.wall {
+  position: absolute;
+  left: calc(var(--cell) * var(--x));
+  top: calc(var(--cell) * var(--y));
+  width: var(--cell);
+  height: var(--cell);
+  --gap-wall: calc(var(--cell) * 0.035);
+  --round: calc(var(--cell) * 0.2);
+}
+.wall::before {
+  content: "";
+  position: absolute;
+  inset: calc(var(--gap-wall) * var(--top, 1)) calc(var(--gap-wall) * var(--right, 1)) calc(var(--gap-wall) * var(--bottom, 1)) calc(var(--gap-wall) * var(--left, 1));
+  border-radius: calc(var(--round) * var(--top, 1) * var(--left, 1)) calc(var(--round) * var(--top, 1) * var(--right, 1)) calc(var(--round) * var(--bottom, 1) * var(--right, 1)) calc(var(--round) * var(--bottom, 1) * var(--left, 1));
+  background: var(--board-solid);
+}
 .board .gate { transition: box-shadow 80ms; }
 .board .gate.lit {
   z-index: 3;
@@ -495,6 +512,8 @@ html:has(#app:is([data-screen="play"], [data-screen="clear"])) { overscroll-beha
 }
 .streak b { font-size: calc(var(--streak) * 0.74); font-variant-numeric: tabular-nums; }
 .streak span { font-size: calc(var(--streak) * 0.36); }
+/* にじの説明は長いので、1行に入る大きさまで */
+.streak[data-rainbow-note] span { font-size: min(calc(var(--streak) * 0.36), calc((min(100vw, var(--app-max)) - 24px) / 14)); }
 .streak.big { color: var(--accent-deep); }
 .streak.big b { font-size: calc(var(--streak) * 0.96); }
 .streak.big span { font-size: calc(var(--streak) * 0.48); }

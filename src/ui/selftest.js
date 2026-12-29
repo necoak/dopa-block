@@ -315,6 +315,203 @@
     return listResult(bad, count + '個、最小 ' + min + 'px');
   });
 
+  // ---- 【動き】の項目の時計 ----
+  // 画面なしの WebKit は1コマ描くのに0.5〜1.8秒かかることがあり、そのあいだに予定がたまる。たまった予定がまとめて動くと、
+  // 「札が出てから 500ms 以内」「メダル → 字の順」のような項目が、画面のテンポではなく、描くのを待った長さを測ってしまう（D-102 の原因B）。
+  // そこで【動き】のあいだは、setTimeout・requestAnimationFrame・performance.now・要素の動き（animate）を、1つの時計で進める：
+  // - 予定は、決めた時刻の順に1つずつ動かす。そのとき時計は、ちょうどその予定の時刻を指す（描くのを待って遅れた分は数えない）。
+  //   確かめる側の待ち（sleep・until）も同じ列に並ぶので、遅れたあとでも、途中の形を1つも飛ばさずに見る
+  // - 要素の動きは、予定を動かす前に、始まりから時計で何ミリ秒めかの所へ合わせる
+  // - 画面の計算そのものが遅い（1つの処理が長い）ときは、その分だけ時計も進む。時間の上限は、これまでどおり効く
+  // 時計が、本当の時刻より先へ進むことはない（早送りはしない）。ブラウザの種類では分けない。
+  ui.testClock = (function () {
+    var FRAME = 1000 / 60;
+    var FIRST_ID = 1e9; // 本物の予約の番号と重ならないように
+    // たまった予定は、描くのを挟まずに続けて動かす（1つごとに挟むと、描くのを待つ長さが、予定の数だけかかる）。この長さまで
+    var BATCH = 150;
+    var HOPS = 40; // 1つ動かしたあと、それを待っていた確かめ（await のつながり）が動き終わるまでの、Promise の段の数
+    var real = {
+      now: performance.now.bind(performance),
+      set: window.setTimeout.bind(window),
+      clear: window.clearTimeout.bind(window),
+      frame: window.requestAnimationFrame.bind(window),
+      unframe: window.cancelAnimationFrame.bind(window),
+      animate: Element.prototype.animate,
+    };
+    var current = Object.getOwnPropertyDescriptor(Animation.prototype, 'currentTime');
+    var state = Object.getOwnPropertyDescriptor(Animation.prototype, 'playState');
+    var on = false;
+    var queue = []; // 予定 { id, at, run }
+    var moves = []; // 動いている要素 { anim, from: 始まりの時刻, end: 長さ, over: 時計で動かすのをやめたか }
+    var handed = {}; // 時計を止めたあと、本物の予約に渡したもの（番号 → 本物の番号）
+    var serial = FIRST_ID;
+    var time = 0; // 時計
+    var base = 0; // いまの処理が始まった時刻（時計と、本物）
+    var mark = 0;
+    var inside = false; // 処理の途中か
+    var running = false;
+    var alarm = 0;
+    var called = false; // 次の step を呼んである
+    var since = 0; // 続けて動かし始めた本物の時刻
+    var channel = new MessageChannel();
+    channel.port1.onmessage = function (e) {
+      if (e.data === 'end') { inside = false; return; }
+      since = real.now();
+      called = false;
+      step();
+    };
+    function hop(n) {
+      if (n) Promise.resolve(n - 1).then(hop);
+      else {
+        called = false;
+        step();
+      }
+    }
+
+    function first() { return queue.reduce(function (a, b) { return a && (a.at < b.at || (a.at === b.at && a.id < b.id)) ? a : b; }, null); }
+    function now() {
+      if (inside) time = Math.max(time, base + real.now() - mark);
+      else {
+        var next = first();
+        time = Math.max(time, next ? Math.min(next.at, real.now()) : real.now());
+      }
+      return time;
+    }
+    function begin(at) {
+      time = base = Math.max(time, at);
+      align();
+      mark = real.now();
+      inside = true;
+    }
+    // 次の予定の時刻に起きる（もう過ぎていれば、すぐ）
+    function arm() {
+      real.clear(alarm);
+      var next = on && first();
+      if (!next || called) return;
+      var wait = next.at - real.now();
+      if (wait > 0) alarm = real.set(function () { since = real.now(); step(); }, wait);
+      else {
+        called = true;
+        if (real.now() - since < BATCH) hop(HOPS);
+        else channel.port2.postMessage('step');
+      }
+    }
+    function step() {
+      var job = on && first();
+      if (!job) return;
+      if (job.at > real.now()) { arm(); return; }
+      queue.splice(queue.indexOf(job), 1);
+      begin(job.at);
+      channel.port2.postMessage('end');
+      running = true;
+      try {
+        job.run(time);
+      } finally {
+        running = false;
+        now();
+        arm();
+      }
+    }
+    function add(run, at) {
+      var job = { id: ++serial, at: at, run: run };
+      queue.push(job);
+      if (!running) arm();
+      return job.id;
+    }
+    function drop(id) {
+      if (handed[id]) real.clear(handed[id]);
+      queue = queue.filter(function (j) { return j.id !== id; });
+    }
+
+    // 要素の動きは、本物の時刻では進めず（pause）、時計の時刻をじかに入れる。動かしたまま時刻だけを合わせると、
+    // WebKit は描いたコマの時刻で形を決めることがあり、数ミリ秒の行きもどりが出る
+    function align() {
+      moves = moves.filter(function (m) {
+        if (m.over || !m.anim.effect.target.isConnected) return !m.over && time - m.from < m.end; // もう片付けたものは、見えない
+        if (time - m.from < m.end) {
+          current.set.call(m.anim, time - m.from);
+          return true;
+        }
+        m.anim.finish();
+        return false;
+      });
+    }
+    function watch(anim) {
+      var P = Animation.prototype;
+      var m = { anim: anim, from: now(), end: anim.effect.getComputedTiming().endTime, over: false };
+      // 確かめる側や画面が、動きを自分で止めたり終わらせたりしたら、そこからは時計で動かさない
+      ['pause', 'finish', 'cancel'].forEach(function (key) {
+        anim[key] = function () {
+          m.over = true;
+          P[key].call(anim);
+        };
+      });
+      // 外からは、動いているものとして見える
+      Object.defineProperty(anim, 'playState', {
+        configurable: true,
+        get: function () { return m.over ? state.get.call(anim) : now() - m.from < m.end ? 'running' : 'finished'; },
+      });
+      Object.defineProperty(anim, 'currentTime', {
+        configurable: true,
+        get: function () { return current.get.call(anim); },
+        set: function (ms) {
+          m.from = now() - ms;
+          current.set.call(anim, ms);
+        },
+      });
+      P.pause.call(anim);
+      current.set.call(anim, 0);
+      moves.push(m);
+    }
+    // 時計を止めるとき：残っている動きは、いまの所から本物の時刻で続ける
+    function release() {
+      moves.forEach(function (m) {
+        delete m.anim.playState;
+        delete m.anim.currentTime;
+        if (!m.over) m.anim.play();
+      });
+      moves = [];
+    }
+
+    return {
+      start: function () {
+        if (on) return;
+        on = true;
+        time = 0;
+        queue = [];
+        moves = [];
+        begin(real.now());
+        performance.now = now;
+        window.setTimeout = function (fn, ms) {
+          var more = Array.prototype.slice.call(arguments, 2);
+          return add(function () { fn.apply(window, more); }, now() + Math.max(0, Math.floor(ms) || 0));
+        };
+        window.requestAnimationFrame = function (fn) { return add(fn, (Math.floor(now() / FRAME) + 1) * FRAME); };
+        window.clearTimeout = function (id) { if (id > FIRST_ID) drop(id); else real.clear(id); };
+        window.cancelAnimationFrame = function (id) { if (id > FIRST_ID) drop(id); else real.unframe(id); };
+        Element.prototype.animate = function () {
+          var anim = real.animate.apply(this, arguments);
+          if (on) watch(anim);
+          return anim;
+        };
+      },
+      // 残っている予定は、残りの長さで本物の予約に渡す（取りやめは、前の番号のままで効く）
+      stop: function () {
+        if (!on) return;
+        var at = now();
+        on = false;
+        real.clear(alarm);
+        performance.now = real.now;
+        window.setTimeout = real.set;
+        window.requestAnimationFrame = real.frame;
+        Element.prototype.animate = real.animate;
+        queue.forEach(function (j) { handed[j.id] = real.set(function () { delete handed[j.id]; j.run(real.now()); }, j.at - at); });
+        queue = [];
+        release();
+      },
+    };
+  })();
+
   // ---- 実行 ----
 
   // 画面が分けて計算している途中なら（ui.screenBusy に Promise を置く。バランス検証など）、終わるのを待ってから測る。

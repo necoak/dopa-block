@@ -79,10 +79,11 @@
   }
   var WAY = { top: [0, -1], bottom: [0, 1], left: [-1, 0], right: [1, 0] };
   function goesOut(id, to) { return Boolean(Dopa.board.exitFrom(view().board, id, to)); }
-  // 手で組んだ盤で始める（見本ではなく、確かめる形を作るため）。list：[色, x, y, w, h]
-  function startWith(mode, w, h, exits, list) {
+  // 手で組んだ盤で始める（見本ではなく、確かめる形を作るため）。list：[色, x, y, w, h]、walls：かべ [x, y]（なければ省く）
+  function startWith(mode, w, h, exits, list, walls) {
     var s = Dopa.engine.create({ seed: 1, mode: mode, island: 1 });
     s = Object.assign({}, s, { board: { w: w, h: h, exits: exits, blocks: list.map(function (b, i) { return { id: i, color: b[0], x: b[1], y: b[2], w: b[3], h: b[4] }; }) } });
+    if (walls) s.board.walls = walls.map(function (c) { return { x: c[0], y: c[1] }; });
     var root = $('#app');
     root.textContent = '';
     ui.play.enter(root, s, { still: false });
@@ -156,6 +157,9 @@
       var n = $('[data-exit="' + e.color + '"]');
       if (!n || n.getAttribute('data-side') !== e.side || n.getAttribute('data-at') !== String(e.at) || n.getAttribute('data-len') !== String(e.len)) bad.push('出口 ' + e.color);
     });
+    var at = function (c) { return c.x + ',' + c.y; };
+    var walls = $all('[data-wall]').map(function (n) { return n.getAttribute('data-x') + ',' + n.getAttribute('data-y'); });
+    if (walls.join(' ') !== b.walls.map(at).join(' ')) bad.push('かべが ' + (walls.join(' ') || 'ない') + '（view は ' + (b.walls.map(at).join(' ') || 'なし') + '）');
     return bad.join(' / ');
   }
 
@@ -172,27 +176,29 @@
     return bad.join(' / ');
   }
 
-  // 引いている最中のブロックが、ほかのブロックに重なっていないか（つかむと3%大きく見せるので、その分は許す）
+  // 引いている最中のブロックが、ほかのブロックやかべに重なっていないか（つかむと3%大きく見せるので、その分は許す）
   function overlap(id) {
     var a = $('[data-block="' + id + '"]').getBoundingClientRect();
     var slack = cellPx() * 0.07;
-    return $all('[data-block]').filter(function (n) {
+    return $all('[data-block], [data-wall]').filter(function (n) {
       if (n.getAttribute('data-block') === String(id)) return false;
       var r = n.getBoundingClientRect();
       return Math.min(a.right, r.right) - Math.max(a.left, r.left) > slack && Math.min(a.bottom, r.bottom) - Math.max(a.top, r.top) > slack;
-    }).map(function (n) { return n.getAttribute('data-block'); });
+    }).map(function (n) { return n.getAttribute('data-block') || 'かべ' + n.getAttribute('data-x') + ',' + n.getAttribute('data-y'); });
   }
 
   // 動きの項目。開いている見本が preset のときだけ走らせ、終わったら（落ちても）元の形に戻す
   function moving(name, screen, preset, fn) {
     ui.registerSelfTest('【動き】' + name, async function (ctx) {
       if ((ctx.params.preset || null) !== preset) return SKIP;
+      ui.testClock.start(); // 描くのが遅い端末でも、画面のテンポだけを測る（selftest.js）
       try {
         return (await fn(ctx)) || true;
       } finally {
         ui.motionOverride = null;
         ui.sound.spy = null;
         ui.reopen();
+        ui.testClock.stop();
       }
     }, { screen: screen });
   }
@@ -303,12 +309,13 @@
   ui.registerSelfTest('プレイ：見本と自己テストの盤が、名前のとおりの盤', function () {
     var bad = [];
     ['normal', 'dopa'].forEach(function (mode) {
-      ui.app.boards[mode].forEach(function (id, i) {
-        if (id === null) return;
-        var data = Dopa.boards[mode].filter(function (d) { return d.id === id; })[0];
-        var got = data && Dopa.engine.view(ui.app.createFixed(mode, { stage: i + 1 })).board.blocks.map(function (b) { return [b.color, b.x, b.y, b.w, b.h]; });
-        if (JSON.stringify(got) !== JSON.stringify(data && data.blocks)) bad.push(id);
-        else if (!data) bad.push(id + ' がない');
+      Dopa.boards.islands.forEach(function (island, k) {
+        island[mode].forEach(function (id, i) {
+          var data = Dopa.boards[mode].filter(function (d) { return d.id === id; })[0];
+          var got = data && Dopa.engine.view(ui.app.createFixed(mode, { stage: i + 1 }, 1, k + 1)).board;
+          if (!data) bad.push(id + ' がない');
+          else if (JSON.stringify([got.blocks.map(function (b) { return [b.color, b.x, b.y, b.w, b.h]; }), got.walls.map(function (c) { return [c.x, c.y]; })]) !== JSON.stringify([data.blocks, data.walls || []])) bad.push(id);
+        });
       });
     });
     return bad.join() || true;
@@ -692,7 +699,7 @@
     for (var stage = 1; stage <= 3; stage++) {
       need(view().stage === stage, stage + '面にならない');
       if (stage === 1) await sleep(ui.timing().enter * 3);
-      ui.app.solution[ui.app.boards.normal[stage - 1]].forEach(function (m, i, all) {
+      ui.app.solution[Dopa.boards.islands[0].normal[stage - 1]].forEach(function (m, i, all) {
         // 1つも待たない。出すときは押し出して、指を画面に残したまま、次を別の指でつかむ
         var to = { x: m[1], y: m[2] };
         var pid = (i % 5) + 1;
@@ -735,7 +742,7 @@
 
   moving('10面めを消し切ると、お祝い → 結果。「ステージへ」1回で一覧へ', 'play', 'big', async function () {
     begin('normal', { stage: 10, items: FULL.items });
-    var way = ui.app.solution[ui.app.boards.normal[9]];
+    var way = ui.app.solution[Dopa.boards.islands[0].normal[9]];
     solve('n196', way.length, function () {
       var bad = mismatch() || wrongNumbers();
       need(!bad, bad);
@@ -745,6 +752,7 @@
     var score = view().score.run;
     need(await until(function () { return ui.app.screen === 'finale'; }, 4000), 'お祝いに着かない');
     await skipFinale();
+    need(await until(function () { return !$('[data-tally]'); }, 3000), '数え上げが終わらない'); // 動きを減らす設定では、始めから出そろっている
     var r = Dopa.engine.view(ui.app.state).result;
     need(r.movesUsed === way.length && r.score === score && r.bestStreak === best, '結果の数が違う');
     need(!wrongResult(), wrongResult());
@@ -1060,7 +1068,6 @@
         if (name === way || name === 'pop') for (var end = performance.now() + slow; performance.now() < end;); // 重い処理で遅れた
         if (name === 'clear') at.card = { left: ui.play.ghosts(), time: performance.now() };
       };
-      var watch = new MutationObserver(function () { if (!$('[data-ghost]') && !at.gone) at.gone = performance.now(); });
       var start = performance.now();
       if (way === 'out') pushOut(0, { x: 4, y: 0 }, 2, 1);
       else {
@@ -1068,12 +1075,13 @@
         tapCell(way === 'rocket' ? 0.5 : 4.5, 0.5);
       }
       need(view().phase === 'clear' && ui.play.ghosts() === 1, way + '：面が終わらない');
-      watch.observe($('[data-board]'), { childList: true, subtree: true });
-      try {
-        need(await until(function () { return at.card; }, 3000), way + '：札が出ない');
-      } finally {
-        watch.disconnect();
-      }
+      // 消えた時刻は、盤から外されるその瞬間に読む（あとから知らせを受けると、外したあとの処理の長さだけ、遅く読んでしまう）
+      var box = $('[data-ghost]').parentNode;
+      box.removeChild = function (n) {
+        if (n.hasAttribute('data-ghost') && !at.gone) at.gone = performance.now();
+        return Node.prototype.removeChild.call(this, n);
+      };
+      need(await until(function () { return at.card; }, 3000), way + '：札が出ない');
       var name = way + (slow ? '（遅れた）' : '');
       need(at.card.left === 0 && at.gone, name + '：最後のブロックが消える前に、札が出た');
       if (slow) need(at.card.time - at.gone > T.clearWait * 0.8, name + '：消えてから札まで ' + Math.round(at.card.time - at.gone) + 'ms');
@@ -1498,7 +1506,7 @@
   moving('通し：通常の10面を、引く操作だけで始めから結果まで', 'clear', 'best', function () {
     ui.motionOverride = 'normal';
     return wholeRun('normal', function (stage) {
-      var id = ui.app.boards.normal[stage - 1];
+      var id = Dopa.boards.islands[0].normal[stage - 1];
       solve(id, ui.app.solution[id].length);
       if ($('[data-moves]').getAttribute('data-moves') !== String(view().moves.left)) throw new Error(stage + '面：持ち手数の表示');
     });
@@ -2234,6 +2242,7 @@
       click('[data-go="map"]');
       again();
       need(ui.app.screen === 'result', '着いたばかりの連打で進んだ');
+      need(await until(function () { return !$('[data-tally]'); }, 3000), '数え上げが終わらない'); // 数え上げの途中の1回は、出そろうだけ（上の項目）
       await sleep(ui.timing().guard + 30);
       click('[data-go="map"]');
       need(ui.app.screen === 'map' && $('[data-map="' + v.mode + '"]') && !$('.map [data-resume]'), '一覧へ行けない');
@@ -2259,7 +2268,7 @@
     ui.saved.data.progress.scores = Dopa.progress.cleanScores({ normal: [[510, 520, 530, 540, 550]], dopa: [] });
     begin('normal', { stage: 6, items: FULL.items });
     for (var stage = 6; stage <= 10; stage++) {
-      var id = ui.app.boards.normal[stage - 1];
+      var id = Dopa.boards.islands[0].normal[stage - 1];
       solve(id, ui.app.solution[id].length);
       if (stage < 10) await skipCard();
     }
@@ -2312,7 +2321,7 @@
   ui.testKit = {
     enter: enter, settleMap: settleMap,
     $: $, sleep: sleep, until: until, need: need, view: view, point: point, fire: fire, middle: middle, blockOf: blockOf, tapBlock: tapBlock, solve: solve, tapOut: tapOut,
-    press: press, click: click, giveUp: giveUp, settlePlay: settlePlay, wrongHead: wrongHead, startWith: startWith, tapCell: tapCell, skipCard: skipCard, wrongCard: wrongCard, wrongNumbers: wrongNumbers, wrongResult: wrongResult, noKanji: noKanji, begin: begin, mismatch: mismatch, moving: moving,
+    press: press, click: click, giveUp: giveUp, settlePlay: settlePlay, wrongHead: wrongHead, startWith: startWith, tapCell: tapCell, skipCard: skipCard, wrongCard: wrongCard, wrongNumbers: wrongNumbers, wrongResult: wrongResult, noKanji: noKanji, begin: begin, mismatch: mismatch, floating: floating, overlap: overlap, pushOut: pushOut, cellPx: cellPx, moving: moving,
     $all: $all, look: look, crosses: crosses, skipFinale: skipFinale, lastOne: lastOne, dragTo: dragTo, putAside: putAside,
   };
 })();

@@ -6,6 +6,7 @@
 
 - 仕様：`docs/game-design.md`（変更できるのはPOだけ）
 - 開発計画と体制：`docs/dev-plan.md`
+- ステージを1つ足す手順：`docs/add-stage.md`（何を足すかの企画は `docs/stage-plan.md` 11節）
 - エンジンとUIの約束：`docs/api.md`（変更はPMの承認が必要）
 - タスクと割り当て表：`docs/backlog.md`（PMが更新）
 - 進捗：`docs/status.md`（PMOが更新。次のセッションのPOが最初に読む）
@@ -57,6 +58,7 @@ GitHubへの `git push` と `git pull` 以外の外部通信はしない。
 | ビルド | `node tools/build.mjs` |
 | テスト | `node --test tests/` |
 | 盤を作って解き、選んで書き出す（M1 で小さい版、M2 で全部） | `node tools/boards.mjs` |
+| 試遊用の1枚を作る（どの面からでも始められる「デバッグ」のボタン付き。`dist/` は変えない） | `node tools/debug.mjs --out <ファイル>` |
 | バランス検証 | `node tools/sim.mjs` |
 | 静的チェック | `node tools/check.mjs` |
 | 画面のスクリーンショットと自己テスト | `node tools/shot.mjs`（ヘッドレスChrome、`$CHROME_PATH`。幅320は `--sizes 320x568`） |
@@ -72,12 +74,12 @@ GitHubへの `git push` と `git pull` 以外の外部通信はしない。
 | パス | 持ち主 |
 | --- | --- |
 | `src/engine/`、`tests/engine/`、`tests/helpers/`、`tests/index.js`、`tools/sim.mjs`、`tools/boards.mjs` | dev-engine |
-| `src/ui/`、`src/styles/`、`src/index.html`、`tools/build.mjs`、`tools/minify.mjs`、`tools/shot.mjs`、`tests/build/` | dev-ui |
+| `src/ui/`、`src/styles/`、`src/index.html`、`tools/build.mjs`、`tools/minify.mjs`、`tools/shot.mjs`、`tools/debug.mjs`、`tools/debug-panel.js`、`tools/debug-panel.css`、`tests/build/` | dev-ui |
 | `tests/flow/`、`tests/static/`、`tools/check.mjs`、`tools/check-words.mjs`、`tools/gate.mjs`、`docs/qa/` | qa |
 | `tests/e2e/`（基準画像を含む）、`e2e.config.mjs`、`tools/e2e.mjs` | e2e（テストエージェント） |
 | `docs/backlog.md`、`docs/decisions.md`、`docs/api.md` | pm |
 | `docs/status.md` | pmo |
-| `docs/game-design.md`、`docs/stage-plan.md`、`docs/changelog.md`、`docs/dev-plan.md`、`docs/template.md`、`CLAUDE.md`、`README.md`、`.claude/`、`package.json`、`package-lock.json`、`.gitignore`、`template.json`、`tools/cloud-setup.sh`、`tools/init-game.mjs` | PO（メインセッション） |
+| `docs/game-design.md`、`docs/stage-plan.md`、`docs/add-stage.md`、`docs/plans/`、`docs/changelog.md`、`docs/dev-plan.md`、`docs/template.md`、`CLAUDE.md`、`README.md`、`.claude/`、`package.json`、`package-lock.json`、`.gitignore`、`template.json`、`tools/cloud-setup.sh`、`tools/init-game.mjs` | PO（メインセッション） |
 
 `docs/backlog.md` のタスクの状態の列（未着手・作業中・QA待ち・完了・差し戻し）、宿題の行の追加、PMに聞かれたことへのPOの返事、POの決定（`docs/decisions.md`）をそのまま写すだけの完了条件・割り当て表の直しは、POも書いてよい（起動の前後に書く。PMを毎回起動しなくて済むように）。タスクの分け直しや完了条件の作り直しは、PMに頼む。
 

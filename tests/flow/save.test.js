@@ -193,7 +193,7 @@ test('7節「かけら」：何度も閉じて読み直しながら模型を全�
       assert.equal(data.progress.shards, owed, `${mode}#${n}: かけらの合計`);
       assert.deepEqual(plain(data.runs), NO_RUNS());
     }
-    assert.ok(Array.from(P.view(data.progress).models).every((m) => m.done), `${mode}: 6つ`);
+    assert.ok(Array.from(P.view(data.progress).models).every((m) => m.done), `${mode}: 全部`);
     assert.ok(reloads > runsDone, '読み直していない');
   }
 });
@@ -201,7 +201,7 @@ test('7節「かけら」：何度も閉じて読み直しながら模型を全�
 // T-305 の条件3：画面の約束（docs/api.md 3.2・8節）どおりに、エンジンと Dopa.progress だけで積み上げる。
 // 始めのアイテムは startItems() の count 個ちょうどを渡す／結果に着いた回は1回だけ足して消す／
 // 続きがあるのに新しく始めるときは、残った回を閉じて（面の終わりなら next、そのあと giveUp）足してから始める
-test('7節「かけら」：続きを閉じて始めながら6つ完成しても、合計は runEnded の合計と同じ（両方のモード）', () => {
+test('7節「かけら」：続きを閉じて始めながら全部完成しても、合計は runEnded の合計と同じ（両方のモード）', () => {
   const all = Dopa.config.models.reduce((sum, m) => sum + m.need, 0);
   for (const mode of ['normal', 'dopa']) {
     const rng = Dopa.rng.create(`save-abandon-${mode}`);
@@ -257,7 +257,7 @@ test('7節「かけら」：続きを閉じて始めながら6つ完成しても
       if (data.progress.shards >= all) extra += 1;
     }
     assert.ok(closed.clear > 0 && closed.other > 3 && ended > 10, `${mode}: 閉じ方が足りない ${JSON.stringify(closed)}`);
-    assert.ok(Array.from(P.view(data.progress).models).every((m) => m.done), `${mode}: 6つ`);
+    assert.ok(Array.from(P.view(data.progress).models).every((m) => m.done), `${mode}: 全部`);
     assert.equal(counts, 2, `${mode}: 2つの枠まで届かない`);
   }
 });

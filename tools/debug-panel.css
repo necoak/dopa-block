@@ -1,0 +1,21 @@
+/* デバッグ用の「面をえらぶ」の見た目（tools/debug-panel.js） */
+.screen button.dbg-open { padding: 4px 12px; border: 1px dashed var(--accent); border-radius: 999px; background: none; color: var(--accent-deep); font-size: var(--fs-label); font-weight: 700; }
+.map .m-head button.dbg-open { left: auto; right: 12px; border: 1px dashed var(--accent); }
+.m-head button.dbg-open::before { content: none; }
+.dbg { position: fixed; inset: 0; z-index: 100; overflow-y: auto; box-sizing: border-box; padding: 12px max(16px, calc(50vw - 214px)) 24px; background: var(--canvas); color: var(--ink); }
+.dbg h2 { margin: 0; font-size: 20px; }
+.dbg h3 { margin: 14px 0 6px; font-size: 16px; }
+.dbg p { margin: 14px 0; font-size: 14px; text-align: center; }
+.dbg button { min-height: 48px; border: 1px solid var(--line); border-radius: 12px; background: var(--surface); color: var(--ink); font: inherit; font-weight: 700; }
+.dbg button[aria-pressed="true"] { border-color: var(--accent); background: var(--accent); color: #ffffff; }
+.dbg-head { display: flex; align-items: center; justify-content: space-between; }
+.dbg-head button { padding: 0 16px; }
+.dbg-modes { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; margin-top: 10px; }
+.dbg-grid { display: grid; grid-template-columns: repeat(5, 1fr); gap: 6px; }
+.dbg > button { display: block; width: 100%; margin-top: 14px; }
+/* 札の多いタイトルでは、音のボタンは右のまま、版の字の場所に置く（まん中は絵のうしろになる） */
+.packed .title-row .dbg-open { order: -1; padding: 4px 2px; }
+.packed .title-row:has(.dbg-open) .ver { display: none; }
+.packed .title-row .sound { margin-left: auto; }
+/* 幅320の一覧では、見出しの「ドパモード」に重ならないように小さくする */
+@media (max-width: 359px) { .map .m-head button.dbg-open { right: 4px; padding: 4px; } }

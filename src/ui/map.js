@@ -54,6 +54,7 @@
     var now = run ? { island: run.island, stage: run.stage } : map.now;
     var ring = null;
     var nodes = [];
+    var many = map.islands.filter(function (i) { return i.open; }).length > 1; // 主ボタンに、ステージの名前も入れるか
     var foot = el('div', { class: 'm-foot' });
     var openAt = o.still ? 0 : performance.now() + ui.timing().guard; // タイトルのボタンの連打で、すぐ始まらないように
 
@@ -71,7 +72,7 @@
       foot.textContent = '';
       foot.appendChild(el('button', {
         type: 'button',
-        class: 'mode primary',
+        class: many && run && !resume ? 'mode primary long' : 'mode primary',
         'data-primary': true,
         'data-resume': resume ? o.mode : null,
         'data-start': resume ? null : at.stage,
@@ -79,7 +80,7 @@
         onclick: function () { go(ring); },
       }, [
         word(resume ? 'つづきから' : 'はじめる'),
-        el('span', { class: 'mode-note', 'data-nowrap': true }, [at.stage + 'めんめ', run && !resume ? el('span', { 'data-ends': true, text: '・つづきは おわるよ' }) : null]),
+        el('span', { class: 'mode-note', 'data-nowrap': true }, [(many ? map.islands[at.island - 1].label + '・' : '') + at.stage + 'めんめ', run && !resume ? el('span', { 'data-ends': true, text: '・つづきは おわるよ' }) : null]),
       ]));
     }
 
@@ -133,10 +134,13 @@
       list,
       foot,
     ]));
-    // 輪の面が始めから見えていれば、いちばん上から。見えないときだけ、まん中あたりに
-    var node = list.querySelector('[data-ring]').getBoundingClientRect();
+    // 輪のあるステージが、名前から下の段まで見える所から始める。いちばん上のままで見えれば、動かない（scrollTop は0より上へは行かない）。
+    // ステージ1つが入り切らない低い画面では、輪のある段の終わりまで
+    var half = list.querySelector('[data-ring]').parentNode;
     var box = list.getBoundingClientRect();
-    if (node.bottom + node.height / 2 > box.bottom) list.scrollTop += node.top + node.height / 2 - box.top - box.height / 2;
+    var end = half.parentNode.lastChild.getBoundingClientRect().bottom;
+    if (end - half.parentNode.firstChild.getBoundingClientRect().top > box.height) end = half.getBoundingClientRect().bottom;
+    list.scrollTop = Math.ceil(end - box.bottom);
   }
 
   ui.map = { render: render, face: face, value: value, gold: gold };
