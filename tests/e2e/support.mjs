@@ -121,3 +121,139 @@ export async function settle(browser) {
     requestAnimationFrame(() => requestAnimationFrame(() => done(true)));
   }));
 }
+
+// ---- 本物の画面で遊ぶテスト（real-save・real-pointer）の道具 ----
+// 目印（data-…）は docs/api.md 9節・11.7節。ページの中では読むだけで、合図は作らない。操作は browser.mouse だけで行う
+
+// app.open の前に呼ぶ（guard のあと）。どのページでも window.__real で、画面に出ているものを読めるようにする
+export async function installReader(browser) {
+  await browser.addInitScript(() => {
+    const q = (sel, root = document) => root.querySelector(sel);
+    const all = (sel, root = document) => Array.from(root.querySelectorAll(sel));
+    const text = (sel, root) => (q(sel, root) ? q(sel, root).textContent : null);
+    const num = (s) => (s === null ? null : Number(s.replace(/[^0-9]/g, '')));
+    const attr = (sel, name) => (q(sel) ? q(sel).getAttribute(name) : null);
+    // 盤のます目：左上のはしと、1マスの大きさ（px）
+    const grid = () => {
+      const board = q('[data-board]');
+      const box = board.getBoundingClientRect();
+      const inner = q('.tray-in', board).getBoundingClientRect();
+      const w = Number(board.dataset.w);
+      return { left: inner.left, top: inner.top, cell: (box.width - 2 * (inner.left - box.left)) / w };
+    };
+    const read = {
+      // プレイ画面。ブロックの x・y は、見えている位置から測る（0.1マスまで。動いている途中は、エンジンと合わない）
+      play() {
+        const screen = q('#app').dataset.screen;
+        if (!q('[data-board]')) return { screen };
+        const g = grid();
+        const phase = q('#app').dataset.phase;
+        const near = (v) => Math.round(v * 10) / 10 + 0;
+        const undo = q('[data-undo]');
+        const out = {
+          screen,
+          phase,
+          stage: text('.stat-stage .stat-value'),
+          left: num(text('.stat-left .stat-value')),
+          moves: num(text('.stat-moves .stat-value')),
+          undo: Boolean(undo && !undo.disabled),
+          blocks: all('[data-block]').map((n) => {
+            const r = n.getBoundingClientRect();
+            const [w, h] = [Number(n.dataset.w), Number(n.dataset.h)];
+            return { id: Number(n.dataset.block), color: n.dataset.color, x: near(((r.left + r.right) / 2 - g.left) / g.cell - w / 2), y: near(((r.top + r.bottom) / 2 - g.top) / g.cell - h / 2), w, h };
+          }).sort((a, b) => a.id - b.id),
+          walls: all('[data-wall]').map((n) => n.dataset.x + ',' + n.dataset.y).sort(),
+          card: attr('[data-grade]', 'data-grade'),
+          over: Boolean(q('[data-over]')),
+          stuck: Boolean(q('[data-stuck]')),
+        };
+        if (phase === 'play') out.streak = q('[data-streak]') ? Number(text('[data-streak] b')) : 0;
+        if (phase === 'play' || phase === 'stuck') out.items = Object.fromEntries(all('[data-item]').map((n) => [n.dataset.item, num(text('.count', n)) || (text('.count', n) ? 0 : 'いくつでも')]));
+        return out;
+      },
+      // 面の終わりの札の、評価とスコアと★
+      card() {
+        return { grade: attr('[data-grade]', 'data-grade'), stars: Number(attr('[data-stage-stars]', 'data-stage-stars')), crown: Boolean(q('[data-stage-stars][data-crown]')), score: num(text('[data-grade] [data-score]')) };
+      },
+      // 一覧。★は目印の値と、色のついた★の数。スコアは見えている字
+      map() {
+        return {
+          screen: q('#app').dataset.screen,
+          mode: attr('[data-map]', 'data-map'),
+          resume: attr('[data-resume]', 'data-resume'),
+          islands: all('[data-island]').map((n) => ({
+            open: n.hasAttribute('data-open'),
+            score: num(text('[data-island-score] b', n)) || 0,
+            stars: all('[data-stage]', n).map((s) => Number(s.dataset.stars)),
+            lit: all('[data-stage]', n).map((s) => all('.m-stars .on', s).length),
+          })),
+        };
+      },
+      title() {
+        return {
+          screen: q('#app').dataset.screen,
+          name: text('h1'),
+          modes: all('[data-mode]').map((n) => n.dataset.mode).filter((m, i, list) => list.indexOf(m) === i),
+          resume: attr('[data-resume]', 'data-resume'),
+          note: text('[data-resume] .mode-note'),
+          next: num(text('[data-next] b')),
+          sound: text('[data-sound]'),
+          lost: q('#app').textContent.includes('ここでは とじると きえるよ'),
+        };
+      },
+      screen: () => q('#app').dataset.screen,
+    };
+    const canon = (v) => JSON.stringify(v, (k, x) => (x && typeof x === 'object' && !Array.isArray(x) ? Object.fromEntries(Object.entries(x).sort(([a], [b]) => (a < b ? -1 : 1))) : x));
+    window.__real = {
+      read,
+      grid,
+      // 読んだものが want と同じになるまで待つ。ならなければ、最後に読んだものを返す
+      async until(name, want, ms) {
+        const end = performance.now() + ms;
+        for (;;) {
+          const got = read[name]();
+          if (canon(got) === canon(want) || performance.now() > end) return got;
+          await new Promise((r) => setTimeout(r, 10));
+        }
+      },
+    };
+  });
+}
+
+// 画面 name（play・card・map・title・screen）を、want と同じになるまで待って読む。くらべるのは呼んだ側（expect）
+export function readUntil(browser, name, want, ms = 8_000) {
+  return browser.evaluate((o) => window.__real.until(o.name, o.want, o.ms), { name, want, ms });
+}
+
+async function pressAt(browser, { x, y }) {
+  await browser.mouse.move(x, y);
+  await browser.mouse.down();
+  await browser.mouse.up();
+}
+
+// sel のまん中を、本物のマウスで押す。ほかのものに隠れていたら例外
+export async function click(browser, sel) {
+  const p = await browser.evaluate((s) => {
+    const n = document.querySelector(s);
+    if (!n) return { bad: 'ない' };
+    n.scrollIntoView({ block: 'nearest' });
+    const r = n.getBoundingClientRect();
+    const [x, y] = [(r.left + r.right) / 2, (r.top + r.bottom) / 2];
+    const hit = document.elementFromPoint(x, y);
+    return n.contains(hit) ? { x, y } : { bad: `押せない（上にあるのは ${hit && hit.outerHTML.slice(0, 80)}）` };
+  }, sel);
+  if (p.bad) throw new Error(`${sel} が${p.bad}`);
+  await pressAt(browser, p);
+}
+
+// ブロックを引く。block は動かす前のブロック、way は通るマス（両はしを含む）、out は出口の外の向き { x, y }（置くだけなら null）
+export async function drag(browser, block, way, out = null) {
+  const g = await browser.evaluate(() => window.__real.grid());
+  const at = (p) => [g.left + (p.x + block.w / 2) * g.cell, g.top + (p.y + block.h / 2) * g.cell];
+  await browser.mouse.move(...at(block));
+  await browser.mouse.down();
+  for (const p of way.slice(1)) await browser.mouse.move(...at(p));
+  const last = way[way.length - 1];
+  if (out) await browser.mouse.move(...at({ x: last.x + out.x * 0.45, y: last.y + out.y * 0.45 }));
+  await browser.mouse.up();
+}
