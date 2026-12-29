@@ -37,6 +37,7 @@ async function stageStart(browser, { mode, island, stage }) {
   const id = Dopa.boards.islands[island - 1][mode][stage - 1];
   const first = Dopa.board.fromData(Dopa.boards[mode].find((b) => b.id === id));
   expect(plain(state.board.blocks), `${island}-${stage} の盤は ${id}`).toEqual(plain(first.blocks));
+  expect(plain(state.board.walls || []), `${island}-${stage} のかべ`).toEqual(plain(first.walls || []));
   await seePlay(browser, state, `${mode} の ${island}-${stage} が始まる`);
   return state;
 }
@@ -77,6 +78,13 @@ function clearedUpTo(n) {
   return progress;
 }
 
+// ブロックの、見えている位置（丸めない。マス）
+const exactly = (browser, block) => browser.evaluate((b) => {
+  const g = window.__real.grid();
+  const r = document.querySelector(`[data-block="${b.id}"]`).getBoundingClientRect();
+  return { x: ((r.left + r.right) / 2 - g.left) / g.cell - b.w / 2, y: ((r.top + r.bottom) / 2 - g.top) / g.cell - b.h / 2 };
+}, plain(block));
+
 // ---- 1〜3 ----
 
 test('real-pointer 1: 引くと指に付いてきて、出口の外へ押すと離す前に出る', async ({ app, browser }) => {
@@ -108,8 +116,8 @@ test('real-pointer 1: 引くと指に付いてきて、出口の外へ押すと�
       const p = { x: way[i - 1].x + ((way[i].x - way[i - 1].x) * k) / 4, y: way[i - 1].y + ((way[i].y - way[i - 1].y) * k) / 4 };
       await browser.mouse.move(...centerOf(g, block, p));
       await drawn(browser);
-      const seen = (await readPlay(browser)).blocks.find((b) => b.id === block.id);
-      expect(Math.max(Math.abs(seen.x - p.x), Math.abs(seen.y - p.y)), `指 ${p.x},${p.y} に、ブロック ${seen.x},${seen.y}`).toBeLessThanOrEqual(0.101);
+      const seen = await exactly(browser, block);
+      expect(Math.max(Math.abs(seen.x - p.x), Math.abs(seen.y - p.y)), `指 ${p.x},${p.y} に、ブロック ${seen.x},${seen.y}`).toBeLessThanOrEqual(0.1 + 1e-6);
     }
   }
   expect((await readPlay(browser)).moves, '離すまでは、手数が減らない').toBe(engine.view(state).moves.left);

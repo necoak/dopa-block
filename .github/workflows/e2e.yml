@@ -7,7 +7,6 @@ permissions:
   contents: read
 jobs:
   real:
-    if: "!contains(github.event.head_commit.message, '[release]')"
     runs-on: ubuntu-24.04
     timeout-minutes: 60
     strategy:
@@ -26,7 +25,7 @@ jobs:
       - if: failure()
         uses: actions/upload-artifact@v4
         with: { name: 'e2e-${{ matrix.target }}-${{ matrix.round }}', path: .e2e/results, include-hidden-files: true }
-  # 見た目の比較と自己テスト（全画面・全見本）。基準画像はクラウドの環境で作ったものなので、字の形がちがえば合わない
+  # 絞らない e2e を、環境ごとに（見た目の比較・自己テスト・保存・操作の全部）。基準画像はクラウドの環境で作ったものなので、字の形がちがえば合わない
   screens:
     if: contains(github.event.head_commit.message, '[screens]') # 長いので、頼んだときだけ
     runs-on: ubuntu-24.04
@@ -74,8 +73,11 @@ jobs:
           EOF
           sudo fc-cache -f
           fc-match sans-serif; fc-match 'sans-serif:lang=ja'
-      - run: npm run e2e -- --target ${{ matrix.target }} --grep '^(title|map|play|clear|finale|result|album|targets|harness)'
+      - run: npm run e2e -- --target ${{ matrix.target }}
         env: { CI: '1' }
+      - name: 新しい基準画像が0枚
+        if: always()
+        run: git status --short -- tests/e2e; test -z "$(git status --short -- tests/e2e)"
       - name: 自己テストの不合格（trace.md の Also failed）
         if: failure()
         run: grep -rh -A6 'Also failed' .e2e/results --include=trace.md || echo '自己テストの不合格は0件'
@@ -84,7 +86,6 @@ jobs:
         with: { name: 'screens-${{ matrix.target }}', path: .e2e/results, include-hidden-files: true }
   # わざと壊した検査用の1枚で、テストが落ちることを見る（落ちなければ、この仕事が不合格になる）
   broken:
-    if: "!contains(github.event.head_commit.message, '[release]')"
     runs-on: ubuntu-24.04
     timeout-minutes: 60
     strategy:
@@ -94,6 +95,10 @@ jobs:
           - { name: 書かない, from: 'source().setItem(key, value);', to: '', tests: 'real-save 1|real-save 3|real-save 5: いまの版' }
           - { name: 読まない, from: 'return source().getItem(key);', to: 'return null;', tests: 'real-save 1|real-save 3|real-save 5: いまの版' }
           - { name: 離すまで出ない, from: 'push: 0.28,', to: 'push: 99,', tests: 'real-pointer 1' }
+          - { name: 確認用でも書く, from: 'if (disabled) return false;', to: '', tests: 'real-save 8' }
+          - { name: 書けないのを知らせない, from: 'saved.unsaved = !ui.store.write(', to: 'saved.unsaved = false && !ui.store.write(', tests: 'real-save 7: 保存できない端末（触ると例外|real-save 7: 保存できない端末（書くと例外|real-save 7: 保存できない端末（null' }
+          - { name: 指からずれる, from: 'd.node.style.transform = shift(p.x - d.block.x,', to: 'd.node.style.transform = shift(p.x - d.block.x + 0.13,', tests: 'real-pointer 1' }
+          - { name: ちがう色の出口から出る, from: 'return board.exits.filter((e) => e.color === color).slice(0, 1);', to: 'return board.exits.filter((e) => e.color !== color).slice(0, 1);', tests: 'real-pointer 1|real-pointer 4|real-pointer 5: 通常の 1-1' }
           - { name: かべを通れる, from: 'for (const { x, y } of board.walls || []) grid[y * w + x] = WALL;', to: '', tests: 'real-pointer 5: 通常の 2-1|real-pointer 5: 通常の 3-8' }
     steps:
       - uses: actions/checkout@v4
@@ -118,7 +123,7 @@ jobs:
             const ran = /Tests .*\(\d+\)/.test(r.stdout + r.stderr);
             const bad = r.status === 1 && ran && /failed/.test(r.stdout + r.stderr);
             console.log((bad ? '落ちた：' : '落ちない・回らない：') + t + '（終了コード ' + r.status + '）');
-            console.log((r.stdout + r.stderr).split('\n').filter((l) => /ASSERTION|Error/.test(l)).slice(0, 2).join('\n'));
+            console.log((r.stdout + r.stderr).split('\n').filter((l) => /ASSERTION|Error|FAIL /.test(l)).slice(0, 3).join('\n'));
             if (!bad) passed += 1;
           }
           process.exit(passed ? 1 : 0);

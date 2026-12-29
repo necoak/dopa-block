@@ -398,6 +398,8 @@ test('real-save 8: 確認用の URL で開いても、本物の保存は変わ�
     await same(`${url} を開いただけ`);
   };
 
+  await page.clean('保存を入れたあと');
+
   // プレイ画面の見本で、1手さす
   await open(pathOf({ screen: 'play', preset: 'normal' }, { selftest: false }));
   const state = await browser.evaluate(() => JSON.parse(JSON.stringify(globalThis.Dopa.ui.app.state)));
@@ -418,8 +420,11 @@ test('real-save 8: 確認用の URL で開いても、本物の保存は変わ�
 
   // 自己テスト（作りものの置き場で、保存まで動かす）
   await app.open(pathOf({ screen: 'title', preset: null }));
-  expect((await readSelftest(browser)).count).toBeGreaterThan(0);
+  const selftest = await readSelftest(browser);
+  expect(selftest.count).toBeGreaterThan(0);
+  expect(selftest.failed, '自己テスト').toEqual([]);
   await same('自己テストのあと');
+  await page.clean('自己テスト');
 
   // 引数なしで開けば、もとの続きから
   await app.open(PAGE);
