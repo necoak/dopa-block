@@ -25,3 +25,22 @@ jobs:
       - if: failure()
         uses: actions/upload-artifact@v4
         with: { name: 'e2e-${{ matrix.target }}-${{ matrix.round }}', path: .e2e/results, include-hidden-files: true }
+  # 見た目の比較と自己テスト（全画面・全見本）。基準画像はクラウドの環境で作ったものなので、字の形がちがえば合わない
+  screens:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 60
+    strategy:
+      fail-fast: false
+      matrix:
+        target: [chromium-390x844, chromium-360x640, chromium-320x568, webkit-390x844]
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with: { node-version: '22' }
+      - run: sudo env "PATH=$PATH" bash tools/cloud-setup.sh
+      - run: fc-list :lang=ja | sort
+      - run: npm run e2e -- --target ${{ matrix.target }} --grep '^(title|map|play|clear|finale|result|album|targets|harness)'
+        env: { CI: '1' }
+      - if: failure()
+        uses: actions/upload-artifact@v4
+        with: { name: 'screens-${{ matrix.target }}', path: .e2e/results, include-hidden-files: true }

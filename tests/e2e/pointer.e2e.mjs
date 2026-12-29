@@ -22,6 +22,15 @@ const pageStill = (browser) => browser.evaluate(() => ({ scroll: [scrollX, scrol
 
 // 面の始め：盤が、公開する盤の一覧のもので、画面に出ている
 async function stageStart(browser, { mode, island, stage }) {
+  // 札は、押してもすぐには閉じない（評価とスコアを少し見せてから進む決まり）。次の面が始まるまで待つ
+  await browser.evaluate((n) => new Promise((done) => {
+    const end = performance.now() + 8000;
+    (function look() {
+      const s = globalThis.Dopa.ui.app.state;
+      if ((s && s.stage === n && s.phase === 'play') || performance.now() > end) done(true);
+      else setTimeout(look, 10);
+    })();
+  }), stage);
   await see(browser, 'screen', 'play');
   const state = await stateOf(browser);
   expect([state.mode, state.island, state.stage, state.phase]).toEqual([mode, island, stage, 'play']);
