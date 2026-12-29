@@ -5,6 +5,7 @@
 
 const test = require('node:test');
 const assert = require('node:assert/strict');
+const crypto = require('node:crypto');
 const fs = require('node:fs');
 const os = require('node:os');
 const path = require('node:path');
@@ -775,6 +776,16 @@ for (const version of RELEASED) test(`公開した版 ${version} の控え：全
   assert.equal(control.version, version, '控えを作った版');
   assert.deepEqual(lacks(control), []);
   checkControl(control, loadScreen());
+});
+
+// 控えのファイルそのものの目印。公開したら変えない（★をありうる別の値に書きかえても、上の確かめでは分からないため。T-604b）。
+// 版を足すときは、控えを作ったあとに1行足す
+const SEALS = {
+  '0.1': 'fbf4f98648cca92f1d7a0242eb7dd797810e3d773367592251c51002b1dff182',
+};
+test('公開した版の控えは、作ったときから1文字も変わっていない。どの控えにも目印がある', () => {
+  const now = Object.fromEntries(RELEASED.map((version) => [version, crypto.createHash('sha256').update(fs.readFileSync(path.join(__dirname, `saved-${version}.json`))).digest('hex')]));
+  assert.deepEqual(now, SEALS, '控えを直さない。新しい版を足したのなら、SEALS に1行足す');
 });
 
 test('控えを作る道具：ファイル名の版が config.version とちがえば、作らずに理由を言って2。場所は、どこから打ってもリポジトリの一番上から見る', () => {

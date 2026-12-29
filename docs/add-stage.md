@@ -193,6 +193,7 @@ node tests/helpers/make-saves.js --out tests/engine/saved-0.2.json
 node --test tests/engine/save.test.js
 ```
 
+   控えの目印を `tests/engine/save.test.js` の `SEALS` に1行足す（足さないとテストが落ち、いまの目印を出す）。
    そのあと `src/` を直したら、同じコマンドをもう1度打つ。中身がちがうと断るので、**まだ公開していない版の控えだけ**を消して作り直す。前の版の控えは、消さない・直さない・作り直さない
 
 3. 全部のゲート → push → ユーザーに頼まれたら `main` へプルリクエスト（マージコミット）→ ハブの更新（`docs/publishing.md` はハブのリポジトリにある）
