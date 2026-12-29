@@ -7,7 +7,7 @@ permissions:
   contents: read
 jobs:
   real:
-    if: "!contains(github.event.head_commit.message, '[look]')"
+    if: "!contains(github.event.head_commit.message, '[look]') && !contains(github.event.head_commit.message, '[gate]')"
     runs-on: ubuntu-24.04
     timeout-minutes: 60
     strategy:
@@ -87,7 +87,7 @@ jobs:
         with: { name: 'screens-${{ matrix.target }}', path: .e2e/results, include-hidden-files: true }
   # わざと壊した検査用の1枚で、テストが落ちることを見る（落ちなければ、この仕事が不合格になる）
   broken:
-    if: "!contains(github.event.head_commit.message, '[look]')"
+    if: "!contains(github.event.head_commit.message, '[look]') && !contains(github.event.head_commit.message, '[gate]')"
     runs-on: ubuntu-24.04
     timeout-minutes: 60
     strategy:
@@ -133,7 +133,7 @@ jobs:
           node "$RUNNER_TEMP/break.mjs"
   # 総合テスト（T-603a）：全部のゲートを1つの表で。この設定ファイルは公開の版に入れるか未定で、持ち主の表にないので、外した形で測る
   gate:
-    if: contains(github.event.head_commit.message, '[release]')
+    if: contains(github.event.head_commit.message, '[release]') || contains(github.event.head_commit.message, '[gate]')
     runs-on: ubuntu-24.04
     timeout-minutes: 180
     steps:
@@ -176,9 +176,14 @@ jobs:
           sudo fc-cache -f
           fc-match sans-serif; fc-match 'sans-serif:lang=ja'
       - run: |
+          set +e
           git config user.name ci && git config user.email ci@example.invalid
           git rm -rq .github && git commit -qm 'この仕事の中だけ：.github を外す'
-          node tools/gate.mjs --long --verbose
+          # 画面への出力は長いと途中で切れるので、ファイルに受けてから、表のところだけを出す
+          node tools/gate.mjs --long --verbose --json ../gate.json > "$RUNNER_TEMP/gate.txt" 2>&1; code=$?
+          node -e 'const j=JSON.parse(require("fs").readFileSync(process.argv[1],"utf8"));console.log(JSON.stringify(j,(k,v)=>typeof v==="string"&&v.length>1500?v.slice(-1500):v,1))' ../gate.json
+          tail -n 40 "$RUNNER_TEMP/gate.txt"
+          exit $code
       - if: always()
         run: git status --short; sha256sum dist/index.html
   # 総合テスト（T-603b の1〜3）
