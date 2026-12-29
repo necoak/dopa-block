@@ -27,6 +27,7 @@ jobs:
         with: { name: 'e2e-${{ matrix.target }}-${{ matrix.round }}', path: .e2e/results, include-hidden-files: true }
   # 見た目の比較と自己テスト（全画面・全見本）。基準画像はクラウドの環境で作ったものなので、字の形がちがえば合わない
   screens:
+    if: contains(github.event.head_commit.message, '[screens]') # 長いので、頼んだときだけ
     runs-on: ubuntu-24.04
     timeout-minutes: 60
     strategy:
@@ -44,3 +45,44 @@ jobs:
       - if: failure()
         uses: actions/upload-artifact@v4
         with: { name: 'screens-${{ matrix.target }}', path: .e2e/results, include-hidden-files: true }
+  # わざと壊した検査用の1枚で、テストが落ちることを見る（落ちなければ、この仕事が不合格になる）
+  broken:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 60
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { name: 書かない, from: 'source().setItem(key, value);', to: '', tests: 'real-save 1|real-save 3|real-save 5: いまの版' }
+          - { name: 読まない, from: 'return source().getItem(key);', to: 'return null;', tests: 'real-save 1|real-save 3|real-save 5: いまの版' }
+          - { name: 離すまで出ない, from: 'push: 0.28,', to: 'push: 99,', tests: 'real-pointer 1' }
+          - { name: かべを通れる, from: 'for (const { x, y } of board.walls || []) grid[y * w + x] = WALL;', to: '', tests: 'real-pointer 5: 通常の 2-1|real-pointer 5: 通常の 3-8' }
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with: { node-version: '22' }
+      - run: sudo env "PATH=$PATH" bash tools/cloud-setup.sh
+      - run: node tools/build.mjs
+      - name: 壊して、1本ずつ落ちるのを見る
+        env: { CI: '1', FROM: '${{ matrix.from }}', TO: '${{ matrix.to }}', TESTS: '${{ matrix.tests }}' }
+        run: |
+          cat > "$RUNNER_TEMP/break.mjs" <<'EOF'
+          import { readFileSync, writeFileSync } from 'node:fs';
+          import { spawnSync } from 'node:child_process';
+          const { FROM, TO, TESTS } = process.env;
+          const page = 'dist/index.test.html';
+          const html = readFileSync(page, 'utf8');
+          if (html.split(FROM).length !== 2) { console.error('置き換え先が1か所でない'); process.exit(2); }
+          writeFileSync(page, html.replace(FROM, () => TO));
+          let passed = 0;
+          for (const t of TESTS.split('|')) {
+            const r = spawnSync('node', ['tools/e2e.mjs', '--no-build', '--target', 'chromium-390x844', '--grep', '^' + t], { encoding: 'utf8' });
+            const ran = /Tests .*\(\d+\)/.test(r.stdout + r.stderr);
+            const bad = r.status === 1 && ran && /failed/.test(r.stdout + r.stderr);
+            console.log((bad ? '落ちた：' : '落ちない・回らない：') + t + '（終了コード ' + r.status + '）');
+            console.log((r.stdout + r.stderr).split('\n').filter((l) => /ASSERTION|Error/.test(l)).slice(0, 2).join('\n'));
+            if (!bad) passed += 1;
+          }
+          process.exit(passed ? 1 : 0);
+          EOF
+          node "$RUNNER_TEMP/break.mjs"

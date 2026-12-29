@@ -233,6 +233,32 @@ function runAt(island, stage, progress) {
   throw new Error(`${island}-${stage} まで進めない`);
 }
 
+// 盤の中のブロックを、となりのかべ（かべのない盤では、となりのブロック）へ1マス分押しつける。めりこまず、引き返して離せば0手
+async function pushInto(browser, state) {
+  const { board } = state;
+  const cells = (b) => Array.from({ length: b.w * b.h }, (_, i) => `${b.x + (i % b.w)},${b.y + Math.floor(i / b.w)}`);
+  const walls = (board.walls || []).map(({ x, y }) => `${x},${y}`);
+  const hard = new Set(walls.length ? walls : board.blocks.flatMap(cells));
+  let found = null;
+  for (const b of board.blocks) {
+    const own = new Set(cells(b));
+    for (const d of Object.values(OUT)) if (!found && cells({ ...b, x: b.x + d.x, y: b.y + d.y }).some((c) => hard.has(c) && !own.has(c))) found = { b, d };
+  }
+  expect(found, 'かべかブロックのとなりのブロック').not.toBe(null);
+  const { b, d } = found;
+  const g = await gridOf(browser);
+  await browser.mouse.move(...centerOf(g, b, b));
+  await browser.mouse.down();
+  for (const k of [0.25, 0.5, 0.75, 1]) {
+    await browser.mouse.move(...centerOf(g, b, { x: b.x + d.x * k, y: b.y + d.y * k }));
+    await drawn(browser);
+    expect(overlaps(await readPlay(browser)), `ブロック ${b.id} を ${d.x},${d.y} へ ${k} マス押しつける`).toEqual([]);
+  }
+  await browser.mouse.move(...centerOf(g, b, b));
+  await browser.mouse.up();
+  await seePlay(browser, state, '引き返して離すと0手');
+}
+
 for (const [island, stage] of [[1, 1], [2, 1], [3, 1], [3, 8]]) {
   test(`real-pointer 5: 通常の ${island}-${stage} を、引くだけで消し切る`, { timeout: 240_000 }, async ({ app, browser }) => {
     const page = await begin({ app, browser });
@@ -241,6 +267,7 @@ for (const [island, stage] of [[1, 1], [2, 1], [3, 1], [3, 8]]) {
     await click(browser, '[data-resume]');
     let state = await stageStart(browser, { mode: 'normal', island, stage });
     expect(overlaps(await readPlay(browser)), '始めの盤').toEqual([]);
+    await pushInto(browser, state);
     for (const action of planClear(state)) {
       expect(action.type, '引く操作だけ').toBe('move');
       state = await act(browser, state, action);
