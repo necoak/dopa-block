@@ -1,0 +1,27 @@
+# 画面のテストを GitHub Actions で回す（作業ブランチへの push のときだけ。ユーザーの了承：2026-12-29）。main に入れる前に、残すかをユーザーに聞く
+name: e2e
+on:
+  push:
+    branches: ['claude/dopa-block-m6-tzetb5']
+permissions:
+  contents: read
+jobs:
+  real:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 60
+    strategy:
+      fail-fast: false
+      matrix:
+        target: [chromium-390x844, chromium-360x640, chromium-320x568, webkit-390x844]
+        round: [1, 2]
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with: { node-version: '22' }
+      - run: sudo env "PATH=$PATH" bash tools/cloud-setup.sh
+      - run: npm run e2e -- --check
+      - run: npm run e2e -- --target ${{ matrix.target }} --grep '^real-'
+        env: { CI: '1' }
+      - if: failure()
+        uses: actions/upload-artifact@v4
+        with: { name: 'e2e-${{ matrix.target }}-${{ matrix.round }}', path: .e2e/results, include-hidden-files: true }
