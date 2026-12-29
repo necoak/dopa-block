@@ -7,6 +7,7 @@ permissions:
   contents: read
 jobs:
   real:
+    if: "!contains(github.event.head_commit.message, '[release]') && !contains(github.event.head_commit.message, '[fonts]')"
     runs-on: ubuntu-24.04
     timeout-minutes: 60
     strategy:
@@ -54,6 +55,7 @@ jobs:
         with: { name: 'screens-${{ matrix.target }}', path: .e2e/results, include-hidden-files: true }
   # わざと壊した検査用の1枚で、テストが落ちることを見る（落ちなければ、この仕事が不合格になる）
   broken:
+    if: "!contains(github.event.head_commit.message, '[release]') && !contains(github.event.head_commit.message, '[fonts]')"
     runs-on: ubuntu-24.04
     timeout-minutes: 60
     strategy:
@@ -93,3 +95,69 @@ jobs:
           process.exit(passed ? 1 : 0);
           EOF
           node "$RUNNER_TEMP/break.mjs"
+  # 総合テスト（T-603a）：全部のゲートを1つの表で。この設定ファイルは公開の版に入れるか未定で、持ち主の表にないので、外した形で測る
+  gate:
+    if: contains(github.event.head_commit.message, '[release]')
+    runs-on: ubuntu-24.04
+    timeout-minutes: 180
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with: { node-version: '22' }
+      - run: sudo env "PATH=$PATH" bash tools/cloud-setup.sh
+      # 基準画像を作ったクラウドの環境と、字の形をそろえる（英数字は Inter、日本語は WenQuanYi Zen Hei）
+      - run: |
+          sudo apt-get install -y fonts-inter fonts-crosextra-caladea fonts-crosextra-carlito fonts-dejavu-core fonts-dejavu-mono fonts-freefont-ttf fonts-ipafont-gothic fonts-liberation fonts-liberation2 fonts-noto-color-emoji fonts-opensymbol fonts-tlwg-loma-otf fonts-unifont fonts-wqy-zenhei
+          sudo fc-cache -f
+          fc-match sans-serif; fc-match 'sans-serif:lang=ja'; ls /etc/fonts/conf.d | tr '\n' ' '
+      - run: |
+          git config user.name ci && git config user.email ci@example.invalid
+          git rm -rq .github && git commit -qm 'この仕事の中だけ：.github を外す'
+          node tools/gate.mjs --long --verbose
+      - if: always()
+        run: git status --short; sha256sum dist/index.html
+  # 総合テスト（T-603b の1〜3）
+  shots:
+    if: contains(github.event.head_commit.message, '[release]')
+    runs-on: ubuntu-24.04
+    timeout-minutes: 60
+    strategy:
+      fail-fast: false
+      matrix:
+        args: ['--no-build --dist dist/index.html --sizes 390x844', '--no-build --dist dist/index.html --sizes 320x568', '--motion normal --sizes 390x844', '--sizes 375x667', '--sizes 430x932']
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with: { node-version: '22' }
+      - run: sudo env "PATH=$PATH" bash tools/cloud-setup.sh
+      # 基準画像を作ったクラウドの環境と、字の形をそろえる（英数字は Inter、日本語は WenQuanYi Zen Hei）
+      - run: |
+          sudo apt-get install -y fonts-inter fonts-crosextra-caladea fonts-crosextra-carlito fonts-dejavu-core fonts-dejavu-mono fonts-freefont-ttf fonts-ipafont-gothic fonts-liberation fonts-liberation2 fonts-noto-color-emoji fonts-opensymbol fonts-tlwg-loma-otf fonts-unifont fonts-wqy-zenhei
+          sudo fc-cache -f
+          fc-match sans-serif; fc-match 'sans-serif:lang=ja'; ls /etc/fonts/conf.d | tr '\n' ' '
+      - run: node tools/build.mjs && git diff --exit-code --stat -- dist && sha256sum dist/index.html
+      - run: node tools/shot.mjs ${{ matrix.args }} --out "$RUNNER_TEMP/shots"
+  # 字体の組をさがす（基準画像を作った環境に合うもの）
+  fonts:
+    if: contains(github.event.head_commit.message, '[fonts]')
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { add: 'fonts-inter fonts-noto-cjk', del: 'nothing-to-remove-xyz' }
+          - { add: 'fonts-inter fonts-noto-cjk fonts-noto-color-emoji fonts-liberation fonts-dejavu-core', del: 'fonts-wqy-zenhei fonts-ipafont-gothic fonts-unifont' }
+          - { add: 'fonts-inter fonts-noto-core fonts-noto-cjk', del: 'fonts-wqy-zenhei' }
+          - { add: 'fonts-inter-variable fonts-noto-cjk', del: 'nothing-to-remove-xyz' }
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with: { node-version: '22' }
+      - run: sudo env "PATH=$PATH" bash tools/cloud-setup.sh
+      - run: |
+          sudo apt-get install -y ${{ matrix.add }}
+          sudo apt-get remove -y ${{ matrix.del }} || true
+          sudo fc-cache -f; echo "字体：$(fc-match sans-serif)／$(fc-match 'sans-serif:lang=ja')"
+      - run: npm run e2e -- --target chromium-390x844 --grep '^(title-resume|map|title|play)$'
+        env: { CI: '1' }
