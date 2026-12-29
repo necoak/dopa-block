@@ -7,6 +7,7 @@ permissions:
   contents: read
 jobs:
   real:
+    if: "!contains(github.event.head_commit.message, '[look]')"
     runs-on: ubuntu-24.04
     timeout-minutes: 60
     strategy:
@@ -86,6 +87,7 @@ jobs:
         with: { name: 'screens-${{ matrix.target }}', path: .e2e/results, include-hidden-files: true }
   # わざと壊した検査用の1枚で、テストが落ちることを見る（落ちなければ、この仕事が不合格になる）
   broken:
+    if: "!contains(github.event.head_commit.message, '[look]')"
     runs-on: ubuntu-24.04
     timeout-minutes: 60
     strategy:
@@ -229,3 +231,57 @@ jobs:
           fc-match sans-serif; fc-match 'sans-serif:lang=ja'
       - run: node tools/build.mjs && git diff --exit-code --stat -- dist && sha256sum dist/index.html
       - run: node tools/shot.mjs ${{ matrix.args }} --out "$RUNNER_TEMP/shots"
+  # 決めた5つの大きさの外で落ちたものを、1つずつ静かに回し直し、画像をログに出す
+  look:
+    if: contains(github.event.head_commit.message, '[look]')
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { screen: play, sizes: '430x932', presets: 'rainbow$|rainbow-dopa$|call-big$' }
+          - { screen: play, sizes: '375x667', presets: 'call$|call-big$' }
+          - { screen: album, sizes: '344x882', presets: 'empty$' }
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with: { node-version: '22' }
+      - run: sudo env "PATH=$PATH" bash tools/cloud-setup.sh
+      # 基準画像を作ったクラウドの環境と、字の形をそろえる（英数字は Inter、日本語は WenQuanYi Zen Hei）
+      - run: |
+          sudo apt-get install -y fonts-inter fonts-crosextra-caladea fonts-crosextra-carlito fonts-dejavu-core fonts-dejavu-mono fonts-freefont-ttf fonts-ipafont-gothic fonts-liberation fonts-liberation2 fonts-noto-color-emoji fonts-opensymbol fonts-tlwg-loma-otf fonts-unifont fonts-wqy-zenhei
+          sudo tee /etc/fonts/conf.d/12-unhinted-grayscale.conf >/dev/null <<'EOF'
+          <?xml version="1.0"?>
+          <!DOCTYPE fontconfig SYSTEM "urn:fontconfig:fonts.dtd">
+          <fontconfig>
+            <match target="pattern">
+              <edit name="antialias" mode="assign"><bool>true</bool></edit>
+              <edit name="hinting" mode="assign"><bool>false</bool></edit>
+              <edit name="hintstyle" mode="assign"><const>hintnone</const></edit>
+              <edit name="autohint" mode="assign"><bool>false</bool></edit>
+              <edit name="rgba" mode="assign"><const>none</const></edit>
+              <edit name="lcdfilter" mode="assign"><const>lcdnone</const></edit>
+            </match>
+          </fontconfig>
+          EOF
+          sudo tee /etc/fonts/conf.d/56-prefer-inter.conf >/dev/null <<'EOF'
+          <?xml version="1.0"?>
+          <!DOCTYPE fontconfig SYSTEM "urn:fontconfig:fonts.dtd">
+          <fontconfig>
+            <alias><family>system-ui</family><prefer><family>Inter</family></prefer></alias>
+            <alias><family>ui-sans-serif</family><prefer><family>Inter</family></prefer></alias>
+            <alias><family>-apple-system</family><prefer><family>Inter</family></prefer></alias>
+            <alias><family>BlinkMacSystemFont</family><prefer><family>Inter</family></prefer></alias>
+            <alias><family>SF Pro Text</family><prefer><family>Inter</family></prefer></alias>
+            <alias><family>SF Pro Display</family><prefer><family>Inter</family></prefer></alias>
+            <alias><family>Segoe UI</family><prefer><family>Inter</family></prefer></alias>
+            <alias><family>Helvetica Neue</family><prefer><family>Inter</family></prefer></alias>
+            <alias><family>sans-serif</family><prefer><family>Inter</family></prefer></alias>
+          </fontconfig>
+          EOF
+          sudo fc-cache -f
+          fc-match sans-serif; fc-match 'sans-serif:lang=ja'
+      - run: |
+          for n in 1 2 3; do node tools/shot.mjs ${{ matrix.screen }} --sizes ${{ matrix.sizes }} --out "$RUNNER_TEMP/s$n" | grep -E '自己テスト「|^結果' || true; done
+          for f in $(ls "$RUNNER_TEMP"/s1/*.png | grep -E -- "-(${{ matrix.presets }})" ; ls "$RUNNER_TEMP"/s1/*.png | sed -n 's/$//p' | grep -E -- "-(rainbow|rainbow-dopa|call|call-big|empty)-${{ matrix.sizes }}"); do echo "PNG $(basename "$f")"; base64 -w 1000 "$f"; echo PNGEND; done
