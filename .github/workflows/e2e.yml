@@ -39,9 +39,16 @@ jobs:
       - uses: actions/setup-node@v4
         with: { node-version: '22' }
       - run: sudo env "PATH=$PATH" bash tools/cloud-setup.sh
-      - run: fc-list :lang=ja | sort
+      # 基準画像を作ったクラウドの環境と、字の形をそろえる（英数字は Inter、日本語は WenQuanYi Zen Hei）
+      - run: |
+          sudo apt-get install -y fonts-inter fonts-crosextra-caladea fonts-crosextra-carlito fonts-dejavu-core fonts-dejavu-mono fonts-freefont-ttf fonts-ipafont-gothic fonts-liberation fonts-liberation2 fonts-noto-color-emoji fonts-opensymbol fonts-tlwg-loma-otf fonts-unifont fonts-wqy-zenhei
+          sudo fc-cache -f
+          fc-match sans-serif; fc-match 'sans-serif:lang=ja'; ls /etc/fonts/conf.d | tr '\n' ' '
       - run: npm run e2e -- --target ${{ matrix.target }} --grep '^(title|map|play|clear|finale|result|album|targets|harness)'
         env: { CI: '1' }
+      - name: 自己テストの不合格（trace.md の Also failed）
+        if: failure()
+        run: grep -rh -A6 'Also failed' .e2e/results --include=trace.md || echo '自己テストの不合格は0件'
       - if: failure()
         uses: actions/upload-artifact@v4
         with: { name: 'screens-${{ matrix.target }}', path: .e2e/results, include-hidden-files: true }

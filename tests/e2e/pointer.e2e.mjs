@@ -242,7 +242,13 @@ async function pushInto(browser, state) {
   let found = null;
   for (const b of board.blocks) {
     const own = new Set(cells(b));
-    for (const d of Object.values(OUT)) if (!found && cells({ ...b, x: b.x + d.x, y: b.y + d.y }).some((c) => hard.has(c) && !own.has(c))) found = { b, d };
+    const others = new Set(board.blocks.filter((o) => o !== b).flatMap(cells));
+    const inside = (c) => { const [x, y] = c.split(',').map(Number); return x >= 0 && y >= 0 && x < board.w && y < board.h; };
+    for (const d of Object.values(OUT)) {
+      const next = cells({ ...b, x: b.x + d.x, y: b.y + d.y }).filter((c) => !own.has(c));
+      // かべのある盤では、じゃまなのがかべだけの組を選ぶ（ほかのブロックで止まったのを、かべで止まったと数えない）
+      if (!found && next.every(inside) && next.some((c) => hard.has(c)) && (!walls.length || !next.some((c) => others.has(c)))) found = { b, d };
+    }
   }
   expect(found, 'かべかブロックのとなりのブロック').not.toBe(null);
   const { b, d } = found;
